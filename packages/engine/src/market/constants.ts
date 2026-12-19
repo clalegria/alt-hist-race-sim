@@ -4,6 +4,23 @@
  */
 
 /**
+ * How a standing's raw total reads on the 1-100 scale the market and the
+ * report show (`scaledStanding`): straight between the knees, then bending,
+ * so each raw point above `topKnee` is worth less than the last and the
+ * scale never reaches 100, and likewise towards 1 below `bottomKnee`.
+ */
+export interface ScaleConstants {
+  /** Where a raw total of 0 lands, before the bends. */
+  readonly offset: number;
+  /** Scale points per raw point, before the bends. */
+  readonly slope: number;
+  /** Where the scale starts bending towards 100, 1-100. */
+  readonly topKnee: number;
+  /** Where the scale starts bending towards 1, 1-100, below `topKnee`. */
+  readonly bottomKnee: number;
+}
+
+/**
  * How a reputation (a driver's) or a prestige (a team's) is built, one season at
  * a time (`reputation.ts`). Every value is a starting point the author sets
  * by watching the market; none is fitted.
@@ -46,6 +63,8 @@ export interface StandingConstants {
   readonly titleStep: number;
   /** The share of the titles part kept from one year to the next, 0-1: titles fade slowly. */
   readonly titleKeep: number;
+  /** How the raw total reads on 1-100. */
+  readonly scale: ScaleConstants;
 }
 
 /**
@@ -84,6 +103,13 @@ export interface DuelConstants {
    * bonus, 0-0.5: losing heavily to a top driver is no news.
    */
   readonly tierFloorShare: number;
+  /**
+   * How steeply the tier bonus falls away below matching the team-mate, 1 or
+   * more: the share of it earned is (how far from the floor to matching)
+   * raised to this, so 1 is a straight line and more pays a near-match
+   * nearly in full but a clear defeat little. Beating them stays a straight line.
+   */
+  readonly tierSteepness: number;
   /** The share of the team-mate part kept from one year to the next, 0-1. */
   readonly keep: number;
 }
@@ -145,6 +171,7 @@ export const MARKET_CONSTANTS: MarketConstants = {
     titleWeight: 10,
     titleStep: 0.66,
     titleKeep: 0.94,
+    scale: { offset: 22.5, slope: 0.75, topKnee: 75, bottomKnee: 15 },
   },
   duels: {
     spread: 80,
@@ -153,6 +180,7 @@ export const MARKET_CONSTANTS: MarketConstants = {
     tierBonus: 15,
     tierDecay: 0.8,
     tierFloorShare: 0.3,
+    tierSteepness: 2.4,
     keep: 0.7,
   },
   rookies: {
@@ -174,5 +202,6 @@ export const MARKET_CONSTANTS: MarketConstants = {
     titleWeight: 25,
     titleStep: 0.75,
     titleKeep: 0.94,
+    scale: { offset: 26.5, slope: 0.4, topKnee: 75, bottomKnee: 15 },
   },
 };

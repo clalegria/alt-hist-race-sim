@@ -19,6 +19,7 @@ import {
   type SkillOf,
   type Standing,
   type StandingConstants,
+  scaledStanding,
 } from "@alt-hist/engine";
 import { ERA_RATING_MODE } from "@alt-hist/web/src/store/season.js";
 import type { StandingRow } from "./report.js";
@@ -88,6 +89,7 @@ export function standingRows(
     return {
       name: name(id),
       standing,
+      scaled: scaledStanding(standing, constants),
       arrived: when,
       skill: atArrival,
       headStart: newcomer(atArrival, constants).results,

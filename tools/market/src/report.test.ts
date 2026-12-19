@@ -197,6 +197,7 @@ describe("standingsReport", () => {
   const driver = (name: string, overrides: Partial<StandingRow> = {}): StandingRow => ({
     name,
     standing: standing(30),
+    scaled: 45,
     arrived: 1980,
     skill: 70,
     headStart: 30,
@@ -220,6 +221,12 @@ describe("standingsReport", () => {
     expect([...order].sort((a, b) => a - b)).toEqual(order);
   });
 
+  it("shows the 1-100 value beside the raw total", () => {
+    const text = standingsReport(1985, [driver("Only", { scaled: 61.2 })], []);
+    const row = text.split("\n").find((line) => line.includes("Only")) ?? "";
+    expect(row).toMatch(/61\.2\s+30\.0\s+30\.0/);
+  });
+
   it("marks a driver without a drive, and gives teams no team-mate or seat column", () => {
     const text = standingsReport(
       1985,
@@ -238,6 +245,7 @@ describe("reputationsReport", () => {
   const entry = (name: string): StandingRow => ({
     name,
     standing: { results: 30, titles: 0, duels: 0, titlesWon: 0, seasons: 0 },
+    scaled: 45,
     arrived: 1980,
     skill: 70,
     headStart: 30,

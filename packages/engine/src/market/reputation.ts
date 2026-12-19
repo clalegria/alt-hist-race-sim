@@ -35,6 +35,7 @@ import {
   MARKET_CONSTANTS,
   type MarketConstants,
   type RookieConstants,
+  type ScaleConstants,
   type StandingConstants,
 } from "./constants.js";
 
@@ -93,9 +94,32 @@ export interface SkillOf {
 
 export const NO_REPUTATIONS: Reputations = { drivers: {}, teams: {} };
 
-/** A standing as one number: what the market ranks by. */
+/** A standing's raw total: its parts added up, what the market ranks by. */
 export function standingOf(standing: Standing): number {
   return standing.results + standing.titles + standing.duels;
+}
+
+/**
+ * A raw total on the 1-100 scale: straight between the knees, and past
+ * either one an exponential approach to 100 or 1, which meets the straight
+ * part at the same slope. Rises with the total, so it ranks the same.
+ */
+export function onScale(total: number, scale: ScaleConstants): number {
+  const straight = scale.offset + scale.slope * total;
+  if (straight > scale.topKnee) {
+    const room = 100 - scale.topKnee;
+    return scale.topKnee + room * (1 - Math.exp(-(straight - scale.topKnee) / room));
+  }
+  if (straight < scale.bottomKnee) {
+    const room = scale.bottomKnee - 1;
+    return 1 + room * Math.exp((straight - scale.bottomKnee) / room);
+  }
+  return straight;
+}
+
+/** A reputation or prestige as the market and the report read it, 1-100. */
+export function scaledStanding(standing: Standing, constants: StandingConstants): number {
+  return onScale(standingOf(standing), constants.scale);
 }
 
 /** A newcomer's standing: the head start their skill gives them, nothing earned yet. */
@@ -213,11 +237,16 @@ function tierOf(rank: number | undefined, constants: DuelConstants): number {
 
 /**
  * How much of the tier bonus a share of the pair's points earns: none at or
- * below `tierFloorShare`, all of it for matching the team-mate, more for
- * beating them, so a whitewash earns 1 / (1 - 2 × tierFloorShare) times as much.
+ * below `tierFloorShare`, rising ever faster (`tierSteepness`) to all of it
+ * for matching the team-mate, then more in a straight line for beating them,
+ * so a whitewash earns 1 / (1 - 2 × tierFloorShare) times as much.
  */
 function credit(share: number, constants: DuelConstants): number {
-  return Math.max(0, (share - constants.tierFloorShare) / (0.5 - constants.tierFloorShare));
+  const towards = Math.max(
+    0,
+    (share - constants.tierFloorShare) / (0.5 - constants.tierFloorShare),
+  );
+  return towards < 1 ? towards ** constants.tierSteepness : towards;
 }
 
 /**

@@ -3,6 +3,7 @@ export {
   MARKET_CONSTANTS,
   type MarketConstants,
   type RookieConstants,
+  type ScaleConstants,
   type StandingConstants,
 } from "./constants.js";
 export {
@@ -16,12 +17,14 @@ export {
 export {
   NO_REPUTATIONS,
   newcomer,
+  onScale,
   type ReputationSeason,
   type Reputations,
   reputationsBefore,
   type SeasonFigures,
   type SkillOf,
   type Standing,
+  scaledStanding,
   seasonReputations,
   standingOf,
   type TeammateFigures,

@@ -97,6 +97,8 @@ export function balanceReport(
 export interface StandingRow {
   readonly name: string;
   readonly standing: Standing;
+  /** The standing on the 1-100 scale (`scaledStanding`). */
+  readonly scaled: number;
   /** The year they first appeared: their first real season, or the start year. */
   readonly arrived: number;
   /** Their overall that year, a driver's or a car's: what set the head start. */
@@ -119,6 +121,7 @@ function standingTable(title: string, rows: readonly StandingRow[], duels: boole
     title,
     ...(duels ? ["Seat"] : []),
     duels ? "Reputation" : "Prestige",
+    "Raw",
     "Results",
     "Titles",
     ...(duels ? ["Team-mates"] : []),
@@ -130,6 +133,7 @@ function standingTable(title: string, rows: readonly StandingRow[], duels: boole
     String(index + 1),
     row.name,
     ...(duels ? [row.seat === "" ? "(no drive)" : row.seat] : []),
+    oneDecimal(row.scaled),
     oneDecimal(standingOf(row.standing)),
     oneDecimal(row.standing.results),
     oneDecimal(row.standing.titles),
@@ -168,6 +172,7 @@ export function standingsReport(
     `Opening reputation and prestige for a run starting in ${startYear}`,
     "From each one's first real season up to the year before; a newcomer from the start year.",
     "Skill is the overall in the year they arrived, and sets only the head start.",
+    "Reputation and prestige are 1-100; Raw is their parts added up, and the parts and head start are raw too.",
     "",
     ...standingTable("Driver", drivers, true),
     "",
@@ -193,6 +198,7 @@ export function reputationsReport(years: readonly StandingsYear[]): string {
     "Opening reputation and prestige, season by season",
     "Each year: the real seasons before it, for the drivers and teams on its real grid.",
     "Skill is the overall in the year they arrived, and sets only the head start.",
+    "Reputation and prestige are 1-100; Raw is their parts added up, and the parts and head start are raw too.",
   ];
   for (const { year, drivers, teams } of [...years].sort((x, y) => x.year - y.year)) {
     lines.push(

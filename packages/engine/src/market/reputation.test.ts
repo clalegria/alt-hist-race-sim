@@ -3,6 +3,7 @@ import type { MarketConstants, StandingConstants } from "./constants.js";
 import {
   NO_REPUTATIONS,
   newcomer,
+  onScale,
   type ReputationSeason,
   type Reputations,
   reputationsBefore,
@@ -28,6 +29,7 @@ const STANDING: StandingConstants = {
   titleWeight: 20,
   titleStep: 0.5,
   titleKeep: 0.9,
+  scale: { offset: 10, slope: 0.5, topKnee: 80, bottomKnee: 20 },
 };
 const C: MarketConstants = {
   contractLengthWeights: [1],
@@ -39,6 +41,7 @@ const C: MarketConstants = {
     tierBonus: 0,
     tierDecay: 0.5,
     tierFloorShare: 0.3,
+    tierSteepness: 1,
     keep: 0.8,
   },
   // No lift here, so the other rules are tested on their own; "rookies" sets one.
@@ -338,6 +341,30 @@ describe("the tier bonus", () => {
     expect(gain("top", [15, 5])).toBeGreaterThan(gain("top", [10, 10]));
     expect(gain("top", [1, 19])).toBe(0);
   });
+
+  it("falls away faster below matching the steeper it is, and pays matching and beating the same", () => {
+    const steep: MarketConstants = { ...TIERED, duels: { ...TIERED.duels, tierSteepness: 2 } };
+    const steepGain = (points: [number, number]) =>
+      seasonReputations(
+        start,
+        season(
+          {
+            a: figures({ points: points[0] }),
+            top: figures({ points: points[1] }),
+            mid: figures(),
+            low: figures(),
+          },
+          { teammates: [pairing("a", "top", points)] },
+        ),
+        SKILL,
+        steep,
+      ).drivers.a?.duels ?? 0;
+    // 8-12 is 40% of the pair's points: half way from the floor to matching.
+    expect(steepGain([8, 12])).toBeLessThan(gain("top", [8, 12]));
+    expect(steepGain([8, 12])).toBeGreaterThan(0);
+    expect(steepGain([10, 10])).toBeCloseTo(gain("top", [10, 10]), 9);
+    expect(steepGain([15, 5])).toBeCloseTo(gain("top", [15, 5]), 9);
+  });
 });
 
 describe("rookies", () => {
@@ -415,6 +442,39 @@ describe("rookies", () => {
     const beat = moved([15, 5]) / moved([15, 5], { lift: false });
     const matched = moved([10, 10]) / moved([10, 10], { lift: false });
     expect(beat).toBeLessThanOrEqual(matched + 1e-9);
+  });
+});
+
+describe("the 1-100 scale", () => {
+  const scale = STANDING.scale;
+  const totals = Array.from({ length: 81 }, (_, i) => i * 5 - 100);
+
+  it("is straight between the knees", () => {
+    expect(onScale(100, scale)).toBeCloseTo(scale.offset + scale.slope * 100, 9);
+  });
+
+  it("rises with the total and stays inside 1-100", () => {
+    const read = totals.map((total) => onScale(total, scale));
+    for (const [i, value] of read.entries()) {
+      expect(value).toBeGreaterThan(1);
+      expect(value).toBeLessThan(100);
+      if (i > 0) {
+        expect(value).toBeGreaterThan(read[i - 1] as number);
+      }
+    }
+  });
+
+  it("gives each raw point above the top knee less than the one before", () => {
+    // Totals past the knee: 140 reads 80 before the bend.
+    const steps = [160, 180, 200, 220].map(
+      (total) => onScale(total + 20, scale) - onScale(total, scale),
+    );
+    for (const [i, step] of steps.entries()) {
+      if (i > 0) {
+        expect(step).toBeLessThan(steps[i - 1] as number);
+      }
+    }
+    expect(steps[0]).toBeLessThan(20 * scale.slope);
   });
 });
 
