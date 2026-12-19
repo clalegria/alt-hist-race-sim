@@ -7,7 +7,7 @@ import {
   RANDOMNESS_LEVELS,
   type RandomnessLevel,
   randomnessNoiseScale,
-  randomnessTeamFormBoost,
+  randomnessTeamNoiseBoost,
   UNSCALED_RANDOMNESS_LEVEL,
   withRandomness,
 } from "./randomness.js";
@@ -97,26 +97,26 @@ describe("randomness levels", () => {
       const scale = randomnessNoiseScale(level);
       expect(scaled.qualifyingNoise).toBeCloseTo(RACE_CONSTANTS.qualifyingNoise * scale, 10);
       expect(scaled.racingNoise).toBeCloseTo(RACE_CONSTANTS.racingNoise * scale, 10);
-      expect(scaled.teamFormBoost).toBeCloseTo(
-        RACE_CONSTANTS.teamFormBoost * randomnessTeamFormBoost(level),
+      expect(scaled.teamNoiseBoost).toBeCloseTo(
+        RACE_CONSTANTS.teamNoiseBoost * randomnessTeamNoiseBoost(level),
         10,
       );
-      const neutralised = { qualifyingNoise: 0, racingNoise: 0, teamFormBoost: 0 };
+      const neutralised = { qualifyingNoise: 0, racingNoise: 0, teamNoiseBoost: 0 };
       expect({ ...scaled, ...neutralised }).toEqual({ ...RACE_CONSTANTS, ...neutralised });
     }
   });
 
-  it("boosts the team form weight only once a level has left realism behind", () => {
+  it("boosts the team noise weight only once a level has left realism behind", () => {
     // Scaling both sigmas uniformly drowns the driver signal before the car
     // signal, because the driver signal is the smaller of the two — so turning
     // the dice up used to buy mostly teammate upsets rather than the thing a
     // chaotic setting is for, which is not knowing which *car* will be quick.
     // The boost is what buys the second, and it stays out of the way below.
     for (const level of [1, 2, 3] as const) {
-      expect(randomnessTeamFormBoost(level)).toBe(1);
+      expect(randomnessTeamNoiseBoost(level)).toBe(1);
     }
-    expect(randomnessTeamFormBoost(4)).toBeGreaterThan(1);
-    expect(randomnessTeamFormBoost(5)).toBeGreaterThan(randomnessTeamFormBoost(4));
+    expect(randomnessTeamNoiseBoost(4)).toBeGreaterThan(1);
+    expect(randomnessTeamNoiseBoost(5)).toBeGreaterThan(randomnessTeamNoiseBoost(4));
   });
 
   it("orders the levels from tamest to wildest", () => {

@@ -34,8 +34,8 @@ paths:
   average finish but cannot fix wins.
 - Changing the driver's penalty span must not change what a chassis's consistency is
   worth: every season's chassis ratings assume the car's half as it stands.
-- *Team form* (`teamFormShare`, `teamFormBoost`) is to be renamed: *form* belongs to the
-  planned driver market (`docs/design/era-advanced.md`).
+- *Form* is the driver market's word (`docs/design/era-advanced.md`): this model's shared
+  draws are *weekend noise* and *team noise*. Never call them form.
 
 ## The cut
 - One `maxStarters` for every era, on purpose: per-era limits, pre-qualifying and
@@ -44,7 +44,7 @@ paths:
 ## Randomness slider (`randomness.ts`)
 - **Only `DEFAULT_RANDOMNESS_LEVEL` means anything about the model.** Never argue for a
   constant from a run at any other level; level 2 is merely where the scale is 1.
-- Scale both sigmas together or not at all: one alone re-weights form against luck.
+- Scale both sigmas together or not at all: one alone re-weights weekend noise against luck.
 
 ## Driver error (`composure.ts`)
 - `driverErrorRisk` is the only composure-to-probability mapping; `pnpm fit` calls it.

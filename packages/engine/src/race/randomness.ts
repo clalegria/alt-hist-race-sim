@@ -84,10 +84,10 @@ export const UNSCALED_RANDOMNESS_LEVEL: RandomnessLevel = 2;
  * concentrating the titles is reliability rather than pace — and this setting
  * deliberately does not touch that.
  *
- * Both sigmas take the same factor on purpose. The three-way form split divides
+ * Both sigmas take the same factor on purpose. The three-way noise split divides
  * each one by variance, so scaling them together moves all three parts in step
  * and leaves the variance split intact; scaling one alone would quietly
- * re-weight form against luck, which is a different lever.
+ * re-weight weekend noise against luck, which is a different lever.
  */
 const NOISE_SCALE: Readonly<Record<RandomnessLevel, number>> = Object.freeze({
   1: 0.85,
@@ -132,8 +132,8 @@ export function randomnessNoiseScale(level: RandomnessLevel): number {
   return NOISE_SCALE[level] ?? NOISE_SCALE[DEFAULT_RANDOMNESS_LEVEL];
 }
 
-/** The extra multiplier a level applies to the team-form weight alone. */
-export function randomnessTeamFormBoost(level: RandomnessLevel): number {
+/** The extra multiplier a level applies to the team-noise weight alone. */
+export function randomnessTeamNoiseBoost(level: RandomnessLevel): number {
   return TEAM_FORM_BOOST[level] ?? TEAM_FORM_BOOST[DEFAULT_RANDOMNESS_LEVEL];
 }
 
@@ -150,7 +150,7 @@ export function withRandomness(
   constants: RaceConstants = RACE_CONSTANTS,
 ): RaceConstants {
   const scale = randomnessNoiseScale(level);
-  const boost = randomnessTeamFormBoost(level);
+  const boost = randomnessTeamNoiseBoost(level);
   if (scale === 1 && boost === 1) {
     return constants;
   }
@@ -158,7 +158,7 @@ export function withRandomness(
     ...constants,
     qualifyingNoise: constants.qualifyingNoise * scale,
     racingNoise: constants.racingNoise * scale,
-    teamFormBoost: constants.teamFormBoost * boost,
+    teamNoiseBoost: constants.teamNoiseBoost * boost,
   });
 }
 

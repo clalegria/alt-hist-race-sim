@@ -68,8 +68,8 @@ export interface RaceConstants {
 
   /**
    * Standard deviation of qualifying noise, in rating points, before
-   * modulation. `weekendFormShare` and `teamFormShare` cross to split it four
-   * ways - team form for the weekend, car form for the weekend, team luck on
+   * modulation. `weekendNoiseShare` and `teamNoiseShare` cross to split it four
+   * ways - team noise for the weekend, car noise for the weekend, team luck on
    * the day, car luck on the day - by weights whose squares sum to 1, so this
    * sigma remains each session's total spread however the split moves.
    */
@@ -82,7 +82,7 @@ export interface RaceConstants {
    * consistency of 0 multiplies the noise by `consistencyNoiseMultiplierAtZero`,
    * 100 by `consistencyNoiseMultiplierAtHundred`, interpolated linearly.
    *
-   * Open (1.3 / 0.75) as of the team-form split. It was previously pinned flat
+   * Open (1.3 / 0.75) as of the team-noise split. It was previously pinned flat
    * at 1.0 because a gap here hands a low-consistency car a taller upper tail,
    * and a win is an upper-tail event, so nothing applied to the mean fully
    * offsets it - an erratic car wins races it has no business winning.
@@ -118,7 +118,7 @@ export interface RaceConstants {
    * steeply the driver's own consistency is priced, which is the point of
    * splitting them. Driver consistency reaches a result through this penalty
    * and almost nowhere else - its other channel, the spread multiplier, scales
-   * only `1 - teamFormShare` of the variance and is nearly inert at the share
+   * only `1 - teamNoiseShare` of the variance and is nearly inert at the share
    * the model runs - so this slope is effectively the whole rating.
    *
    * This is what makes consistency a genuine handicap rather than a lottery
@@ -134,7 +134,7 @@ export interface RaceConstants {
   readonly consistencyPacePenaltyAtHundred: number;
 
   /**
-   * How much of each session's noise is shared "weekend form" rather than
+   * How much of each session's noise is shared "weekend noise" rather than
    * session-specific luck, as a share of variance in [0, 1].
    *
    * A car that has found something on Saturday tends to still have it on
@@ -149,23 +149,23 @@ export interface RaceConstants {
    * function of qualifying - every race processional - so it is a bound to stay
    * well clear of, not a target.
    *
-   * On its own it only redistributes a fixed sigma: raising it buys form by
+   * On its own it only redistributes a fixed sigma: raising it buys weekend noise by
    * taking the same amount out of session luck. To make a car's level actually
    * swing more between weekends, raise this and the two sigmas together,
    * holding `sqrt(1 - share) * sigma` roughly constant - which is how
-   * 0.4/3.0/5.0 became 0.5/3.4/5.6, about a quarter more form for unchanged
+   * 0.4/3.0/5.0 became 0.5/3.4/5.6, about a quarter more weekend noise for unchanged
    * session scatter.
    */
-  readonly weekendFormShare: number;
+  readonly weekendNoiseShare: number;
 
   /**
    * How much of each session's noise belongs to the *team* rather than to the
    * individual car, as a share of variance in [0, 1].
    *
    * This is the second and independent axis of the same noise.
-   * `weekendFormShare` decides how much of it carries from Saturday to Sunday;
+   * `weekendNoiseShare` decides how much of it carries from Saturday to Sunday;
    * this decides how much of it both cars of a garage share. Crossing the two
-   * gives four draws per session - team form for the weekend, car form for the
+   * gives four draws per session - team noise for the weekend, car noise for the
    * weekend, team luck on the day, car luck on the day - weighted by the square
    * roots of the four products, which sum to 1. The session sigma is therefore
    * untouched by either share, and so is the correlation between sessions.
@@ -187,10 +187,10 @@ export interface RaceConstants {
    * says so without touching the spread across the field, which is what the
    * constants describe.
    */
-  readonly teamFormShare: number;
+  readonly teamNoiseShare: number;
 
   /**
-   * Multiplier on the two team-form weights alone, above and beyond whatever
+   * Multiplier on the two team-noise weights alone, above and beyond whatever
    * the randomness level does to the sigmas. 1 leaves the split as authored.
    *
    * This exists because scaling the sigmas uniformly does not scale *upsets*
@@ -205,7 +205,7 @@ export interface RaceConstants {
    *
    * Set per level in `randomness.ts`, and left at 1 for levels 1-3.
    */
-  readonly teamFormBoost: number;
+  readonly teamNoiseBoost: number;
 
   /**
    * How many cars the race itself takes. Everyone entered runs qualifying; only
@@ -461,7 +461,7 @@ export interface RaceConstants {
  * race noise sigma of 5.6, so they trade wins rather than one car running away
  * with every race.
  *
- * Half of that sigma's variance is weekend form and half is session luck, which
+ * Half of that sigma's variance is weekend noise and half is session luck, which
  * puts ~4.0 points of swing on a car's level for the weekend. Measured over
  * 20,000 races the change from the earlier 0.4/3.0/5.0 costs about a point of
  * Williams win share (43.4% to 42.1%, against a 42.9% target) and gains about
@@ -473,7 +473,7 @@ export interface RaceConstants {
  * on: what they set is the spread of penalties across the field, not its level,
  * since a penalty the whole grid shares is invisible. The driver's span is the
  * steeper of the two because the driver's *other* channel into a result is all
- * but closed - the spread multiplier scales only `1 - teamFormShare` of the
+ * but closed - the spread multiplier scales only `1 - teamNoiseShare` of the
  * variance - while the car keeps both.
  *
  * The same argument, one level up, is why `composureSpreadGain` exists: a
@@ -505,9 +505,9 @@ export const RACE_CONSTANTS: RaceConstants = Object.freeze({
   driverConsistencyPacePenaltyAtZero: 5.5,
   consistencyPacePenaltyAtHundred: 0.0,
 
-  weekendFormShare: 0.5,
-  teamFormShare: 0.85,
-  teamFormBoost: 1.0,
+  weekendNoiseShare: 0.5,
+  teamNoiseShare: 0.85,
+  teamNoiseBoost: 1.0,
 
   maxStarters: 26,
 

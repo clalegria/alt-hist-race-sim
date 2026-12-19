@@ -54,7 +54,7 @@ export {
   RANDOMNESS_LEVELS,
   type RandomnessLevel,
   randomnessNoiseScale,
-  randomnessTeamFormBoost,
+  randomnessTeamNoiseBoost,
   UNSCALED_RANDOMNESS_LEVEL,
   withRandomness,
 } from "./race/randomness.js";

@@ -859,9 +859,9 @@ describe("consistency", () => {
     // steady driver and a wild one in the same car have identically shaped
     // weekends, and the rating means nothing but lost pace.
     //
-    // The effect is deliberately modest, and the reason is `teamFormShare`: a
+    // The effect is deliberately modest, and the reason is `teamNoiseShare`: a
     // driver's consistency scales only his entry's own scatter, which is
-    // `1 - teamFormShare` of the variance. The rest belongs to the team and is
+    // `1 - teamNoiseShare` of the variance. The rest belongs to the team and is
     // scaled by the *car's* consistency, which these two share. So this asserts
     // a real but small widening — pushing the multipliers far enough apart to
     // make it large again is the wildcards-versus-dominance trade, not a bug.
@@ -985,7 +985,7 @@ describe("consistency", () => {
   });
 });
 
-describe("weekend form", () => {
+describe("weekend noise", () => {
   /** Correlation between one driver's qualifying and race noise across seeds. */
   function noiseCorrelation(constants: RaceConstants): number {
     const field = spreadField();
@@ -1008,43 +1008,43 @@ describe("weekend form", () => {
   }
 
   it("correlates qualifying and race noise by the configured share", () => {
-    const correlation = noiseCorrelation({ ...RACE_CONSTANTS, weekendFormShare: 0.4 });
+    const correlation = noiseCorrelation({ ...RACE_CONSTANTS, weekendNoiseShare: 0.4 });
     expect(correlation).toBeGreaterThan(0.3);
     expect(correlation).toBeLessThan(0.5);
   });
 
   it("leaves the sessions independent at a share of zero", () => {
-    const correlation = noiseCorrelation({ ...RACE_CONSTANTS, weekendFormShare: 0 });
+    const correlation = noiseCorrelation({ ...RACE_CONSTANTS, weekendNoiseShare: 0 });
     expect(Math.abs(correlation)).toBeLessThan(0.08);
   });
 
   it("ties the race to qualifying at a share of one", () => {
-    const correlation = noiseCorrelation({ ...RACE_CONSTANTS, weekendFormShare: 1 });
+    const correlation = noiseCorrelation({ ...RACE_CONSTANTS, weekendNoiseShare: 1 });
     expect(correlation).toBeGreaterThan(0.95);
   });
 
   it("is unaffected by how the same noise splits between team and car", () => {
     // The two axes are independent by construction. Moving variance into the
     // team must not change how much of a car's Saturday carries into Sunday,
-    // or the team split would be silently re-tuning weekend form as well.
-    const allTeam = noiseCorrelation({ ...RACE_CONSTANTS, teamFormShare: 1 });
-    const allCar = noiseCorrelation({ ...RACE_CONSTANTS, teamFormShare: 0 });
+    // or the team split would be silently re-tuning weekend noise as well.
+    const allTeam = noiseCorrelation({ ...RACE_CONSTANTS, teamNoiseShare: 1 });
+    const allCar = noiseCorrelation({ ...RACE_CONSTANTS, teamNoiseShare: 0 });
     expect(allTeam).toBeCloseTo(allCar, 1);
-    expect(allTeam).toBeCloseTo(RACE_CONSTANTS.weekendFormShare, 1);
+    expect(allTeam).toBeCloseTo(RACE_CONSTANTS.weekendNoiseShare, 1);
   });
 
   it("keeps each session's total spread unchanged as the shares move", () => {
     // The sqrt weighting exists so that correlating the sessions — or moving
     // variance between the team and the car — does not quietly make either
     // session noisier.
-    const spreadOf = (weekendFormShare: number, teamFormShare: number): number => {
+    const spreadOf = (weekendNoiseShare: number, teamNoiseShare: number): number => {
       const field = spreadField();
       const scores: number[] = [];
       for (let seed = 1; seed <= 4000; seed += 1) {
         const entry = simulateRace(field, createRng(seed), {
           ...RACE_CONSTANTS,
-          weekendFormShare,
-          teamFormShare,
+          weekendNoiseShare,
+          teamNoiseShare,
         }).entries[5];
         scores.push(entry?.qualifyingScore ?? 0);
       }
@@ -1058,7 +1058,7 @@ describe("weekend form", () => {
   });
 });
 
-describe("team form", () => {
+describe("team noise", () => {
   /**
    * Two teams of two, each pairing a clearly stronger driver with a clearly
    * weaker one in an identical car. Synthetic ratings throughout: what is being
@@ -1097,13 +1097,13 @@ describe("team form", () => {
   it("correlates the race scores of two cars in the same garage", () => {
     // The whole point of the share: a team that has brought a working car has
     // brought two of them.
-    const scoresFor = (teamFormShare: number): [number[], number[]] => {
+    const scoresFor = (teamNoiseShare: number): [number[], number[]] => {
       const a: number[] = [];
       const b: number[] = [];
       for (let seed = 1; seed <= 3000; seed += 1) {
         const result = simulateRace(garageField(), createRng(seed), {
           ...RACE_CONSTANTS,
-          teamFormShare,
+          teamNoiseShare,
         });
         const lead = result.entries.find((e) => e.driverId === "lead-0");
         const two = result.entries.find((e) => e.driverId === "number-two-0");
@@ -1125,8 +1125,8 @@ describe("team form", () => {
     // The behaviour the share exists for. Noise a team shares cannot separate
     // its two cars, so moving variance into it hands the teammate battle back
     // to the ratings — while the field-wide spread is left exactly alone.
-    const flat = teammateUpsetRate({ ...RACE_CONSTANTS, teamFormShare: 0 });
-    const shared = teammateUpsetRate({ ...RACE_CONSTANTS, teamFormShare: 0.8 });
+    const flat = teammateUpsetRate({ ...RACE_CONSTANTS, teamNoiseShare: 0 });
+    const shared = teammateUpsetRate({ ...RACE_CONSTANTS, teamNoiseShare: 0.8 });
     expect(flat).toBeGreaterThan(shared + 0.05);
   });
 
@@ -1149,7 +1149,7 @@ describe("team form", () => {
     expect(rate).toBeLessThan(0.3);
   });
 
-  it("draws its form once per team rather than once per car", () => {
+  it("draws its weekend noise once per team rather than once per car", () => {
     // Three cars in one garage must cost two teams' worth of draws fewer than
     // three cars in three, or the team draws are per-car draws wearing a
     // different name.
@@ -1173,10 +1173,10 @@ describe("team form", () => {
 
   it("boosts the team share at the chaotic levels only", () => {
     for (const level of [1, 2, 3] as const) {
-      expect(withRandomness(level).teamFormBoost).toBe(RACE_CONSTANTS.teamFormBoost);
+      expect(withRandomness(level).teamNoiseBoost).toBe(RACE_CONSTANTS.teamNoiseBoost);
     }
     for (const level of [4, 5] as const) {
-      expect(withRandomness(level).teamFormBoost).toBeGreaterThan(RACE_CONSTANTS.teamFormBoost);
+      expect(withRandomness(level).teamNoiseBoost).toBeGreaterThan(RACE_CONSTANTS.teamNoiseBoost);
     }
   });
 });
@@ -1343,7 +1343,7 @@ describe("draw discipline", () => {
    */
 
   it("keeps the draw count fixed across seeds", () => {
-    // Weekend form adds a draw per car. If any path consumed a different
+    // Weekend noise adds a draw per car. If any path consumed a different
     // number of values, a car's stream position would depend on its
     // predecessors' luck and append-independence would break.
     const counted = (seed: number): number => {
