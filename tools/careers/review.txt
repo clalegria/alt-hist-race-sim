@@ -1,0 +1,221 @@
+Career records: edge cases to check by hand
+===========================================
+Written 2026-12-19 from the run that produced packages/data/src/careers/. Nothing here is
+wrong for certain; each is a case where the generated figure may differ from a record book,
+or where your data and the real record disagree. Sections 1-4 are notes; section 5 is the
+generator's own review output, verbatim.
+
+
+1. Spot checks that came out one off (totals before 2026, generated vs record book)
+------------------------------------------------------------------------------------
+Starts are the only figure that missed. The likely cause is how a start is decided (laps,
+grid and status; withdrew / did not start / injured do not count).
+  Michael Schumacher  starts 307 vs 306
+  Alain Prost         starts 198 vs 199
+  Kimi Raikkonen      starts 350 vs 349
+  Fernando Alonso     starts 426, possibly one off (not confirmed)
+Matched on everything checked: Hamilton, Verstappen, Vettel, Senna, Clark, Fangio,
+Lauda, Moss, Ascari; Schumacher's titles, wins, podiums, poles and points.
+
+
+2. Your drivers.json against the real record (not changed)
+----------------------------------------------------------
+Birth year in drivers.json differs from the record's; matched by hand
+(DRIVER_OVERRIDES in tools/careers/src/overrides.ts):
+  gould, brooks, gardner_f, van_de_poele, belmondo, lavaggi
+
+No real driver found at all, so these have no career figures (NO_RECORD):
+  jaussaud
+  bandini_x   authored as "Vittorio Venturi", born 1930
+  taramazzo   authored as "Mario Araujo", born 1925
+
+
+3. Hand decisions in the generator (tools/careers/src/overrides.ts)
+-------------------------------------------------------------------
+Shared-car poles: two drivers on grid 1 in one car, pole given to:
+  1951 r4 fangio, 1952 r8 ascari, 1953 r7 ascari, 1953 r8 fangio, 1955 r1 gonzalez,
+  1956 r2 fangio, 1956 r8 fangio, 1957 r5 moss, 1964 r9 clark
+Cars moved to a team the rules got wrong:
+  1958 Moss's Cooper          -> rob_walker
+  1961 Ferguson               -> rob_walker
+  1962 ENB                    -> enb
+  2006 Spyker MF1             -> jordan
+  1970 Tyrrell-built cars     -> march (the season file seats Stewart at March)
+Points where the standings are trusted over the results: 1956 fangio (see section 5).
+
+
+4. Counting rules that can differ from a record book
+----------------------------------------------------
+- Team points are the sum of the team's cars' real race and sprint points, not the
+  official constructors' total. Before 1979, for customer cars, and for McLaren 2007
+  (which keeps its race points despite the exclusion) the official figure differs.
+- Team = the entrant, not the chassis builder (a Rob Walker Cooper is Rob Walker's).
+- A season counts any year with an entry, even with no start (a did-not-qualify year).
+- The Indy 500 counts for 1950-60, as in the real record.
+- Pole = starting from grid 1, not qualifying first.
+- A shared car whose two drivers belong to different teams counts once for each team.
+
+
+5. The generator's review lists (pnpm careers, verbatim)
+--------------------------------------------------------
+"Cars placed by name among several entries" are customer cars of drivers the season
+file doesn't list, credited to the entry whose name matches the make: usually right,
+not always.
+
+  2026: last rounds and standings from the API
+
+Real drivers with results but no pool driver (3)
+  serafini: 1950:0w/1p/0pp/0t
+  fischer: 1952:0w/2p/0pp/0t
+  ward: 1959:1w/1p/0pp/0t
+  … and 41 who raced only the Indy 500
+
+Cars that scored but are credited to no team (21)
+  1950 r4 bonetto in maserati, P5 2pts
+  1950 r6 manzon in simca, P4 3pts
+  1960 r9 herrmann in porsche, P6 1pts
+  1962 r8 jack_brabham in brabham, P4 3pts
+  1962 r9 jack_brabham in brabham, P4 3pts
+  1964 r2 amon in lotus-brm, P5 2pts
+  1966 r3 taylor in brabham-brm, P6 1pts
+  1966 r5 spence in lotus-brm, P5 2pts
+  1966 r7 spence in lotus-brm, P5 2pts
+  1966 r9 ginther in honda, P4 3pts
+  1968 r2 redman in cooper-brm, P3 4pts
+  1972 r4 amon in matra, P6 1pts
+  1972 r5 amon in matra, P6 1pts
+  1972 r6 amon in matra, P3 4pts
+  1972 r7 amon in matra, P4 3pts
+  1972 r9 amon in matra, P5 2pts
+  1972 r11 amon in matra, P6 1pts
+  1974 r7 hill in lola, P6 1pts
+  1975 r11 lennep in ensign, P6 1pts
+  1976 r2 mario_andretti in parnelli, P6 1pts
+  1977 r4 jarier in penske, P6 1pts
+  … and 401 that did not score, and 404 Indy 500 cars
+
+Cars that scored, placed by name among several entries of their make (114)
+  1951 r1 taruffi in ferrari, P2 6pts -> ferrari
+  1951 r6 taruffi in ferrari, P5 2pts -> ferrari
+  1951 r7 taruffi in ferrari, P5 2pts -> ferrari
+  1952 r1 fischer in ferrari, P2 6pts -> ferrari
+  1952 r3 frere in hwm, P5 2pts -> hwm
+  1952 r6 fischer in ferrari, P3 4pts -> ferrari
+  1952 r7 villoresi in ferrari, P3 4pts -> ferrari
+  1952 r8 villoresi in ferrari, P3 4pts -> ferrari
+  1953 r1 hawthorn in ferrari, P4 3pts -> ferrari
+  1953 r1 galvez in maserati, P5 2pts -> maserati
+  1953 r3 hawthorn in ferrari, P4 3pts -> ferrari
+  1953 r4 marimon in maserati, P3 4pts -> maserati
+  1953 r5 hawthorn in ferrari, P1 8pts -> ferrari
+  1953 r6 hawthorn in ferrari, P5 2pts -> ferrari
+  1953 r7 hawthorn in ferrari, P3 4pts -> ferrari
+  1953 r8 hawthorn in ferrari, P3 4pts -> ferrari
+  1953 r8 lang in maserati, P5 2pts -> maserati
+  1953 r9 hawthorn in ferrari, P4 3pts -> ferrari
+  1954 r1 fangio in maserati, P1 8pts -> maserati
+  1954 r1 farina in ferrari, P2 6pts -> ferrari
+  1954 r3 fangio in maserati, P1 9pts -> maserati
+  1954 r3 andre_pilette in gordini, P5 2pts -> gordini
+  1954 r4 manzon in ferrari, P3 4pts -> ferrari
+  1954 r4 bira in maserati, P4 3pts -> maserati
+  1954 r8 maglioli in ferrari, P3 2pts -> ferrari
+  1954 r9 musso in maserati, P2 6pts -> maserati
+  1955 r1 herrmann in mercedes, P4 1pts -> mercedes
+  1955 r2 perdisa in maserati, P3 2pts -> maserati
+  1955 r6 taruffi in mercedes, P4 3pts -> mercedes
+  1955 r7 taruffi in mercedes, P2 6pts -> mercedes
+  1955 r7 menditeguy in maserati, P5 2pts -> maserati
+  1956 r1 musso in ferrari, P1 4pts -> ferrari
+  1956 r1 hawthorn in maserati, P3 4pts -> maserati
+  1956 r1 landi in maserati, P4 1.5pts -> maserati
+  1956 r1 gendebien in ferrari, P5 2pts -> ferrari
+  1956 r4 frere in ferrari, P2 6pts -> ferrari
+  1956 r4 villoresi in maserati, P5 2pts -> maserati
+  1956 r6 portago in ferrari, P2 3pts -> ferrari
+  1956 r6 gould in maserati, P5 2pts -> maserati
+  1956 r7 rosier in maserati, P5 2pts -> maserati
+  1957 r1 schell in maserati, P4 3pts -> maserati
+  1957 r1 portago in ferrari, P5 1pts -> ferrari
+  1957 r1 gonzalez in ferrari, P5 1pts -> ferrari
+  1957 r1 moss in maserati, P8 1pts -> maserati
+  1957 r2 gregory in maserati, P3 4pts -> maserati
+  1957 r4 schell in maserati, P5 2pts -> maserati
+  1957 r7 schell in maserati, P3 4pts -> maserati
+  1957 r7 gregory in maserati, P4 3pts -> maserati
+  1957 r8 trips in ferrari, P3 4pts -> ferrari
+  1957 r8 gregory in maserati, P4 3pts -> maserati
+  1957 r8 schell in maserati, P5 1pts -> maserati
+  1958 r1 fangio in maserati, P4 4pts -> maserati
+  1958 r6 trips in ferrari, P3 4pts -> ferrari
+  1958 r6 fangio in maserati, P4 3pts -> maserati
+  1958 r8 trips in ferrari, P4 3pts -> ferrari
+  1958 r9 trips in ferrari, P5 2pts -> ferrari
+  1958 r10 phil_hill in ferrari, P3 5pts -> ferrari
+  1958 r11 phil_hill in ferrari, P3 4pts -> ferrari
+  1960 r1 menditeguy in cooper-maserati, P4 3pts -> cooper
+  1960 r2 brooks in cooper-climax, P4 3pts -> cooper
+  1960 r5 gendebien in cooper-climax, P3 4pts -> cooper
+  1960 r6 gendebien in cooper-climax, P2 6pts -> cooper
+  1960 r6 henry_taylor in cooper-climax, P4 3pts -> cooper
+  1960 r6 flockhart in team_lotus, P6 1pts -> lotus
+  1960 r7 surtees in team_lotus, P2 6pts -> lotus
+  1960 r7 brooks in cooper-climax, P5 2pts -> cooper
+  1960 r8 brooks in cooper-climax, P5 2pts -> cooper
+  1960 r8 surtees in team_lotus, P10 0pts -> lotus
+  1960 r10 phil_hill in cooper-climax, P6 1pts -> cooper
+  1961 r3 surtees in cooper-climax, P5 2pts -> cooper
+  1961 r6 surtees in cooper-climax, P5 2pts -> cooper
+  1962 r3 jack_brabham in lotus-climax, P6 1pts -> lotus
+  1962 r5 jack_brabham in lotus-climax, P5 2pts -> lotus
+  1962 r9 lederle in lotus-climax, P6 1pts -> lotus
+  1963 r5 bandini in brm, P5 2pts -> brm
+  1964 r2 anderson in brabham-climax, P6 1pts -> brabham
+  1964 r7 anderson in brabham-climax, P3 4pts -> brabham
+  1964 r8 spence in lotus-climax, P6 1pts -> lotus
+  1964 r9 hansgen in lotus-climax, P5 2pts -> lotus
+  1964 r10 spence in lotus-climax, P4 3pts -> lotus
+  1965 r4 hulme in brabham-climax, P4 3pts -> brabham
+  1965 r6 hulme in brabham-climax, P5 2pts -> brabham
+  1966 r6 surtees in cooper-maserati, P2 6pts -> cooper
+  1966 r8 surtees in cooper-maserati, P3 4pts -> cooper
+  1966 r9 surtees in cooper-maserati, P1 9pts -> cooper
+  1967 r9 ickx in cooper-maserati, P6 1pts -> cooper
+  1968 r1 clark in lotus-ford, P1 9pts -> lotus
+  1968 r11 mario_andretti in lotus-ford, P18 0pts -> lotus
+  1969 r5 elford in mclaren-ford, P5 2pts -> mclaren
+  1969 r6 elford in mclaren-ford, P6 1pts -> mclaren
+  1970 r1 miles in team_lotus, P5 2pts -> lotus
+  1970 r1 hill in team_lotus, P6 1pts -> lotus
+  1970 r2 mclaren in mclaren-ford, P2 6pts -> mclaren
+  1970 r2 mario_andretti in march, P3 4pts -> march
+  1970 r2 hill in team_lotus, P4 3pts -> lotus
+  1970 r2 gavin in march, P5 2pts -> march
+  1970 r3 hill in team_lotus, P5 2pts -> lotus
+  1970 r5 surtees in mclaren-ford, P6 1pts -> mclaren
+  1970 r6 gurney in mclaren-ford, P6 1pts -> mclaren
+  1970 r7 hill in team_lotus, P6 1pts -> lotus
+  1970 r10 cevert in march, P6 1pts -> march
+  1970 r12 wisell in team_lotus, P3 4pts -> lotus
+  1971 r2 rodriguez in brm, P4 3pts -> brm
+  1971 r4 rodriguez in brm, P2 6pts -> brm
+  1971 r9 ganley in brm, P5 2pts -> brm
+  1971 r10 donohue in mclaren, P3 4pts -> mclaren
+  1971 r11 ganley in brm, P4 3pts -> brm
+  1972 r10 gethin in brm, P6 1pts -> brm
+  1973 r8 hunt in march, P6 1pts -> march
+  1973 r9 hunt in march, P4 3pts -> march
+  1973 r10 hunt in march, P3 4pts -> march
+  1973 r10 lennep in iso_marlboro, P6 1pts -> iso_marlboro
+  1973 r15 hunt in march, P2 6pts -> march
+  1993 r15 irvine in jordan, P6 1pts -> jordan
+
+Points the stored standings disagree with (6)
+  1955 farina: 10.33 from results, 9 in the standings; using the results
+  1955 trintignant: 11.33 from results, 10 in the standings; using the results
+  1956 fangio: 31.5 from results, 30 in the standings; using the standings
+  1967 jack_brabham: 46 from results, 48 in the standings; using the results
+  1977 reutemann: 42 from results, 41 in the standings; using the results
+  1977 lauda: 72 from results, 70 in the standings; using the results
+
+API requests made: 0
