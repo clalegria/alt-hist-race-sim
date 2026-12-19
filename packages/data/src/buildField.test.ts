@@ -135,17 +135,23 @@ describe("validating career shape", () => {
     const before = base.debutSeason - 1;
     expect(before).toBeGreaterThan(base.birthYear);
     expect(() => {
-      validateSeedData(broken({ peak: { ...base.peak, season: before } }), undefined, [
-        {
-          ...SEED,
-          entries: [],
-        },
-      ]);
+      validateSeedData(
+        broken({ peak: { ...base.peak, season: before } }),
+        undefined,
+        [
+          {
+            ...SEED,
+            entries: [],
+          },
+        ],
+        undefined,
+        [],
+      );
     }).not.toThrow();
   });
 
   const check = (overrides: Partial<Driver>) => () => {
-    validateSeedData(broken(overrides), undefined, [{ ...SEED, entries: [] }]);
+    validateSeedData(broken(overrides), undefined, [{ ...SEED, entries: [] }], undefined, []);
   };
 
   it("rejects a step down outside 0-1, which is the scale it persists on", () => {

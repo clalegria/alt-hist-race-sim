@@ -638,7 +638,13 @@ describe("engines", () => {
   it("accepts a badge with no stripes at all", () => {
     // 0 is a plain disc, not a missing value — the accents stay authored.
     expect(() => {
-      validateSeedData(drivers, [teamPainted({ badgeStripes: 0 }) as Team], [noEntries()]);
+      validateSeedData(
+        drivers,
+        [teamPainted({ badgeStripes: 0 }) as Team],
+        [noEntries()],
+        undefined,
+        [],
+      );
     }).not.toThrow();
   });
 

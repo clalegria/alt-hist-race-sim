@@ -46,7 +46,11 @@
   },
   "overrides": [
     {
-      "includes": ["packages/data/src/*.json", "packages/data/src/seasons/*.json"],
+      "includes": [
+        "packages/data/src/*.json",
+        "packages/data/src/seasons/*.json",
+        "packages/data/src/careers/*.json"
+      ],
       "formatter": {
         "enabled": false
       }

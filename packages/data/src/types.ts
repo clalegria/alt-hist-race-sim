@@ -369,3 +369,31 @@ export interface SeasonSeed {
   readonly engines: readonly SeasonEngine[];
   readonly entries: readonly SeasonEntry[];
 }
+
+/**
+ * One competitor's real figures over a span of seasons: one season in a careers
+ * file, everything before a start year in `careerBalance`.
+ *
+ * Generated from the real record (`tools/careers`), never authored by hand.
+ * `points` is real points under each season's own rules, so it can be
+ * fractional (half points, shared drives); every other field is a count.
+ */
+export interface CareerTally {
+  readonly titles: number;
+  readonly wins: number;
+  readonly podiums: number;
+  readonly poles: number;
+  readonly starts: number;
+  readonly seasons: number;
+  readonly points: number;
+}
+
+/** One `careers/<year>.json`: what each driver and team really did that year. */
+export interface CareerYear {
+  readonly year: number;
+  readonly note: string;
+  /** Keyed by driver id. Only pool drivers who took part that year. */
+  readonly drivers: Readonly<Record<string, CareerTally>>;
+  /** Keyed by team id, the lineage (`team-eras.md`), credited to the entrant. */
+  readonly teams: Readonly<Record<string, CareerTally>>;
+}

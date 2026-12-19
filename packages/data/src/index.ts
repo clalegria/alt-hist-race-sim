@@ -8,11 +8,14 @@
  */
 
 import { DEVELOPMENT_TREND_LIMIT } from "@alt-hist/engine";
+import { careerYears } from "./careers/index.js";
 import driversJson from "./drivers.json";
 import enginesJson from "./engines.json";
 import { seasons } from "./seasons/index.js";
 import teamsJson from "./teams.json";
 import type {
+  CareerTally,
+  CareerYear,
   Driver,
   EngineManufacturer,
   Era,
@@ -42,6 +45,13 @@ export {
   type RatingMode,
   withoutCareerEvents,
 } from "./buildField.js";
+export {
+  addTallies,
+  type CareerBalance,
+  careerBalance,
+  careerYears,
+  EMPTY_TALLY,
+} from "./careers/index.js";
 export {
   CARRY_OVER_AGES,
   type CarryOverOptions,
@@ -161,6 +171,8 @@ export {
 } from "./seasons/index.js";
 export type {
   CalendarRace,
+  CareerTally,
+  CareerYear,
   ChassisSpec,
   Driver,
   DriverOffSeason,
@@ -389,6 +401,7 @@ export function validateSeedData(
   teamPool: readonly Team[] = teams,
   seasonPool: readonly SeasonSeed[] = [...seasons.values()],
   enginePool: readonly EngineManufacturer[] = engines,
+  careerPool: readonly CareerYear[] = careerYears,
 ): void {
   const duplicateDrivers = findDuplicates(driverPool.map((driver) => driver.id));
   if (duplicateDrivers.length > 0) {
@@ -471,6 +484,57 @@ export function validateSeedData(
 
   for (const season of seasonPool) {
     validateSeason(season, knownDrivers, knownTeams, knownEngines);
+  }
+
+  const duplicateYears = findDuplicates(careerPool.map((year) => String(year.year)));
+  if (duplicateYears.length > 0) {
+    throw new Error(`Career figures for ${duplicateYears.join(", ")} appear twice`);
+  }
+  for (const year of careerPool) {
+    validateCareerYear(year, knownDrivers, knownTeams);
+  }
+}
+
+const CAREER_YEAR_KEYS = ["year", "note", "drivers", "teams"] as const;
+const TALLY_KEYS = ["titles", "wins", "podiums", "poles", "starts", "seasons", "points"] as const;
+
+/**
+ * One year of real career figures: known ids, every field present, nothing
+ * negative, and counts whole. Only `points` may be fractional (half points,
+ * shared drives). The files are generated, so a failure here is a generator
+ * bug or a pool that lost an id the record still names.
+ */
+function validateCareerYear(
+  year: CareerYear,
+  knownDrivers: ReadonlySet<string>,
+  knownTeams: ReadonlySet<string>,
+): void {
+  const where = `Career figures for ${year.year}`;
+  checkNoExtraKeys(where, year, CAREER_YEAR_KEYS);
+  const groups = [
+    ["driver", year.drivers, knownDrivers],
+    ["team", year.teams, knownTeams],
+  ] as const;
+  for (const [kind, tallies, known] of groups) {
+    for (const [id, tally] of Object.entries(tallies)) {
+      if (!known.has(id)) {
+        throw new Error(`${where} name unknown ${kind} "${id}"`);
+      }
+      checkTally(`${where}, ${kind} "${id}"`, tally);
+    }
+  }
+}
+
+function checkTally(where: string, tally: CareerTally): void {
+  checkNoExtraKeys(where, tally, TALLY_KEYS);
+  for (const key of TALLY_KEYS) {
+    const value: unknown = tally[key];
+    if (typeof value !== "number" || !Number.isFinite(value) || value < 0) {
+      throw new Error(`${where} has ${key} "${String(value)}"; it must be a number, 0 or more`);
+    }
+    if (key !== "points" && !Number.isInteger(value)) {
+      throw new Error(`${where} has ${key} ${value}; it counts, so it is a whole number`);
+    }
   }
 }
 
