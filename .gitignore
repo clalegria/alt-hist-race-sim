@@ -13,6 +13,7 @@ coverage/
 .claude/worktrees/
 tools/screenshots/out/
 tools/careers/cache/
+tools/market/out/
 .claude/skills/livery-research/out/
 
 # Python bytecode from the livery-research skill scripts

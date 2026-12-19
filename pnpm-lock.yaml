@@ -137,6 +137,19 @@ importers:
         specifier: ^26.2.0
         version: 26.2.0
 
+  tools/market:
+    dependencies:
+      '@alt-hist/data':
+        specifier: workspace:*
+        version: link:../../packages/data
+    devDependencies:
+      '@types/node':
+        specifier: ^26.2.0
+        version: 26.2.0
+      tsx:
+        specifier: ^4.20.6
+        version: 4.23.12
+
   tools/screenshots:
     devDependencies:
       '@types/node':

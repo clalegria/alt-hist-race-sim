@@ -2,6 +2,7 @@
 paths:
   - "packages/data/src/careers/**"
   - "tools/careers/**"
+  - "tools/market/**"
 ---
 
 # Real career records
@@ -35,3 +36,5 @@ Every driver's and team's real figures per season, and the balance a run opens w
 - **The balance is a sum, never a counter**: `careerBalance(startYear)` adds every file
   before the start year, and a display total adds the run's derived figures through
   `addTallies`. Simulated results are never written back into a file.
+- `tools/market` is the era-advanced report (`docs/design/era-advanced.md` §1); for now it
+  prints the opening balance.

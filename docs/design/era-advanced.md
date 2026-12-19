@@ -28,10 +28,10 @@ files. Where it sits in the build order is *driver market* in `docs/ROADMAP.md`.
   market's output, each year's events in order, the contracts and next season's grid,
   goes to a plain text or bare HTML file, with no thought to the app's pages or look.
   Run settings (§3) are the report's flags until the UI step puts them in the dialog.
-- **PROPOSED** — The report is a dev script, `pnpm market [seed] [year] [seasons]`, in a
-  new `tools/market`, writing to a gitignored `tools/market/out/`. It runs the app's own
-  era code (the `nextEraWorld` seam) rather than a loop of its own, so it shows the run
-  the app will show.
+- **PROPOSED** — The report is a dev script, `pnpm market <year>` in `tools/market`, writing
+  to a gitignored `tools/market/out/`; so far it prints the opening career balance, and step
+  2 adds a seed and a number of seasons. It runs the app's own era code (the
+  `nextEraWorld` seam) rather than a loop of its own, so it shows the run the app will show.
 
 ## 2. Architecture
 
