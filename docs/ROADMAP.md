@@ -14,8 +14,8 @@ asked for that era by name.
   the most recent years) are the least trustworthy.
 - Livery colours per team era (`teams.json`, `team-eras.md`) ride along with whichever era
   is being tuned; most teams still have one set for their whole life.
-- *Historical career records*, *seasonal factors* and *circuit character* add fields to the
-  same files: a second visit, settled together.
+- *Seasonal factors* and *circuit character* add fields to the same files: a second visit,
+  settled together.
 
 ---
 
@@ -26,9 +26,9 @@ the seed format. `docs/design/ratings-editor.md`.
 
 ## 2. Historical career records
 
-Each season file carries every driver's and team's totals before it, so a run opens on
-careers in progress. Built on the `era-advanced` branch with the *driver market*, its
-screens last. `docs/design/career-records.md`.
+Every driver's and team's real figures per season are generated and summed into the balance
+a run opens with. What is left is reading it: reputations, then the screens, last, on the
+`era-advanced` branch with the *driver market*. `docs/design/career-records.md`.
 
 ## 3. Seasonal factors
 

@@ -12,6 +12,7 @@ coverage/
 .claude/settings.local.json
 .claude/worktrees/
 tools/screenshots/out/
+tools/careers/cache/
 .claude/skills/livery-research/out/
 
 # Python bytecode from the livery-research skill scripts

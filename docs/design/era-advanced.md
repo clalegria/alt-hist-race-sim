@@ -49,7 +49,7 @@ tunable numbers live in `packages/engine/src/market/constants.ts` and are the au
 - **PROPOSED** — **What is stored and what is derived.** *Stored*, as the record of what
   happened: contracts, signings, sackings, retirements, and values rolled once (contract
   lengths, random retirement ages), never re-rolled on read. *Derived* from result rows
-  plus the authored career records, per "results are the source of truth": form,
+  plus the real career records, per "results are the source of truth": form,
   prestige, reservation value.
 - **OPEN** — **Reputation: stored or derived?** It integrates a whole career, and the
   author leans towards storing it. Middle way: a per-season checkpoint, each season's
@@ -244,8 +244,8 @@ What follows is only what stays advanced.
 
 ## 13. Build order
 
-1. *Historical career records* (`docs/design/career-records.md`): the authored balances
-   and the code that reads them; the report (§1) starts here, printing them.
+1. *Historical career records* (`docs/design/career-records.md`): the real figures per
+   season and the balance they sum to; the report (§1) starts here, printing it. Built.
 2. Market state: contracts, the unemployed pool, stored events; the market substream; the
    report printing them.
 3. Contracts assigned at the start; career records into initial reputation.
