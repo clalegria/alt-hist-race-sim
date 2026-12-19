@@ -113,9 +113,6 @@ What follows is only what stays advanced.
 - **DECIDED** — Reputation and team prestige are built from the real records
   (`.claude/rules/market.md`), and the run's seasons will feed the same rule. No car
   adjustment: success in a great car counts in full.
-- **DECIDED** — **Rookies**, in their first two seasons, who hold their own against their
-  team-mate gain more from a good season and lose less from a bad one; the second season
-  less than the first (`RookieConstants`).
 - **PROPOSED** — **Team prestige** is what drivers rank teams by, and what orders the
   signing cascade.
 - **OPEN** — The form formulas (window, weights); form for three-car teams and single-car
