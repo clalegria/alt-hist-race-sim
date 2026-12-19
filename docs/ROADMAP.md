@@ -27,7 +27,8 @@ the seed format. `docs/design/ratings-editor.md`.
 ## 2. Historical career records
 
 Each season file carries every driver's and team's totals before it, so a run opens on
-careers in progress. `docs/design/career-records.md`.
+careers in progress. Built on the `era-advanced` branch with the *driver market*, its
+screens last. `docs/design/career-records.md`.
 
 ## 3. Seasonal factors
 
@@ -43,7 +44,8 @@ adds a block to every round of every season.
 ## 5. Driver market
 
 Transfers between seasons; turns on `era-advanced`. Leans on *historical career records*.
-`docs/design/era-advanced.md`, which owns its open questions.
+Built on the `era-advanced` branch, merged when whole. `docs/design/era-advanced.md`,
+which owns its open questions.
 
 ## 6. Game mode
 

@@ -2,8 +2,8 @@
 
 The driver and engine market, in-season events, and the run settings behind the
 `era-advanced` mode (`apps/web/src/lib/modes.ts`), plus notes for game mode, which sits on
-top of it. Design intent, not a description of code: none of it is built. Where it sits in
-the build order is *driver market* in `docs/ROADMAP.md`.
+top of it. Design intent, not a description of code: as parts are built they move to rule
+files. Where it sits in the build order is *driver market* in `docs/ROADMAP.md`.
 
 - **DECIDED** — the author's decision.
 - **PROPOSED** — a suggested design. Confirm with the author before building on it.
@@ -11,7 +11,7 @@ the build order is *driver market* in `docs/ROADMAP.md`.
 
 ---
 
-## 1. Scope and modes
+## 1. Scope, modes and how it is built
 
 - **DECIDED** — Two modes share one market:
   - **Simulate an era (advanced)**, an observer mode and built first. No player; the goal
@@ -21,6 +21,17 @@ the build order is *driver market* in `docs/ROADMAP.md`.
 - **PROPOSED** — Narrative *emerges* from agents with sane preferences and is never
   scripted (no forced parity, no scripted comebacks). Scripted behaviour becomes
   exploitable or immersion-breaking once a human is inside the market.
+- **DECIDED** — **On a branch.** The work lives on the `era-advanced` git branch and
+  reaches `main`, which is the live site, in one merge once the whole mode works, UI
+  included. Merge `main` into the branch now and then so the two don't drift apart.
+- **DECIDED** — **A report before a UI.** Until the last step of the build order the
+  market's output, each year's events in order, the contracts and next season's grid,
+  goes to a plain text or bare HTML file, with no thought to the app's pages or look.
+  Run settings (§3) are the report's flags until the UI step puts them in the dialog.
+- **PROPOSED** — The report is a dev script, `pnpm market [seed] [year] [seasons]`, in a
+  new `tools/market`, writing to a gitignored `tools/market/out/`. It runs the app's own
+  era code (the `nextEraWorld` seam) rather than a loop of its own, so it shows the run
+  the app will show.
 
 ## 2. Architecture
 
@@ -29,12 +40,10 @@ tunable numbers live in `packages/engine/src/market/constants.ts` and are the au
 
 - **PROPOSED** — **Separate PRNG substreams.** Market draws (scouting noise, rumours,
   holdouts, poaching, "new challenge" moves, retirements) come from their own streams,
-  derived from the run's seed plus a stream key, apart from race noise and DNF rolls.
-  Otherwise adding one market roll shifts every race after it. The engine's
-  `deriveSeed(seed, key)` is the facility, already used by *Chassis performance*
-  (`.claude/rules/car-performance.md`); an era still chains each year's seed off the race stream
-  (`nextSeed` in `apps/web/src/lib/seed.ts`), so this changes what every era seed
-  produces — cheapest before a save file or a Share link exists.
+  `deriveSeed(seed, key)` off the year's seed, apart from race noise and DNF rolls;
+  otherwise adding one market roll shifts every race after it. Each year's seed is
+  already derived from the year before's (`nextSeed`), never from where its races
+  stopped.
 - **PROPOSED** — **Deterministic event ordering**: pending events and signing turns are
   processed in a fixed, seeded order, or one seed stops reproducing one grid.
 - **PROPOSED** — **What is stored and what is derived.** *Stored*, as the record of what
@@ -99,9 +108,6 @@ What follows is only what stays advanced.
   - **Reputation** — slow, career-integrated.
   - **Form** — fast over- or under-performance, mainly against the team-mate: points,
     race head-to-head, qualifying head-to-head.
-- **DECIDED** — The market owns the word *form*. The engine's *team form* and *car form*
-  (`teamFormShare`, `weekendFormShare`, `teamFormBoost`; `.claude/rules/race-engine.md`)
-  get a new name before any market code lands. **OPEN** — the new name.
 - **DECIDED** — Form is deliberately car-confounded: a great driver in a bad car beating a
   weak team-mate looks like a mediocre one beating a worse one. The misjudgment is a
   feature.
@@ -238,20 +244,24 @@ What follows is only what stays advanced.
 
 ## 13. Build order
 
-0. Prerequisites: the engine's form terms renamed; PRNG substreams, with each era year's
-   seed derived from the run's seed rather than chained off the race stream.
-1. Market state: contracts, the unemployed pool, stored events; the market substream.
-2. Contracts assigned at the start; career records into initial reputation.
-3. An end-of-season-only market: pecking order plus forced resolution, the simplest loop
+1. *Historical career records* (`docs/design/career-records.md`): the authored balances
+   and the code that reads them; the report (§1) starts here, printing them.
+2. Market state: contracts, the unemployed pool, stored events; the market substream; the
+   report printing them.
+3. Contracts assigned at the start; career records into initial reputation.
+4. An end-of-season-only market: pecking order plus forced resolution, the simplest loop
    that proves the cascade.
-4. Form from season results.
-5. Reservation value and its decay; signings spread across the season's phases.
-6. The retirement setting and involuntary retirement.
-7. The careers setting and `adaptability`.
-8. Rumours and late-season shocks.
-9. The next-season grid and the event feed.
-10. Pre-season testing.
+5. Form from season results.
+6. Reservation value and its decay; signings spread across the season's phases.
+7. The retirement setting and involuntary retirement.
+8. The careers setting and `adaptability`.
+9. Rumours and late-season shocks.
+10. Pre-season testing, its clues in the report.
 11. The engine market and works-team locks.
 12. The intermediate grid mode.
 13. Rookie supply.
 14. The multi-season dominance harness.
+15. The UI (§12): the next-season grid, the event feed, the settings in the run settings
+    dialog, testing as a step in the reveal; `era-advanced` turned on in `lib/modes.ts`.
+    Last, the career records reach the existing screens (the era's champions, `era-basic`
+    included). Then the branch merges into `main`.
