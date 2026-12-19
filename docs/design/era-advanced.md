@@ -28,10 +28,8 @@ files. Where it sits in the build order is *driver market* in `docs/ROADMAP.md`.
   market's output, each year's events in order, the contracts and next season's grid,
   goes to a plain text or bare HTML file, with no thought to the app's pages or look.
   Run settings (§3) are the report's flags until the UI step puts them in the dialog.
-- **PROPOSED** — The report is a dev script, `pnpm market <year>` in `tools/market`, writing
-  to a gitignored `tools/market/out/`; so far it prints the opening career balance, and step
-  2 adds a seed and a number of seasons. It runs the app's own era code (the
-  `nextEraWorld` seam) rather than a loop of its own, so it shows the run the app will show.
+- **DECIDED** — The report is `pnpm market <year> [--seed N] [--seasons K]` in
+  `tools/market`, writing to a gitignored `tools/market/out/` (`.claude/rules/market.md`).
 
 ## 2. Architecture
 
@@ -247,8 +245,8 @@ What follows is only what stays advanced.
 1. *Historical career records* (`docs/design/career-records.md`): the real figures per
    season and the balance they sum to; the report (§1) starts here, printing it. Built.
 2. Market state: contracts, the unemployed pool, stored events; the market substream; the
-   report printing them.
-3. Contracts assigned at the start; career records into initial reputation.
+   report printing them; random 1–3 season contracts at the start. Built.
+3. Career records into initial reputation.
 4. An end-of-season-only market: pecking order plus forced resolution, the simplest loop
    that proves the cascade.
 5. Form from season results.

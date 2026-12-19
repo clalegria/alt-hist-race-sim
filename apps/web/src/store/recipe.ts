@@ -48,7 +48,7 @@ import {
 } from "./season.js";
 
 /** Bumped when the recipe changes shape; any other version is refused. */
-export const RECIPE_VERSION = 11;
+export const RECIPE_VERSION = 12;
 
 /** Everything `createWorld` was called with, and a hash of what it returned. */
 export interface WorldRecipe {
@@ -64,6 +64,11 @@ export interface WorldRecipe {
   readonly chassis: SeasonChassis | null;
   readonly engineRatings: SeasonEngineRatings | null;
   readonly trends: SeasonTrends | null;
+  /**
+   * Whether the run is an advanced era, where the market runs. The market
+   * itself is rebuilt from the seed and the year before.
+   */
+  readonly advanced: boolean;
   /** `fingerprint` of the world these inputs built. */
   readonly check: string;
 }
@@ -115,6 +120,7 @@ function worldRecipe(world: World): WorldRecipe {
     chassis: world.chassis,
     engineRatings: world.engineRatings,
     trends: world.trends,
+    advanced: world.market !== null,
     check: fingerprint(world),
   };
 }
@@ -175,6 +181,7 @@ function parseWorldRecipe(raw: unknown): WorldRecipe | null {
     chassis,
     engineRatings,
     trends,
+    advanced,
     check,
   } = raw;
   const settings = parseRunSettings(raw.settings);
@@ -192,6 +199,7 @@ function parseWorldRecipe(raw: unknown): WorldRecipe | null {
     isRecordOrNull(chassis) &&
     isRecordOrNull(engineRatings) &&
     isRecordOrNull(trends) &&
+    typeof advanced === "boolean" &&
     typeof check === "string";
   // An `arrangement` from before *Who drives where* was a setting is ignored:
   // its lineup is stored beside it, so the grid rebuilds as an edit.
@@ -208,6 +216,7 @@ function parseWorldRecipe(raw: unknown): WorldRecipe | null {
         chassis: chassis as SeasonChassis | null,
         engineRatings: engineRatings as SeasonEngineRatings | null,
         trends: trends as SeasonTrends | null,
+        advanced: advanced as boolean,
         check: check as string,
       }
     : null;
@@ -229,12 +238,14 @@ function rebuild(recipe: WorldRecipe, previous: World | null): World | null {
     recipe.chassis,
     recipe.settings,
     previous === null
-      ? { start: recipe.namesKeptFrom }
+      ? { start: recipe.namesKeptFrom, advanced: recipe.advanced }
       : {
           start: eraStartOf(previous),
           lastRaced: racedChassis(previous),
           lastRacedEngines: racedEngineRatings(previous),
           kept: keptYearAfter(previous, recipe.year),
+          advanced: recipe.advanced,
+          lastMarket: previous.market,
         },
     recipe.engineRatings,
     recipe.trends,

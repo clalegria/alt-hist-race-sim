@@ -225,6 +225,16 @@ export function settingsInForce(settings: RunSettings): RunSettings {
 }
 
 /**
+ * The settings in force in an advanced era, where the market decides who
+ * drives where: *Who drives where* does not apply, and the signing pool is
+ * always in force, since the market always signs drivers. Otherwise as
+ * `settingsInForce`.
+ */
+export function settingsUnderMarket(settings: RunSettings): RunSettings {
+  return { ...settingsInForce({ ...settings, seating: null }), driverPool: settings.driverPool };
+}
+
+/**
  * Under *Teams: The first season's teams*, who takes the seats that leaves
  * empty, as `keptGrid.ts` reads it; else null.
  */

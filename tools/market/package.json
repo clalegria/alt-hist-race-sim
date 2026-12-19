@@ -10,7 +10,9 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@alt-hist/data": "workspace:*"
+    "@alt-hist/data": "workspace:*",
+    "@alt-hist/engine": "workspace:*",
+    "@alt-hist/web": "workspace:*"
   },
   "devDependencies": {
     "@types/node": "^26.2.0",

@@ -53,12 +53,15 @@ import {
 import {
   createRng,
   DEFAULT_RANDOMNESS_LEVEL,
+  type MarketState,
+  marketRng,
   type PointsScale,
   type RaceConstants,
   type RaceEntrant,
   type RandomnessLevel,
   type RngState,
   type SeasonResult,
+  signGrid,
   simulateSeason,
 } from "@alt-hist/engine";
 import { create } from "zustand";
@@ -84,6 +87,7 @@ import {
   seasonSettings,
   seatingArrangement,
   settingsInForce,
+  settingsUnderMarket,
   trendsOf,
   walksFromLastYear,
 } from "../lib/run-settings.js";
@@ -282,6 +286,23 @@ export interface World {
    * and Restore returns to it (`enteredSeason`).
    */
   readonly reseated: SeasonLineup | null;
+  /**
+   * The driver market as this year left it, in an advanced era; null in every
+   * other run. Its contracts and events are rolled once, from the world's
+   * seed on the market's own stream (`marketRng`), and the seed and the year
+   * before rebuild them, so the recipe records only that the run is advanced.
+   * Who is without a drive is derived (`unemployedPool`), never stored.
+   *
+   * Until the market proper exists the year's grid is history's, signed into
+   * the market as raced (`signGrid`).
+   */
+  readonly market: MarketState | null;
+  /**
+   * The market the year before left, which this year's is built on: an input,
+   * like `walkedFrom`, passed on by every action that rebuilds the year in
+   * place. Null in an advanced era's first year, and outside one.
+   */
+  readonly marketFrom: MarketState | null;
   readonly season: SeasonResult;
 }
 
@@ -445,6 +466,13 @@ export interface EraInputs {
   readonly lastRacedEngines?: SeasonEngineRatings | null;
   /** The year as *Teams: The first season's teams* built it (`keptYearAfter`). */
   readonly kept?: KeptYear | null;
+  /**
+   * Whether the run is an advanced era, where the market runs: a property of
+   * the mode, never a run setting. *Who drives where* does not apply in one.
+   */
+  readonly advanced?: boolean;
+  /** In an advanced era, the market the year before left (`world.market`). */
+  readonly lastMarket?: MarketState | null;
 }
 
 /** The era's first year, when the world recorded it: under any setting that keeps something from it. */
@@ -461,6 +489,8 @@ function eraInputsOf(world: World): EraInputs {
     lastRaced: world.walkedFrom,
     lastRacedEngines: world.engineWalkedFrom,
     kept: world.kept,
+    advanced: world.market !== null,
+    lastMarket: world.marketFrom,
   };
 }
 
@@ -548,7 +578,8 @@ export function createWorld(
   engineRatings: SeasonEngineRatings | null = null,
   trends: SeasonTrends | null = null,
 ): World {
-  const settings = settingsInForce(chosen);
+  const advanced = era.advanced === true;
+  const settings = advanced ? settingsUnderMarket(chosen) : settingsInForce(chosen);
   const start = era.start ?? year;
   const namesKeptFrom = settings.teamNames === "first" ? start : null;
   const liveriesKeptFrom = settings.liveries === "first" ? start : null;
@@ -605,6 +636,15 @@ export function createWorld(
     rng,
     runConstants(entered, randomness, settings),
   );
+  const marketFrom = advanced ? (era.lastMarket ?? null) : null;
+  const market = advanced
+    ? signGrid(
+        marketFrom,
+        field.map(({ driverId, teamId }) => ({ driverId, teamId })),
+        entered.year,
+        marketRng(seed),
+      )
+    : null;
 
   return {
     seed,
@@ -633,6 +673,8 @@ export function createWorld(
     kept,
     keptSeats,
     reseated,
+    market,
+    marketFrom,
     season,
   };
 }
@@ -962,7 +1004,7 @@ function replaceWorld(run: Run, world: World): Run {
  * The one step both Continue and a jump forward take, so the two cannot
  * produce different histories.
  */
-function nextEraWorld(last: World, year: number): World {
+export function nextEraWorld(last: World, year: number): World {
   const seed = nextSeed(last.seed);
   const kept = keptYearAfter(last, year);
   return createWorld(
@@ -981,6 +1023,8 @@ function nextEraWorld(last: World, year: number): World {
       lastRaced: racedChassis(last),
       lastRacedEngines: racedEngineRatings(last),
       kept,
+      advanced: last.market !== null,
+      lastMarket: last.market,
     },
   );
 }
@@ -1117,7 +1161,10 @@ export const useSeasonStore = create<SeasonStore>((set, get) => ({
     if (
       randomness === world.randomness &&
       mode === world.ratingMode &&
-      sameSettings(settingsInForce(raced), world.settings)
+      sameSettings(
+        world.market === null ? settingsInForce(raced) : settingsUnderMarket(raced),
+        world.settings,
+      )
     ) {
       return;
     }
@@ -1133,7 +1180,9 @@ export const useSeasonStore = create<SeasonStore>((set, get) => ({
     // untouched run has nothing else to carry.
     set({
       run: openEra(
-        createWorld(seed, world.year, ERA_RATING_MODE, null, null, randomness, null, settings),
+        createWorld(seed, world.year, ERA_RATING_MODE, null, null, randomness, null, settings, {
+          advanced: world.market !== null,
+        }),
       ),
     });
   },
@@ -1236,7 +1285,7 @@ export const useSeasonStore = create<SeasonStore>((set, get) => ({
             first.randomness,
             first.chassis,
             first.settings,
-            {},
+            { advanced: first.market !== null },
             first.engineRatings,
             first.trends,
           ),

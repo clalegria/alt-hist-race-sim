@@ -1,0 +1,137 @@
+import { describe, expect, it } from "vitest";
+import { createRng, createRngFromSource } from "../rng/index.js";
+import type { Rng } from "../rng/types.js";
+import { MARKET_CONSTANTS, type MarketConstants } from "./constants.js";
+import { contractLength, contractOf, marketRng, signGrid, unsigned } from "./market.js";
+import type { Contract, MarketState, Seat } from "./types.js";
+
+/** A generator that returns `value` on every draw. */
+function fixed(value: number): Rng {
+  return createRngFromSource({ next: () => value, getState: () => [0, 0, 0, 0] });
+}
+
+const GRID: readonly Seat[] = [
+  { driverId: "senna", teamId: "mclaren" },
+  { driverId: "prost", teamId: "mclaren" },
+  { driverId: "mansell", teamId: "williams" },
+];
+
+describe("marketRng", () => {
+  it("is the same stream for the same seed, and not the race stream", () => {
+    const a = marketRng(42);
+    const b = marketRng(42);
+    const draws = [a.next(), a.next(), a.next()];
+    expect([b.next(), b.next(), b.next()]).toEqual(draws);
+    const race = createRng(42);
+    expect([race.next(), race.next(), race.next()]).not.toEqual(draws);
+  });
+});
+
+describe("contractLength", () => {
+  const weights = MARKET_CONSTANTS.contractLengthWeights;
+  const lengths = weights.flatMap((weight, index) => (weight > 0 ? [index + 1] : []));
+
+  it("only gives lengths that have a weight", () => {
+    const rng = createRng(7);
+    for (let i = 0; i < 500; i += 1) {
+      expect(lengths).toContain(contractLength(rng));
+    }
+  });
+
+  it("covers the whole draw range, ends included", () => {
+    expect(lengths).toContain(contractLength(fixed(0)));
+    expect(lengths).toContain(contractLength(fixed(0.999_999_999)));
+  });
+
+  it("never gives a length whose weight is zero", () => {
+    const only: MarketConstants = { contractLengthWeights: [0, 1, 0] };
+    for (const value of [0, 0.25, 0.5, 0.999_999_999]) {
+      expect(contractLength(fixed(value), only)).toBe(2);
+    }
+  });
+
+  it("refuses weights with nothing to draw", () => {
+    expect(() => contractLength(fixed(0.5), { contractLengthWeights: [0, 0] })).toThrow(RangeError);
+  });
+});
+
+describe("contractOf and unsigned", () => {
+  const contracts: Contract[] = [
+    { driverId: "senna", teamId: "mclaren", firstSeason: 1988, lastSeason: 1990 },
+  ];
+
+  it("finds a contract only in the seasons it covers", () => {
+    expect(contractOf(contracts, "senna", 1988)).toBe(contracts[0]);
+    expect(contractOf(contracts, "senna", 1990)).toBe(contracts[0]);
+    expect(contractOf(contracts, "senna", 1987)).toBeUndefined();
+    expect(contractOf(contracts, "senna", 1991)).toBeUndefined();
+  });
+
+  it("lists who holds no contract that year, in the order given", () => {
+    expect(unsigned(["prost", "senna", "mansell"], contracts, 1989)).toEqual(["prost", "mansell"]);
+    expect(unsigned(["prost", "senna"], contracts, 1991)).toEqual(["prost", "senna"]);
+  });
+});
+
+describe("signGrid", () => {
+  it("signs every seated driver once in a run's first year, before the first race", () => {
+    const state = signGrid(null, GRID, 1988, createRng(1));
+    expect(state.contracts.map((c) => c.driverId).sort()).toEqual(["mansell", "prost", "senna"]);
+    for (const contract of state.contracts) {
+      const seat = GRID.find((s) => s.driverId === contract.driverId);
+      expect(contract.teamId).toBe(seat?.teamId);
+      expect(contract.firstSeason).toBe(1988);
+      expect(contract.lastSeason).toBeGreaterThanOrEqual(1988);
+    }
+    expect(state.events).toHaveLength(3);
+    for (const event of state.events) {
+      expect(event).toMatchObject({ year: 1988, afterRace: 0, kind: "signed" });
+      expect(event.lastSeason).toBe(contractOf(state.contracts, event.driverId, 1988)?.lastSeason);
+    }
+  });
+
+  it("does not depend on the order the grid is listed in", () => {
+    const a = signGrid(null, GRID, 1988, createRng(3));
+    const b = signGrid(null, [...GRID].reverse(), 1988, createRng(3));
+    expect(b).toEqual(a);
+  });
+
+  it("keeps a running contract, even when history moved the driver", () => {
+    const previous: MarketState = {
+      contracts: [{ driverId: "prost", teamId: "mclaren", firstSeason: 1988, lastSeason: 1990 }],
+      events: [],
+    };
+    const moved: Seat[] = [{ driverId: "prost", teamId: "ferrari" }];
+    const state = signGrid(previous, moved, 1989, createRng(1));
+    expect(state.contracts).toEqual(previous.contracts);
+    expect(state.events).toEqual([]);
+  });
+
+  it("drops a contract that has run out, and renews with the same team", () => {
+    const previous: MarketState = {
+      contracts: [{ driverId: "senna", teamId: "mclaren", firstSeason: 1988, lastSeason: 1988 }],
+      events: [],
+    };
+    const state = signGrid(previous, [GRID[0] as Seat], 1989, createRng(1));
+    expect(state.contracts).toHaveLength(1);
+    expect(state.contracts[0]?.firstSeason).toBe(1989);
+    expect(state.events).toEqual([expect.objectContaining({ kind: "renewed", year: 1989 })]);
+  });
+
+  it("calls a contract with another team a signing", () => {
+    const previous: MarketState = {
+      contracts: [{ driverId: "mansell", teamId: "ferrari", firstSeason: 1989, lastSeason: 1990 }],
+      events: [],
+    };
+    const state = signGrid(previous, [GRID[2] as Seat], 1991, createRng(1));
+    expect(state.events).toEqual([
+      expect.objectContaining({ kind: "signed", driverId: "mansell", teamId: "williams" }),
+    ]);
+  });
+
+  it("starts each year's events afresh", () => {
+    const first = signGrid(null, GRID, 1988, createRng(1));
+    const second = signGrid(first, [], 1989, createRng(2));
+    expect(second.events).toEqual([]);
+  });
+});

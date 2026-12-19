@@ -1,12 +1,14 @@
 /**
- * The market report as text. For now it holds only the opening balance: every
- * driver's and team's real record before the start year, as `careerBalance`
- * sums it. Step 2 of the build order adds the run's own seasons after it.
+ * The market report as text: the opening balance, every driver's and team's
+ * real record before the start year as `careerBalance` sums it, then each
+ * year of the run as the market left it: its contracts, who is without a
+ * drive, and its events.
  *
  * Pure: the caller passes the balance and the names, `main.ts` writes the file.
  */
 
 import type { CareerBalance, CareerTally } from "@alt-hist/data";
+import type { MarketState, Seat } from "@alt-hist/engine";
 
 /** One competitor's line: who, and their record so far. */
 export interface Ranked {
@@ -88,4 +90,116 @@ export function balanceReport(
     ...table("Team", ranked(balance.teams, teamName)),
   ];
   return `${lines.join("\n")}\n`;
+}
+
+/** One year of the run, as the market left it. */
+export interface MarketYear {
+  readonly year: number;
+  readonly seed: number;
+  /** The grid as raced: who drove for whom. */
+  readonly seats: readonly Seat[];
+  readonly market: MarketState;
+  /** Who was without a drive, by id (`unemployedPool`). */
+  readonly unemployed: readonly string[];
+}
+
+/** Names for a year: a driver's, and a team's as it was called that year. */
+export interface Names {
+  readonly driver: (id: string) => string | undefined;
+  readonly team: (id: string, year: number) => string | undefined;
+}
+
+/** Left-aligned columns, two spaces apart, trailing space trimmed. */
+function columns(rows: readonly (readonly string[])[]): string[] {
+  const widths = (rows[0] ?? []).map((_, column) =>
+    Math.max(...rows.map((row) => (row[column] ?? "").length)),
+  );
+  return rows.map((row) =>
+    row
+      .map((cell, column) => cell.padEnd(widths[column] ?? 0))
+      .join("  ")
+      .trimEnd(),
+  );
+}
+
+/** Where in the season an event happened: before the first race, or after one. */
+export function whenInSeason(afterRace: number): string {
+  return afterRace === 0 ? "Before race 1" : `After race ${afterRace}`;
+}
+
+/** Names joined by commas, wrapped at `width`. */
+function wrapped(names: readonly string[], width = 96): string[] {
+  const lines: string[] = [];
+  let line = "";
+  for (const [index, name] of names.entries()) {
+    const word = index < names.length - 1 ? `${name},` : name;
+    if (line !== "" && line.length + 1 + word.length > width) {
+      lines.push(line);
+      line = word;
+    } else {
+      line = line === "" ? word : `${line} ${word}`;
+    }
+  }
+  return line === "" ? lines : [...lines, line];
+}
+
+/**
+ * One year's section: the contracts the market holds, who is without a
+ * drive, and the year's events in order. A contract whose driver raced
+ * elsewhere, or not at all, says so: until the market chooses the grid,
+ * history does, and the two can disagree.
+ */
+export function marketYearReport(entry: MarketYear, names: Names): string[] {
+  const { year, market } = entry;
+  const driver = (id: string) => names.driver(id) ?? id;
+  const team = (id: string) => names.team(id, year) ?? id;
+  const racedFor = new Map(entry.seats.map((seat) => [seat.driverId, seat.teamId]));
+
+  const contracts = [...market.contracts]
+    .map((contract) => {
+      const raced = racedFor.get(contract.driverId);
+      const note =
+        contract.firstSeason > year
+          ? `from ${contract.firstSeason}`
+          : raced === undefined
+            ? "not on the grid"
+            : raced === contract.teamId
+              ? ""
+              : `raced for ${team(raced)}`;
+      return [driver(contract.driverId), team(contract.teamId), String(contract.lastSeason), note];
+    })
+    .sort(
+      (a, b) => (a[1] ?? "").localeCompare(b[1] ?? "") || (a[0] ?? "").localeCompare(b[0] ?? ""),
+    );
+
+  const events = [...market.events]
+    .sort((a, b) => a.afterRace - b.afterRace)
+    .map((event) => [
+      whenInSeason(event.afterRace),
+      event.kind === "renewed" ? "Renewed" : "Signed",
+      driver(event.driverId),
+      team(event.teamId),
+      `until ${event.lastSeason}`,
+    ]);
+
+  const unemployed = entry.unemployed.map(driver).sort((a, b) => a.localeCompare(b));
+
+  return [
+    `${year} (seed ${entry.seed})`,
+    "",
+    `Contracts (${contracts.length})`,
+    ...columns([["Driver", "Team", "Until", ""], ...contracts]),
+    "",
+    `Without a drive (${unemployed.length})`,
+    ...(unemployed.length === 0 ? ["None"] : wrapped(unemployed)),
+    "",
+    `Events (${events.length})`,
+    ...(events.length === 0 ? ["None"] : columns(events)),
+  ];
+}
+
+/** The whole report: the opening balance, then each year of the run. */
+export function runReport(balance: string, years: readonly MarketYear[], names: Names): string {
+  const sections = years.map((entry) => marketYearReport(entry, names).join("\n"));
+  return `${[balance.trimEnd(), ...sections].join("\n\n\n")}\n`;
 }

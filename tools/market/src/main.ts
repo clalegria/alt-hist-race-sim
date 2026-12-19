@@ -1,15 +1,37 @@
 /**
- * `pnpm market <year>`: the market report for a run starting in `year`,
- * written to `tools/market/out/<year>.txt` (gitignored).
+ * `pnpm market <year> [--seed N] [--seasons K]`: the market report for an
+ * advanced era starting in `year`, written to `tools/market/out/<year>.txt`
+ * (gitignored).
  *
- * For now the report is the opening career balance only. Step 2 of the build
- * order in `docs/design/era-advanced.md` adds the seed and the run's seasons.
+ * The opening career balance, then each of the run's first K seasons (1 by
+ * default) as the market left it. The run is the app's own: its first year
+ * from `createWorld`, every later one from `nextEraWorld`, the step Continue
+ * takes, so the report shows the run the app will show. Run settings are
+ * historical until they become flags here.
  */
 
 import { mkdirSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { careerBalance, careerYears, driversById, teamIdentityIn, teamsById } from "@alt-hist/data";
-import { balanceReport } from "./report.js";
+import { parseArgs } from "node:util";
+import {
+  authoredSeasons,
+  careerBalance,
+  careerYears,
+  driversById,
+  teamIdentityIn,
+  teamsById,
+} from "@alt-hist/data";
+import { DEFAULT_RANDOMNESS_LEVEL } from "@alt-hist/engine";
+import { unemployedPool } from "@alt-hist/web/src/lib/market.js";
+import { HISTORICAL_SETTINGS } from "@alt-hist/web/src/lib/run-settings.js";
+import { nextEraYear } from "@alt-hist/web/src/lib/seasons.js";
+import {
+  createWorld,
+  ERA_RATING_MODE,
+  nextEraWorld,
+  type World,
+} from "@alt-hist/web/src/store/season.js";
+import { balanceReport, type MarketYear, runReport } from "./report.js";
 
 const first = careerYears[0]?.year;
 const last = careerYears.at(-1)?.year;
@@ -17,26 +39,81 @@ if (first === undefined || last === undefined) {
   throw new Error("No career figures found: run pnpm careers first");
 }
 
-const argument = process.argv[2];
-const year = Number(argument);
-// Up to the year after the last real season: the opening balance of a run
-// that continues from it.
-if (argument === undefined || !Number.isInteger(year) || year < first || year > last + 1) {
-  console.error(`Usage: pnpm market <year>, a start year from ${first} to ${last + 1}`);
+function usage(): never {
+  console.error(
+    "Usage: pnpm market <year> [--seed N] [--seasons K], a start year with a season and career figures",
+  );
   process.exit(1);
+}
+
+const { values, positionals } = parseArgs({
+  allowPositionals: true,
+  options: { seed: { type: "string", default: "1" }, seasons: { type: "string", default: "1" } },
+});
+const year = Number(positionals[0]);
+const seed = Number(values.seed);
+const seasons = Number(values.seasons);
+// The balance runs up to the year after the last real season, a run that
+// continues from it; the run itself needs the year's season file.
+if (
+  positionals.length !== 1 ||
+  !Number.isInteger(year) ||
+  year < first ||
+  year > last + 1 ||
+  !authoredSeasons.includes(year) ||
+  !Number.isInteger(seed) ||
+  !Number.isInteger(seasons) ||
+  seasons < 1
+) {
+  usage();
 }
 
 const drivers = driversById();
 const teams = teamsById();
-const report = balanceReport(
+const teamName = (id: string, inYear: number) => {
+  const team = teams.get(id);
+  return team === undefined ? undefined : teamIdentityIn(team, inYear).name;
+};
+const driverName = (id: string) => drivers.get(id)?.name;
+
+function marketYear(world: World): MarketYear {
+  if (world.market === null) {
+    throw new Error(`${world.year} has no market: the run is not an advanced era`);
+  }
+  return {
+    year: world.year,
+    seed: world.seed,
+    seats: world.field.map(({ driverId, teamId }) => ({ driverId, teamId })),
+    market: world.market,
+    unemployed: unemployedPool(world),
+  };
+}
+
+const years: MarketYear[] = [];
+let world: World | null = createWorld(
+  seed,
   year,
-  careerBalance(year),
-  (id) => drivers.get(id)?.name,
-  (id) => {
-    const team = teams.get(id);
-    return team === undefined ? undefined : teamIdentityIn(team, year - 1).name;
-  },
+  ERA_RATING_MODE,
+  null,
+  null,
+  DEFAULT_RANDOMNESS_LEVEL,
+  null,
+  HISTORICAL_SETTINGS,
+  { advanced: true },
 );
+while (world !== null && years.length < seasons) {
+  years.push(marketYear(world));
+  const next = nextEraYear(world.year);
+  world = next === null || years.length === seasons ? null : nextEraWorld(world, next);
+}
+if (years.length < seasons) {
+  console.warn(`The seasons run out after ${years.at(-1)?.year}: ${years.length} reported`);
+}
+
+const balance = balanceReport(year, careerBalance(year), driverName, (id) =>
+  teamName(id, year - 1),
+);
+const report = runReport(balance, years, { driver: driverName, team: teamName });
 
 const folder = fileURLToPath(new URL("../out/", import.meta.url));
 mkdirSync(folder, { recursive: true });

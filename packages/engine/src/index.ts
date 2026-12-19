@@ -5,6 +5,20 @@
  * no file reads, no `Date.now()`, no `Math.random()`. Inputs in, results out.
  */
 
+export {
+  type Contract,
+  contractLength,
+  contractOf,
+  coversSeason,
+  MARKET_CONSTANTS,
+  type MarketConstants,
+  type MarketEvent,
+  type MarketState,
+  marketRng,
+  type Seat,
+  signGrid,
+  unsigned,
+} from "./market/index.js";
 export type { CarSpec, ChassisSpec, DriverRatings, EngineSpec } from "./model/index.js";
 export {
   type AbilityAnchor,

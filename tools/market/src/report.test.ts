@@ -1,6 +1,17 @@
 import { type CareerTally, EMPTY_TALLY } from "@alt-hist/data";
 import { describe, expect, it } from "vitest";
-import { balanceReport, compareTallies, formatPoints, type Ranked, ranked } from "./report.js";
+import {
+  balanceReport,
+  compareTallies,
+  formatPoints,
+  type MarketYear,
+  marketYearReport,
+  type Names,
+  type Ranked,
+  ranked,
+  runReport,
+  whenInSeason,
+} from "./report.js";
 
 const tally = (overrides: Partial<CareerTally>): CareerTally => ({ ...EMPTY_TALLY, ...overrides });
 const row = (id: string, overrides: Partial<CareerTally>): Ranked => ({
@@ -81,5 +92,92 @@ describe("balanceReport", () => {
     );
     expect(text).toContain("Drivers (0)");
     expect(text).toContain("Teams (0)");
+  });
+});
+
+describe("whenInSeason", () => {
+  it("says before the first race, or after a numbered one", () => {
+    expect(whenInSeason(0)).toBe("Before race 1");
+    expect(whenInSeason(7)).toBe("After race 7");
+  });
+});
+
+describe("marketYearReport", () => {
+  const names: Names = {
+    driver: (id) => `Driver ${id}`,
+    team: (id, year) => `Team ${id} ${year}`,
+  };
+  const year: MarketYear = {
+    year: 1990,
+    seed: 5,
+    seats: [
+      { driverId: "a", teamId: "t1" },
+      { driverId: "b", teamId: "t2" },
+    ],
+    market: {
+      contracts: [
+        { driverId: "a", teamId: "t1", firstSeason: 1990, lastSeason: 1991 },
+        { driverId: "b", teamId: "t1", firstSeason: 1989, lastSeason: 1990 },
+        { driverId: "c", teamId: "t2", firstSeason: 1989, lastSeason: 1990 },
+      ],
+      events: [
+        {
+          year: 1990,
+          afterRace: 0,
+          kind: "renewed",
+          driverId: "a",
+          teamId: "t1",
+          lastSeason: 1991,
+        },
+      ],
+    },
+    unemployed: ["d"],
+  };
+  const text = marketYearReport(year, names).join("\n");
+
+  it("heads the year with its seed", () => {
+    expect(text.startsWith("1990 (seed 5)")).toBe(true);
+  });
+
+  it("says where a contracted driver raced instead, or that they did not race", () => {
+    const line = (driverId: string) =>
+      text.split("\n").find((l) => l.startsWith(`Driver ${driverId} `)) ?? "";
+    expect(line("a")).not.toMatch(/raced for|not on the grid/);
+    expect(line("b")).toContain("raced for Team t2 1990");
+    expect(line("c")).toContain("not on the grid");
+  });
+
+  it("counts each section and names who is without a drive", () => {
+    expect(text).toContain(`Contracts (${year.market.contracts.length})`);
+    expect(text).toContain(`Without a drive (${year.unemployed.length})`);
+    expect(text).toContain("Driver d");
+    expect(text).toContain(`Events (${year.market.events.length})`);
+    expect(text).toMatch(/Before race 1\s+Renewed\s+Driver a\s+Team t1 1990\s+until 1991/);
+  });
+
+  it("says None for an empty section", () => {
+    const quiet = marketYearReport(
+      { ...year, market: { ...year.market, events: [] }, unemployed: [] },
+      names,
+    ).join("\n");
+    expect(quiet).toMatch(/Without a drive \(0\)\nNone/);
+    expect(quiet).toMatch(/Events \(0\)\nNone/);
+  });
+});
+
+describe("runReport", () => {
+  it("puts the balance first, then the years in order", () => {
+    const names: Names = { driver: () => undefined, team: () => undefined };
+    const empty = { seats: [], market: { contracts: [], events: [] }, unemployed: [] };
+    const text = runReport(
+      "BALANCE",
+      [
+        { ...empty, year: 1990, seed: 1 },
+        { ...empty, year: 1991, seed: 2 },
+      ],
+      names,
+    );
+    expect(text.indexOf("BALANCE")).toBe(0);
+    expect(text.indexOf("1990 (seed 1)")).toBeLessThan(text.indexOf("1991 (seed 2)"));
   });
 });
