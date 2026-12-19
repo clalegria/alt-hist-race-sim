@@ -57,11 +57,12 @@ describe("the market's state", () => {
   it("signs the first year's grid before the first race, one contract each", () => {
     const world = eraWorld(true);
     expectGridSigned(world);
-    const market = world.market;
-    expect(market?.contracts).toHaveLength(world.field.length);
-    expect(market?.events).toHaveLength(world.field.length);
-    for (const event of market?.events ?? []) {
-      expect(event).toMatchObject({ year: world.year, afterRace: 0, kind: "signed" });
+    const contracts = world.market?.contracts ?? [];
+    expect(contracts.filter((c) => c.firstSeason <= world.year)).toHaveLength(world.field.length);
+    const opening = world.market?.events.filter((event) => event.afterRace === 0) ?? [];
+    expect(opening).toHaveLength(world.field.length);
+    for (const event of opening) {
+      expect(event).toMatchObject({ year: world.year, kind: "signed" });
     }
     expect(world.marketFrom).toBeNull();
   });
@@ -74,9 +75,17 @@ describe("the market's state", () => {
     for (const contract of second.market?.contracts ?? []) {
       expect(contract.lastSeason).toBeGreaterThanOrEqual(second.year);
     }
+    // Still in force, unless the second year's own end of season cut it short.
     for (const contract of first.market?.contracts ?? []) {
       if (contract.lastSeason >= second.year) {
-        expect(second.market?.contracts).toContainEqual(contract);
+        const carried = second.market?.contracts.find(
+          (c) =>
+            c.driverId === contract.driverId &&
+            c.teamId === contract.teamId &&
+            c.firstSeason === contract.firstSeason,
+        );
+        expect(carried?.lastSeason).toBeGreaterThanOrEqual(second.year);
+        expect(carried?.lastSeason).toBeLessThanOrEqual(contract.lastSeason);
       }
     }
     for (const event of second.market?.events ?? []) {
@@ -132,5 +141,94 @@ describe("unemployedPool", () => {
     for (const entrant of world.field) {
       expect(pool).not.toContain(entrant.driverId);
     }
+  });
+});
+
+/** The run's first `count` years, each built off the last as Continue does. */
+function eraYears(count: number): World[] {
+  const years = [eraWorld(true)];
+  while (years.length < count) {
+    const last = years.at(-1) as World;
+    const year = nextEraYear(last.year);
+    if (year === null) {
+      break;
+    }
+    years.push(nextEraWorld(last, year));
+  }
+  return years;
+}
+
+describe("the end-of-season market", () => {
+  const years = eraYears(3);
+
+  it("seats every year after the first by the contracts the year before signed", () => {
+    for (const [index, world] of years.entries()) {
+      const before = years[index - 1];
+      if (before === undefined) {
+        expect(world.marketSeats).toBeNull();
+        continue;
+      }
+      expect(world.marketSeats).not.toBeNull();
+      const drivers = world.field.map((entrant) => entrant.driverId);
+      expect(new Set(drivers).size).toBe(drivers.length);
+      for (const entrant of world.field) {
+        expect(
+          contractOf(before.market?.contracts ?? [], entrant.driverId, world.year)?.teamId,
+        ).toBe(entrant.teamId);
+      }
+      // Nobody needed signing before the first race: the market had seated them all.
+      expect(world.market?.events.filter((event) => event.afterRace === 0)).toEqual([]);
+    }
+  });
+
+  it("logs its moves after the season's last race, for the year that follows", () => {
+    for (const world of years) {
+      const late = world.market?.events.filter((event) => event.afterRace > 0) ?? [];
+      expect(late.length).toBeGreaterThan(0);
+      for (const event of late) {
+        expect(event.afterRace).toBe(world.season.races.length);
+        if (event.kind === "signed" || event.kind === "renewed") {
+          expect(event.lastSeason).toBeGreaterThan(world.year);
+        } else {
+          expect(event.lastSeason).toBe(world.year);
+        }
+      }
+    }
+  });
+
+  it("carries each year's standings into the next", () => {
+    const [first, second] = years;
+    expect(first?.reputationsFrom).toBeNull();
+    expect(first?.reputations).not.toBeNull();
+    expect(second?.reputationsFrom).toBe(first?.reputations);
+    for (const entrant of first?.field ?? []) {
+      expect(first?.reputations?.drivers[entrant.driverId]).toBeDefined();
+    }
+  });
+
+  it("keeps a year the same when it is rebuilt in place", () => {
+    const second = years[1];
+    if (second === undefined) {
+      throw new Error("expected a second year");
+    }
+    const again = createWorld(
+      second.seed,
+      second.year,
+      second.ratingMode,
+      null,
+      null,
+      second.randomness,
+      null,
+      second.settings,
+      {
+        start: years[0]?.year ?? null,
+        lastRaced: null,
+        advanced: true,
+        lastMarket: second.marketFrom,
+        lastReputations: second.reputationsFrom,
+      },
+    );
+    expect(again.field).toEqual(second.field);
+    expect(again.market).toEqual(second.market);
   });
 });

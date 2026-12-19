@@ -459,6 +459,26 @@ describe("validateSeedData", () => {
       validateSeedData(pool, teams, [SEED]);
     }).toThrow(`Duplicate driver ids: ${first.id}`);
   });
+
+  it("rejects an owner-driver nobody knows, or whose years run backwards", () => {
+    const team = teams[0];
+    if (team === undefined) {
+      throw new Error("expected a seeded team");
+    }
+    const owning = (driverId: string, from: number, to: number) => [
+      ...teams.filter((other) => other.id !== team.id),
+      { ...team, owners: [{ driverId, from, to }] },
+    ];
+    expect(() => {
+      validateSeedData(drivers, owning(knownDriver, 1970, 1972), [SEED]);
+    }).not.toThrow();
+    expect(() => {
+      validateSeedData(drivers, owning("nobody", 1970, 1972), [SEED]);
+    }).toThrow('unknown owner-driver "nobody"');
+    expect(() => {
+      validateSeedData(drivers, owning(knownDriver, 1972, 1970), [SEED]);
+    }).toThrow("whole years, in order");
+  });
 });
 
 /**

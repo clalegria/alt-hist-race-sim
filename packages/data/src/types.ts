@@ -226,6 +226,18 @@ export interface Team {
   readonly identity: readonly TeamIdentity[];
   /** Liveries, earliest first. Never empty. */
   readonly liveries: readonly LiveryEra[];
+  /**
+   * Owner-drivers: who drove the team they owned, and in which seasons, both
+   * ends counted. The driver market holds them to their own team's seat.
+   */
+  readonly owners?: readonly TeamOwner[];
+}
+
+/** A driver who owned the team they drove for, over a span of seasons. */
+export interface TeamOwner {
+  readonly driverId: string;
+  readonly from: number;
+  readonly to: number;
 }
 
 /**

@@ -51,6 +51,7 @@ export {
   careerBalance,
   careerYears,
   EMPTY_TALLY,
+  FIRST_CONSTRUCTORS_TITLE,
 } from "./careers/index.js";
 export {
   CARRY_OVER_AGES,
@@ -362,7 +363,7 @@ function checkLiveryOverride(where: string, entry: SeasonEntry): void {
 const LIVERY_KEYS = ["primaryColor", "secondaryColor1", "secondaryColor2", "badgeStripes"] as const;
 const IDENTITY_KEYS = ["from", "name", "base"] as const;
 const LIVERY_ERA_KEYS = ["from", ...LIVERY_KEYS] as const;
-const TEAM_KEYS = ["id", "foundedYear", "identity", "liveries"] as const;
+const TEAM_KEYS = ["id", "foundedYear", "owners", "identity", "liveries"] as const;
 const CHASSIS_KEYS = ["racing", "qualifying", "consistency", "reliability"] as const;
 const ENGINE_RATING_KEYS = ["racing", "qualifying", "reliability"] as const;
 const ENTRY_KEYS = [
@@ -481,6 +482,18 @@ export function validateSeedData(
 
   const knownDrivers = new Set(driverPool.map((driver) => driver.id));
   const knownTeams = new Set(teamPool.map((team) => team.id));
+  for (const team of teamPool) {
+    for (const owner of team.owners ?? []) {
+      if (!knownDrivers.has(owner.driverId)) {
+        throw new Error(`Team "${team.id}" names an unknown owner-driver "${owner.driverId}"`);
+      }
+      if (!Number.isInteger(owner.from) || !Number.isInteger(owner.to) || owner.to < owner.from) {
+        throw new Error(
+          `Team "${team.id}" has owner-driver "${owner.driverId}" from ${owner.from} to ${owner.to}; it must be whole years, in order`,
+        );
+      }
+    }
+  }
   const knownEngines = new Set(enginePool.map((maker) => maker.id));
 
   for (const season of seasonPool) {

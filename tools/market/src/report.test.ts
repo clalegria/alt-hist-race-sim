@@ -135,6 +135,7 @@ describe("marketYearReport", () => {
       ],
     },
     unemployed: ["d"],
+    end: null,
   };
   const text = marketYearReport(year, names).join("\n");
 
@@ -166,12 +167,37 @@ describe("marketYearReport", () => {
     expect(quiet).toMatch(/Without a drive \(0\)\nNone/);
     expect(quiet).toMatch(/Events \(0\)\nNone/);
   });
+
+  it("lays out the end of season: the order, each pick, and next season's grid", () => {
+    const end = {
+      market: {
+        contracts: [
+          ...year.market.contracts,
+          { driverId: "d", teamId: "t2", firstSeason: 1991, lastSeason: 1992 },
+        ],
+        events: [],
+      },
+      order: [
+        { teamId: "t2", prestige: 40, nudge: 3 },
+        { teamId: "t1", prestige: 42, nudge: -2.5 },
+      ],
+      picks: [{ teamId: "t2", driverId: "d", reputation: 30, bonus: 0, passedOver: "c" }],
+      unfilled: 1,
+    };
+    const text = marketYearReport({ ...year, end }, names).join("\n");
+    expect(text).toMatch(/1\s+Team t2 1991\s+40\.0\s+\+3\.0\s+43\.0/);
+    expect(text).toMatch(/2\s+Team t1 1991\s+42\.0\s+-2\.5\s+39\.5/);
+    expect(text).toMatch(/Team t2 1991\s+Driver d\s+30\.0\s+Driver c/);
+    expect(text).toContain("Seats left empty: 1.");
+    expect(text).toMatch(/1991 grid\nTeam t2 1991\s+Driver d\nTeam t1 1991\s+Driver a/);
+    expect(marketYearReport(year, names).join("\n")).not.toContain("End of season");
+  });
 });
 
 describe("runReport", () => {
   it("puts the opening parts first, in order, then the years in order", () => {
     const names: Names = { driver: () => undefined, team: () => undefined };
-    const empty = { seats: [], market: { contracts: [], events: [] }, unemployed: [] };
+    const empty = { seats: [], market: { contracts: [], events: [] }, unemployed: [], end: null };
     const text = runReport(
       ["BALANCE", "STANDINGS"],
       [

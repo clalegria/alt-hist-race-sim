@@ -113,8 +113,8 @@ What follows is only what stays advanced.
 - **DECIDED** — Reputation and team prestige are built from the real records
   (`.claude/rules/market.md`), and the run's seasons will feed the same rule. No car
   adjustment: success in a great car counts in full.
-- **PROPOSED** — **Team prestige** is what drivers rank teams by, and what orders the
-  signing cascade.
+- **PROPOSED** — **Team prestige** is what drivers rank teams by. It already orders the
+  signing cascade (built, `.claude/rules/market.md`).
 - **OPEN** — The form formulas (window, weights); form for three-car teams and single-car
   entries. Whether the run's team-mate duels also read finishing order: points say
   nothing about two team-mates who both score none.
@@ -129,10 +129,7 @@ What follows is only what stays advanced.
 - **DECIDED** — Contracts can be broken. Observer mode: rarely, and only a clearly bigger
   team poaching from a clearly smaller one. Game mode: a buyout, a budget decision rather
   than a dice roll.
-- **PROPOSED** — Renewal is not a special case: the team's own expiring driver gets an
-  incumbency bonus in its ranking, so re-signings come out of the same logic.
-- **OPEN** — Contract lengths for new signings and renewals; the poaching thresholds and
-  frequency.
+- **OPEN** — The poaching thresholds and frequency.
 
 ## 6. The season timeline: the market runs during the season
 
@@ -147,8 +144,8 @@ What follows is only what stays advanced.
 | **End of season** | Late twists — surprise sackings, retirements, folds — then **everything resolves**. Game mode: several negotiation turns; a player still short of a driver when everyone else is done signs from the unemployed pool. |
 
 - **PROPOSED** — Two mechanisms drive the timeline rather than a script per phase:
-  1. **Pecking order.** Whenever seats are filled, teams act in prestige order. That *is*
-     the domino effect.
+  1. **Pecking order.** Whenever seats are filled, teams act in prestige order, nudged at
+     random. That *is* the domino effect. Built for the end of season (`market.md`).
   2. **Reservation value.** Each driver's running estimate of the best seat they can
      expect; they accept only offers that clear it. It **decays** as the season goes on
      and seats fill — early, drivers gamble; late, they cave. The decay curve is the main
@@ -175,8 +172,10 @@ What follows is only what stays advanced.
   generated rookies with hidden potential will be needed.
 - **OPEN** — Where rookies come from (real debutants at their real debut season,
   generated drivers, or both) and how generated ones get ratings and career shapes.
-  Historical retirement's edge cases: a driver at peak or under contract in their real
-  retirement year, or whose real team no longer exists. Whether form, reputation or
+  Historical retirement's edge cases: a driver at peak in their real retirement year, or
+  whose real team no longer exists. Whether the signing pool's age limit should retire a
+  driver who really raced on (Laffite at 43 in 1986, Fangio, the owner-drivers), or only
+  stop one without a drive being signed. Whether form, reputation or
   unemployment shift a random retirement.
 
 ## 8. Teams and engines
@@ -189,8 +188,6 @@ What follows is only what stays advanced.
 - **OPEN** — Supply capacity (customer teams per engine), manufacturer preferences
   (prestige, payment), manufacturers entering and leaving across eras. Whether a works team
   stays inferred from matching names, as today, or gets an authored field.
-- **OPEN** — Seats when the grid changes size: surplus drivers go to the unemployed pool or
-  retire; surplus seats go to the pool and to rookies.
 
 ## 9. Pre-season testing
 
@@ -249,7 +246,7 @@ What follows is only what stays advanced.
    report printing them; random 1–3 season contracts at the start. Built.
 3. Career records into initial reputation and prestige. Built.
 4. An end-of-season-only market: pecking order plus forced resolution, the simplest loop
-   that proves the cascade.
+   that proves the cascade. Built.
 5. Form from season results.
 6. Reservation value and its decay; signings spread across the season's phases.
 7. The retirement setting and involuntary retirement.

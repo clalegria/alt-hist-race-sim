@@ -4,8 +4,9 @@
  * (gitignored).
  *
  * The opening career balance and the reputation and prestige it gives the
- * market, then each of the run's first K seasons (1 by
- * default) as the market left it. The run is the app's own: its first year
+ * market, then each of the run's first K seasons (1 by default) as the
+ * market left it, its end of season included: the pecking order, each pick,
+ * and the grid it signed for the next. The run is the app's own: its first year
  * from `createWorld`, every later one from `nextEraWorld`, the step Continue
  * takes, so the report shows the run the app will show. Run settings are
  * historical until they become flags here.
@@ -22,23 +23,19 @@ import {
   teamIdentityIn,
   teamsById,
 } from "@alt-hist/data";
-import {
-  DEFAULT_RANDOMNESS_LEVEL,
-  MARKET_CONSTANTS,
-  type ReputationSeason,
-  reputationsBefore,
-} from "@alt-hist/engine";
-import { unemployedPool } from "@alt-hist/web/src/lib/market.js";
+import { DEFAULT_RANDOMNESS_LEVEL, MARKET_CONSTANTS } from "@alt-hist/engine";
+import { openingReputations, unemployedPool, yearMarket } from "@alt-hist/web/src/lib/market.js";
 import { HISTORICAL_SETTINGS } from "@alt-hist/web/src/lib/run-settings.js";
 import { nextEraYear } from "@alt-hist/web/src/lib/seasons.js";
 import {
   createWorld,
   ERA_RATING_MODE,
+  marketInputsOf,
   nextEraWorld,
   type World,
 } from "@alt-hist/web/src/store/season.js";
 import { balanceReport, type MarketYear, runReport, standingsReport } from "./report.js";
-import { skill, standingRows } from "./standings.js";
+import { standingRows } from "./standings.js";
 
 const first = careerYears[0]?.year;
 const last = careerYears.at(-1)?.year;
@@ -93,6 +90,10 @@ function marketYear(world: World): MarketYear {
     seats: world.field.map(({ driverId, teamId }) => ({ driverId, teamId })),
     market: world.market,
     unemployed: unemployedPool(world),
+    end:
+      world.reputations === null
+        ? null
+        : yearMarket(marketInputsOf({ ...world, reputations: world.reputations })).end,
   };
 }
 
@@ -121,8 +122,7 @@ const balance = balanceReport(year, careerBalance(year), driverName, (id) =>
   teamName(id, year - 1),
 );
 
-const history: readonly ReputationSeason[] = careerYears;
-const opening = reputationsBefore(year, history, skill);
+const opening = openingReputations(year, ERA_RATING_MODE);
 const firstYear = years[0];
 if (firstYear === undefined) {
   throw new Error("The run has no first year");

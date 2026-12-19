@@ -3,13 +3,22 @@
  * real record before the start year as `careerBalance` sums it, the
  * reputation and prestige the market opens with, then each
  * year of the run as the market left it: its contracts, who is without a
- * drive, and its events.
+ * drive, its events, and its end of season: the pecking order, each pick in
+ * turn, and the grid it signed for the next season.
  *
  * Pure: the caller passes the balance and the names, `main.ts` writes the file.
  */
 
 import type { CareerBalance, CareerTally } from "@alt-hist/data";
-import { type MarketState, type Seat, type Standing, standingOf } from "@alt-hist/engine";
+import {
+  coversSeason,
+  type EndOfSeason,
+  type MarketEvent,
+  type MarketState,
+  type Seat,
+  type Standing,
+  standingOf,
+} from "@alt-hist/engine";
 
 /** One competitor's line: who, and their record so far. */
 export interface Ranked {
@@ -223,6 +232,72 @@ export interface MarketYear {
   readonly market: MarketState;
   /** Who was without a drive, by id (`unemployedPool`). */
   readonly unemployed: readonly string[];
+  /** The end of season's turns, or null when no season follows. */
+  readonly end: EndOfSeason | null;
+}
+
+const EVENT_LABELS: Readonly<Record<MarketEvent["kind"], string>> = {
+  signed: "Signed",
+  renewed: "Renewed",
+  released: "Released",
+  retired: "Retired",
+};
+
+/** A 1-100 figure to one decimal; a nudge or bonus signed. */
+function figure(value: number, signed = false): string {
+  const text = value.toFixed(1);
+  return signed && value >= 0 ? `+${text}` : text;
+}
+
+/**
+ * The end of season: the pecking order, prestige plus its random nudge; each
+ * pick in turn, the bonus a team gave its own driver and the best-reputed one
+ * it passed over; then next season's grid, team by team in pecking order.
+ */
+function endOfSeasonReport(year: number, end: EndOfSeason, names: Names): string[] {
+  const driver = (id: string) => names.driver(id) ?? id;
+  const next = year + 1;
+  const team = (id: string) => names.team(id, next) ?? id;
+  const order = end.order.map((turn, index) => [
+    String(index + 1),
+    team(turn.teamId),
+    figure(turn.prestige),
+    figure(turn.nudge, true),
+    figure(turn.prestige + turn.nudge),
+  ]);
+  const picks = end.picks.map((pick) => [
+    team(pick.teamId),
+    driver(pick.driverId),
+    figure(pick.reputation),
+    pick.bonus === 0 ? "" : figure(pick.bonus, true),
+    pick.passedOver === null ? "" : driver(pick.passedOver),
+  ]);
+  const grid = end.order.map((turn) => [
+    team(turn.teamId),
+    end.market.contracts
+      .filter((contract) => contract.teamId === turn.teamId && coversSeason(contract, next))
+      .map((contract) => driver(contract.driverId))
+      .join(", "),
+  ]);
+  return [
+    `End of season: pecking order (${order.length})`,
+    "Prestige and reputation are 1-100; the nudge is random, and teams sign in the order it gives.",
+    ...columns([["#", "Team", "Prestige", "Nudge", "Order by"], ...order]),
+    "",
+    `End of season: picks (${picks.length})`,
+    "Each team fills all its seats before the next signs. Bonus: what it added for its own driver.",
+    ...(picks.length === 0
+      ? ["None"]
+      : columns([["Team", "Signed", "Reputation", "Bonus", "Passed over"], ...picks])),
+    ...(end.unfilled === 0
+      ? []
+      : [
+          `Seats left empty: ${end.unfilled}. Nobody was free to sign, so ${next} races the grid it was entered with.`,
+        ]),
+    "",
+    `${next} grid`,
+    ...columns(grid),
+  ];
 }
 
 /** Names for a year: a driver's, and a team's as it was called that year. */
@@ -298,7 +373,7 @@ export function marketYearReport(entry: MarketYear, names: Names): string[] {
     .sort((a, b) => a.afterRace - b.afterRace)
     .map((event) => [
       whenInSeason(event.afterRace),
-      event.kind === "renewed" ? "Renewed" : "Signed",
+      EVENT_LABELS[event.kind],
       driver(event.driverId),
       team(event.teamId),
       `until ${event.lastSeason}`,
@@ -317,6 +392,7 @@ export function marketYearReport(entry: MarketYear, names: Names): string[] {
     "",
     `Events (${events.length})`,
     ...(events.length === 0 ? ["None"] : columns(events)),
+    ...(entry.end === null ? [] : ["", ...endOfSeasonReport(year, entry.end, names)]),
   ];
 }
 

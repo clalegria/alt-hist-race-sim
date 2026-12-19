@@ -148,13 +148,41 @@ export interface RookieConstants {
   readonly secondSeason: number;
 }
 
+/**
+ * The end-of-season market (`endOfSeason.ts`): the order teams sign in, and
+ * how much a team favours its own driver. In 1-100 points, the scale the
+ * report shows reputation and prestige on. Starting values for the author to
+ * judge by watching the market; none is fitted.
+ */
+export interface SigningConstants {
+  /**
+   * How far each team's prestige is nudged at random, either way, before
+   * teams take their turns: with 5, a team 3 points behind the one above
+   * often goes first, one 15 behind never does.
+   */
+  readonly orderNoise: number;
+  /** The most a team adds to its own expiring driver's reputation when it ranks who to sign. */
+  readonly renewalBonus: number;
+  /**
+   * How a team's season leans its renewal bonus: the bonus is
+   * `renewalBonus × u^k` for a uniform draw u, so at k = 1 every bonus up to
+   * the most is as likely. Each place the team finished the Constructors'
+   * Championship below its place in the prestige order raises k by this, so
+   * small bonuses grow likelier; each place above lowers it.
+   */
+  readonly renewalLeanPerPlace: number;
+  /** The lowest k goes, however far a team beat its prestige: above 0, below 1. */
+  readonly renewalMinLean: number;
+}
+
 export interface MarketConstants {
   /**
-   * How long a contract the market hands out runs: the weight of 1 season,
-   * 2 seasons, 3 seasons, in that order. Relative weights, not percentages;
-   * they need not sum to anything.
+   * How long a contract the market hands out runs, at the start and at every
+   * signing and renewal: the weight of 1 season, 2 seasons, 3 seasons, in
+   * that order. Relative weights, not percentages; they need not sum to anything.
    */
   readonly contractLengthWeights: readonly number[];
+  readonly signing: SigningConstants;
   /** A driver's reputation, from results, titles and team-mates. */
   readonly reputation: StandingConstants;
   readonly duels: DuelConstants;
@@ -165,6 +193,12 @@ export interface MarketConstants {
 
 export const MARKET_CONSTANTS: MarketConstants = {
   contractLengthWeights: [1, 1, 1],
+  signing: {
+    orderNoise: 5,
+    renewalBonus: 10,
+    renewalLeanPerPlace: 0.25,
+    renewalMinLean: 0.5,
+  },
   reputation: {
     unknown: 22,
     skillMidpoint: 75,

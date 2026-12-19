@@ -54,17 +54,25 @@ import {
   createRng,
   DEFAULT_RANDOMNESS_LEVEL,
   type MarketState,
-  marketRng,
   type PointsScale,
   type RaceConstants,
   type RaceEntrant,
   type RandomnessLevel,
+  type Reputations,
   type RngState,
   type SeasonResult,
-  signGrid,
+  seasonReputations,
   simulateSeason,
 } from "@alt-hist/engine";
 import { create } from "zustand";
+import {
+  contractedLineup,
+  marketSkill,
+  openingReputations,
+  reputationSeason,
+  type YearMarketInputs,
+  yearMarket,
+} from "../lib/market.js";
 import {
   readRandomness,
   readRatingMode,
@@ -293,8 +301,8 @@ export interface World {
    * before rebuild them, so the recipe records only that the run is advanced.
    * Who is without a drive is derived (`unemployedPool`), never stored.
    *
-   * Until the market proper exists the year's grid is history's, signed into
-   * the market as raced (`signGrid`).
+   * The year's own contracts and events, then its end of season: next
+   * season's signings, releases and retirements (`yearMarket`).
    */
   readonly market: MarketState | null;
   /**
@@ -303,6 +311,23 @@ export interface World {
    * place. Null in an advanced era's first year, and outside one.
    */
   readonly marketFrom: MarketState | null;
+  /**
+   * In an advanced era, the grid the market signed for this year, by team,
+   * best-reputed first: **the year's baseline, not an edit**, as `reseated` is.
+   * Null in the run's first year, which races history's grid, and outside one.
+   */
+  readonly marketSeats: SeasonLineup | null;
+  /**
+   * In an advanced era, everyone's reputation and prestige after this season:
+   * those it opened with plus its results (`seasonReputations`). Derived on
+   * every rebuild, never in the recipe. Null outside one.
+   */
+  readonly reputations: Reputations | null;
+  /**
+   * The standings the year opened with: an input, like `marketFrom`. Null in
+   * the run's first year, which opens on the real records.
+   */
+  readonly reputationsFrom: Reputations | null;
   readonly season: SeasonResult;
 }
 
@@ -336,6 +361,11 @@ interface BaselineInputs {
   readonly kept: KeptYear | null;
   /** The era's first year under *Engine supplier changes: No*, else null. */
   readonly enginesKeptFrom: number | null;
+  /**
+   * In an advanced era after its first year, the market the year before left
+   * and the standings the year opens with, which seat the grid; else null.
+   */
+  readonly market: { readonly state: MarketState; readonly standings: Reputations } | null;
 }
 
 /**
@@ -344,8 +374,10 @@ interface BaselineInputs {
  * engine under *Engine supplier changes: No*; its chassis, then its engines,
  * rolled from this seed (off last year's when they walk); and its development
  * trends. Under Keep its empty seats are then signed, best car first on those
- * cars. Last, under *Who drives where*, the grid is reseated (`reseat`).
- * Hands back the rolls, the signings and the reseat, for the world to keep.
+ * cars. Then, under *Who drives where*, the grid is reseated (`reseat`); in
+ * an advanced era, every driver takes the seat their contract gives them
+ * (`contractedLineup`). Hands back the rolls, the signings, the reseat and the
+ * market's grid, for the world to keep.
  */
 function baselineSeason(
   year: number,
@@ -360,6 +392,7 @@ function baselineSeason(
   baselineTrends: SeasonTrends | null;
   keptSeats: LineupDraft | null;
   reseated: SeasonLineup | null;
+  marketSeats: SeasonLineup | null;
 } {
   const rules = emptySeatRules(settings);
   const kept = rules === null ? null : inputs.kept;
@@ -387,11 +420,17 @@ function baselineSeason(
         });
   const seated = keptSeats === null ? cars : seatedSeason(cars, keptSeats);
   const reseated = reseat(seated, seed, settings, ratingMode);
+  const arranged = reseated === null ? seated : applyLineup(seated, reseated);
+  const marketSeats =
+    inputs.market === null
+      ? null
+      : contractedLineup(arranged, inputs.market.state, inputs.market.standings);
   return {
     ...rolls,
-    season: reseated === null ? seated : applyLineup(seated, reseated),
+    season: marketSeats === null ? arranged : applyLineup(arranged, marketSeats),
     keptSeats,
     reseated,
+    marketSeats,
   };
 }
 
@@ -473,6 +512,8 @@ export interface EraInputs {
   readonly advanced?: boolean;
   /** In an advanced era, the market the year before left (`world.market`). */
   readonly lastMarket?: MarketState | null;
+  /** In an advanced era, the standings the year before left (`world.reputations`). */
+  readonly lastReputations?: Reputations | null;
 }
 
 /** The era's first year, when the world recorded it: under any setting that keeps something from it. */
@@ -491,6 +532,7 @@ function eraInputsOf(world: World): EraInputs {
     kept: world.kept,
     advanced: world.market !== null,
     lastMarket: world.marketFrom,
+    lastReputations: world.reputationsFrom,
   };
 }
 
@@ -586,6 +628,8 @@ export function createWorld(
   const enginesKeptFrom = settings.engineSuppliers === "first" ? start : null;
   const gridKeptFrom = settings.teams === null ? null : start;
   const kept = settings.teams === null ? null : (era.kept ?? null);
+  const marketFrom = advanced ? (era.lastMarket ?? null) : null;
+  const reputationsFrom = advanced ? (era.lastReputations ?? null) : null;
   const walkedFrom = walksFromLastYear(settings) ? (era.lastRaced ?? null) : null;
   const engineWalkedFrom = enginesWalkFromLastYear(settings)
     ? (era.lastRacedEngines ?? null)
@@ -597,11 +641,16 @@ export function createWorld(
     baselineTrends,
     keptSeats,
     reseated,
+    marketSeats,
   } = baselineSeason(year, seed, settings, ratingMode, {
     lastRaced: walkedFrom,
     lastRacedEngines: engineWalkedFrom,
     kept,
     enginesKeptFrom,
+    market:
+      marketFrom === null || reputationsFrom === null
+        ? null
+        : { state: marketFrom, standings: reputationsFrom },
   });
   // An edit that puts everyone back where they started is not an edit, and a
   // season that claimed otherwise would carry a notice nobody could explain.
@@ -636,15 +685,33 @@ export function createWorld(
     rng,
     runConstants(entered, randomness, settings),
   );
-  const marketFrom = advanced ? (era.lastMarket ?? null) : null;
-  const market = advanced
-    ? signGrid(
-        marketFrom,
-        field.map(({ driverId, teamId }) => ({ driverId, teamId })),
-        entered.year,
-        marketRng(seed),
-      )
-    : null;
+  const points = settings.points ?? entered.points;
+  const before = advanced ? (reputationsFrom ?? openingReputations(year, ERA_RATING_MODE)) : null;
+  const reputations =
+    before === null
+      ? null
+      : seasonReputations(
+          before,
+          reputationSeason(entered.year, season, points),
+          marketSkill(ERA_RATING_MODE),
+        );
+  const market =
+    reputations === null
+      ? null
+      : yearMarket(
+          marketInputsOf({
+            seed,
+            year: entered.year,
+            settings,
+            field,
+            season,
+            points,
+            marketFrom,
+            reputationsFrom,
+            reputations,
+            gridKeptFrom,
+          }),
+        ).market;
 
   return {
     seed,
@@ -656,7 +723,7 @@ export function createWorld(
     liveriesKeptFrom,
     enginesKeptFrom,
     // Scoring only: the races above were run before any points were handed out.
-    points: settings.points ?? entered.points,
+    points,
     rngState: rng.getState(),
     field,
     lineup: edited,
@@ -675,8 +742,65 @@ export function createWorld(
     reseated,
     market,
     marketFrom,
+    marketSeats,
+    reputations,
+    reputationsFrom,
     season,
   };
+}
+
+/**
+ * What the year's market reads (`yearMarket`), from an advanced world's
+ * own fields: the one place both `createWorld` and the report gather them,
+ * so the report's log of the turns is the turns the world took.
+ */
+export function marketInputsOf(
+  world: Pick<
+    World,
+    | "seed"
+    | "year"
+    | "settings"
+    | "field"
+    | "season"
+    | "points"
+    | "marketFrom"
+    | "reputationsFrom"
+    | "gridKeptFrom"
+  > & { readonly reputations: Reputations },
+): YearMarketInputs {
+  return {
+    seed: world.seed,
+    year: world.year,
+    mode: ERA_RATING_MODE,
+    pool: world.settings.driverPool,
+    seats: world.field.map(({ driverId, teamId }) => ({ driverId, teamId })),
+    season: world.season,
+    points: world.points,
+    marketFrom: world.marketFrom,
+    before: world.reputationsFrom ?? openingReputations(world.year, ERA_RATING_MODE),
+    after: world.reputations,
+    nextTeams: nextSeasonTeams(world.year, world.gridKeptFrom),
+  };
+}
+
+/**
+ * The teams racing the season after `year`, with their car counts, for the
+ * end-of-season market; null when no season follows. History's entry list,
+ * or under *Teams: The first season's teams* the first year's teams at their
+ * first-year counts (`gridKeptFrom`).
+ */
+function nextSeasonTeams(
+  year: number,
+  gridKeptFrom: number | null,
+): { teamId: string; seats: number }[] | null {
+  const next = nextEraYear(year);
+  if (next === null) {
+    return null;
+  }
+  return seasonSeed(gridKeptFrom ?? next).entries.map((entry) => ({
+    teamId: entry.teamId,
+    seats: entry.drivers.length,
+  }));
 }
 
 /**
@@ -1025,6 +1149,7 @@ export function nextEraWorld(last: World, year: number): World {
       kept,
       advanced: last.market !== null,
       lastMarket: last.market,
+      lastReputations: last.reputations,
     },
   );
 }

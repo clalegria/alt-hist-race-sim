@@ -33,6 +33,7 @@ const STANDING: StandingConstants = {
 };
 const C: MarketConstants = {
   contractLengthWeights: [1],
+  signing: { orderNoise: 0, renewalBonus: 0, renewalLeanPerPlace: 0, renewalMinLean: 0.5 },
   reputation: STANDING,
   duels: {
     spread: 40,

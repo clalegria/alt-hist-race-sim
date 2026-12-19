@@ -69,8 +69,7 @@ export interface RealDriver {
 /** A constructor's display name, for matching onto a team's name that year. */
 export type ConstructorNames = ReadonlyMap<string, string>;
 
-/** The first constructors' championship. */
-export const FIRST_CONSTRUCTORS_TITLE = 1958;
+export { FIRST_CONSTRUCTORS_TITLE } from "@alt-hist/data";
 
 /** The Indy 500's last year as a championship round. */
 export const LAST_INDY_ROUND = 1960;

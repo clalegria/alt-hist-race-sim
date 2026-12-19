@@ -148,7 +148,8 @@ export function historicalEngineRatings(world: HistoricalInputs): SeasonEngineRa
 }
 
 /** What `enteredSeason` reads: a `World`, or the revealed one a page holds. */
-type EnteredInputs = Pick<World, "year" | "kept" | "keptSeats" | "reseated"> & RunCars;
+type EnteredInputs = Pick<World, "year" | "kept" | "keptSeats" | "reseated" | "marketSeats"> &
+  RunCars;
 
 const enteredSeasons = new WeakMap<EnteredInputs, SeasonSeed>();
 
@@ -156,7 +157,8 @@ const enteredSeasons = new WeakMap<EnteredInputs, SeasonSeed>();
  * The season as the run entered this world's year, which every "was this
  * edited?" compares against: the editor's Restore, the change notices. The seed
  * file with the run's own cars (`withRunCars`); under Keep, the kept year with
- * them and its signings; under *Who drives where*, reseated. Memoised per
+ * them and its signings; under *Who drives where*, reseated; in an advanced
+ * era, seated by the market's contracts. Memoised per
  * world, since worlds are never mutated, so a component reading it gets the
  * same object every render.
  */
@@ -169,7 +171,8 @@ export function enteredSeason(world: EnteredInputs): SeasonSeed {
     world.kept === null || world.keptSeats === null
       ? withRunCars(seasonSeed(world.year), world)
       : seatedSeason(withRunCars(world.kept.season, world), world.keptSeats);
-  const season = world.reseated === null ? seated : applyLineup(seated, world.reseated);
+  const reseated = world.reseated === null ? seated : applyLineup(seated, world.reseated);
+  const season = world.marketSeats === null ? reseated : applyLineup(reseated, world.marketSeats);
   enteredSeasons.set(world, season);
   return season;
 }

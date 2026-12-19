@@ -4,47 +4,20 @@
  * Shared by `pnpm market` and `pnpm reputations`, so both tables mean the same.
  */
 
-import {
-  careerYears,
-  carOverall,
-  driverOverall,
-  driverRatingsFor,
-  driversById,
-  engineSpecOf,
-  seasonSeed,
-} from "@alt-hist/data";
+import { careerYears } from "@alt-hist/data";
 import {
   newcomer,
   type Reputations,
-  type SkillOf,
   type Standing,
   type StandingConstants,
   scaledStanding,
 } from "@alt-hist/engine";
+import { marketSkill } from "@alt-hist/web/src/lib/market.js";
 import { ERA_RATING_MODE } from "@alt-hist/web/src/store/season.js";
 import type { StandingRow } from "./report.js";
 
-const drivers = driversById();
-
-// A newcomer's skill, as the market reads it once: a driver's aged overall,
-// a team's car overall, in the year they arrive.
-export const skill: SkillOf = {
-  driver: (id, inYear) => {
-    const driver = drivers.get(id);
-    if (driver === undefined) {
-      throw new Error(`No driver ${id}`);
-    }
-    return driverOverall(driverRatingsFor(driver, inYear, ERA_RATING_MODE));
-  },
-  team: (id, inYear) => {
-    const season = seasonSeed(inYear);
-    const entry = season.entries.find((candidate) => candidate.teamId === id);
-    if (entry === undefined) {
-      throw new Error(`${inYear} has figures for ${id} but no entry for it`);
-    }
-    return carOverall(entry.chassis, engineSpecOf(season, entry.engineId));
-  },
-};
+// A newcomer's skill, as the market reads it once: the app's own rule.
+export const skill = marketSkill(ERA_RATING_MODE);
 
 /** Each competitor's first real season, by id. */
 function firstSeasons(kind: "drivers" | "teams"): ReadonlyMap<string, number> {

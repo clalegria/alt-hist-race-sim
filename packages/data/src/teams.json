@@ -41,6 +41,9 @@
   {
     "id": "brabham",
     "foundedYear": 1962,
+    "owners": [
+      { "driverId": "brabham", "from": 1962, "to": 1970 }
+    ],
     "identity": [
       { "from": 1962, "name": "Brabham", "base": "GB" }
     ],
@@ -146,6 +149,10 @@
   {
     "id": "fittipaldi",
     "foundedYear": 1975,
+    "owners": [
+      { "driverId": "fittipaldi_w", "from": 1975, "to": 1975 },
+      { "driverId": "fittipaldi_e", "from": 1976, "to": 1980 }
+    ],
     "identity": [
       { "from": 1975, "name": "Fittipaldi", "base": "BR" }
     ],
@@ -837,6 +844,9 @@
   {
     "id": "surtees",
     "foundedYear": 1970,
+    "owners": [
+      { "driverId": "surtees", "from": 1970, "to": 1972 }
+    ],
     "identity": [
       { "from": 1970, "name": "Surtees", "base": "GB" }
     ],
@@ -875,6 +885,9 @@
   {
     "id": "embassy_hill",
     "foundedYear": 1973,
+    "owners": [
+      { "driverId": "hill_g", "from": 1973, "to": 1975 }
+    ],
     "identity": [
       { "from": 1973, "name": "Embassy Hill", "base": "GB" }
     ],

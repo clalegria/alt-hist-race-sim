@@ -137,7 +137,7 @@ describe("validating career shape", () => {
     expect(() => {
       validateSeedData(
         broken({ peak: { ...base.peak, season: before } }),
-        undefined,
+        [],
         [
           {
             ...SEED,
@@ -150,8 +150,9 @@ describe("validating career shape", () => {
     }).not.toThrow();
   });
 
+  // No teams and no career figures: both name drivers this one-driver pool lacks.
   const check = (overrides: Partial<Driver>) => () => {
-    validateSeedData(broken(overrides), undefined, [{ ...SEED, entries: [] }], undefined, []);
+    validateSeedData(broken(overrides), [], [{ ...SEED, entries: [] }], undefined, []);
   };
 
   it("rejects a step down outside 0-1, which is the scale it persists on", () => {

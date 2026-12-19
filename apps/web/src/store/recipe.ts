@@ -246,6 +246,7 @@ function rebuild(recipe: WorldRecipe, previous: World | null): World | null {
           kept: keptYearAfter(previous, recipe.year),
           advanced: recipe.advanced,
           lastMarket: previous.market,
+          lastReputations: previous.reputations,
         },
     recipe.engineRatings,
     recipe.trends,

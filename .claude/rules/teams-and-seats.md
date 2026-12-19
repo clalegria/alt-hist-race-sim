@@ -22,7 +22,8 @@ season's teams* (the kept grid, `keptGrid.ts`) and *Who drives where* (the resea
   all edits and every change notice measure hand edits from them.
 - **`baselineSeason` (`store/season.ts`) is the one place either reaches a season**,
   in a fixed order: the kept season, the run's own cars (`withRunCars`), the signings
-  (`fillSeats`), then the reseat. Drivers are ranked on the cars the run races, so
+  (`fillSeats`), the reseat, then in an advanced era the market's contracts
+  (`contractedLineup`, `market.md`). Drivers are ranked on the cars the run races, so
   nothing that ranks drivers may move ahead of the car rolls.
 - **One signing pool**, `RunSettings.driverPool`, feeds the kept grid's empty seats and
   the reseat alike; never give either its own band or filter.

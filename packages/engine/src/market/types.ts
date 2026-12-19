@@ -24,10 +24,13 @@ export interface MarketEvent {
   /**
    * A new contract: `renewed` with the team whose contract just ran out,
    * `signed` with any other, or the first one the run gave the driver.
+   * A contract cut short: `released` by a team that folds, shrinks or loses
+   * its owner-driver's seat to him, `retired` when the driver stops racing.
    */
-  readonly kind: "signed" | "renewed";
+  readonly kind: "signed" | "renewed" | "released" | "retired";
   readonly driverId: string;
   readonly teamId: string;
+  /** The contract's last season: for a cut one, the season it now ends with. */
   readonly lastSeason: number;
 }
 

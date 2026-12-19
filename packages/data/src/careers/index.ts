@@ -29,6 +29,9 @@ export const careerYears: readonly CareerYear[] = /* @__PURE__ */ [...DISCOVERED
   (a, b) => a.year - b.year,
 );
 
+/** The first season with a constructors' champion: a team's title counts from it. */
+export const FIRST_CONSTRUCTORS_TITLE = 1958;
+
 /** Nothing yet: what a competitor with no real record starts from. */
 export const EMPTY_TALLY: CareerTally = {
   titles: 0,
