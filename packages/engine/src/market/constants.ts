@@ -175,8 +175,8 @@ export const MARKET_CONSTANTS: MarketConstants = {
   },
   duels: {
     spread: 80,
-    pull: 0.4,
-    fullStake: 0.05,
+    pull: 0.6,
+    fullStake: 0.015,
     tierBonus: 15,
     tierDecay: 0.8,
     tierFloorShare: 0.3,
