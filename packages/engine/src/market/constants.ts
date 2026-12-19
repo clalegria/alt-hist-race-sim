@@ -24,27 +24,66 @@ export interface StandingConstants {
   /** Added for taking every point handed out that season: a share, so a fifth is a fifth. */
   readonly pointsWeight: number;
   /**
+   * Where a season's wins, poles and points start to count for less: what
+   * they add above the floor is softening × ln(1 + added / softening), so a
+   * season that earned 2× another is worth less than 2× above the floor. 0
+   * counts them in full.
+   */
+  readonly resultsSoftening: number;
+  /**
    * How far one full season moves the results part towards what that season
    * was worth, 0-1. A part-season moves it by its share of the races, so a
    * few starts leave a reputation near where it was.
    */
   readonly resultsPull: number;
-  /** Added for each title. */
+  /** Added for the first title. */
   readonly titleWeight: number;
+  /**
+   * What each later title adds, as a share of the one before, 0-1: with 0.5
+   * the second adds half the first, the third half of that. Counted over the
+   * whole career, so a title won after a long gap is still a second title.
+   */
+  readonly titleStep: number;
   /** The share of the titles part kept from one year to the next, 0-1: titles fade slowly. */
   readonly titleKeep: number;
 }
 
-/** Beating team-mates: how much it is worth, and how fast it fades. Drivers only. */
+/**
+ * Team-mates: a chained comparison, drivers only. A driver's team-mate part
+ * says how they compare with their team-mates, and through them with
+ * everyone those team-mates raced alongside.
+ */
 export interface DuelConstants {
-  /** The most a full season against one team-mate can move a reputation. */
-  readonly weight: number;
   /**
-   * What a reputation gap promises: the stronger of two team-mates is expected
-   * to take 1 / (1 + 10^(-gap / scale)) of their points. Larger means a gap
-   * promises less, so beating a better team-mate is a smaller surprise.
+   * What a whitewash says about two team-mates: the gap between their
+   * team-mate parts that beating a team-mate on every point means. A margin
+   * (points gap over the points the two took between them) of a third means
+   * a third of it; a dead heat means they are level.
    */
-  readonly scale: number;
+  readonly spread: number;
+  /**
+   * How far one full season together moves each of the two towards what it
+   * says, 0-1: a single season is one piece of evidence among several.
+   */
+  readonly pull: number;
+  /**
+   * The share of the season's points two team-mates must take between them
+   * for their duel to count in full, 0-1. Less counts for less in proportion,
+   * so 1-0 at the back says almost nothing.
+   */
+  readonly fullStake: number;
+  /**
+   * Added for matching a team-mate who started the season top of the order
+   * of reputations, over a full season at full stake. Beating them adds more.
+   */
+  readonly tierBonus: number;
+  /** What each place further down the order is worth, as a share of the one above, 0-1. */
+  readonly tierDecay: number;
+  /**
+   * The share of the pair's points at or below which a driver earns no tier
+   * bonus, 0-0.5: losing heavily to a top driver is no news.
+   */
+  readonly tierFloorShare: number;
   /** The share of the team-mate part kept from one year to the next, 0-1. */
   readonly keep: number;
 }
@@ -66,21 +105,27 @@ export interface MarketConstants {
 export const MARKET_CONSTANTS: MarketConstants = {
   contractLengthWeights: [1, 1, 1],
   reputation: {
-    unknown: 30,
+    unknown: 22,
     skillMidpoint: 75,
-    skillWeight: 0.8,
+    skillWeight: 0.2,
     seasonFloor: 20,
-    winWeight: 60,
-    poleWeight: 20,
+    winWeight: 62.5,
+    poleWeight: 18.75,
     pointsWeight: 200,
+    resultsSoftening: 50,
     resultsPull: 0.4,
-    titleWeight: 25,
+    titleWeight: 10,
+    titleStep: 0.66,
     titleKeep: 0.94,
   },
   duels: {
-    weight: 30,
-    scale: 120,
-    keep: 0.85,
+    spread: 80,
+    pull: 0.4,
+    fullStake: 0.05,
+    tierBonus: 15,
+    tierDecay: 0.8,
+    tierFloorShare: 0.3,
+    keep: 0.7,
   },
   prestige: {
     unknown: 30,
@@ -90,8 +135,10 @@ export const MARKET_CONSTANTS: MarketConstants = {
     winWeight: 60,
     poleWeight: 20,
     pointsWeight: 200,
+    resultsSoftening: 0,
     resultsPull: 0.4,
     titleWeight: 25,
+    titleStep: 0.75,
     titleKeep: 0.94,
   },
 };

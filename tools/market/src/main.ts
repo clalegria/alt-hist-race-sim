@@ -18,24 +18,15 @@ import {
   authoredSeasons,
   careerBalance,
   careerYears,
-  carOverall,
-  driverOverall,
-  driverRatingsFor,
   driversById,
-  engineSpecOf,
-  seasonSeed,
   teamIdentityIn,
   teamsById,
 } from "@alt-hist/data";
 import {
   DEFAULT_RANDOMNESS_LEVEL,
   MARKET_CONSTANTS,
-  newcomer,
   type ReputationSeason,
   reputationsBefore,
-  type SkillOf,
-  type Standing,
-  type StandingConstants,
 } from "@alt-hist/engine";
 import { unemployedPool } from "@alt-hist/web/src/lib/market.js";
 import { HISTORICAL_SETTINGS } from "@alt-hist/web/src/lib/run-settings.js";
@@ -46,13 +37,8 @@ import {
   nextEraWorld,
   type World,
 } from "@alt-hist/web/src/store/season.js";
-import {
-  balanceReport,
-  type MarketYear,
-  runReport,
-  type StandingRow,
-  standingsReport,
-} from "./report.js";
+import { balanceReport, type MarketYear, runReport, standingsReport } from "./report.js";
+import { skill, standingRows } from "./standings.js";
 
 const first = careerYears[0]?.year;
 const last = careerYears.at(-1)?.year;
@@ -135,62 +121,8 @@ const balance = balanceReport(year, careerBalance(year), driverName, (id) =>
   teamName(id, year - 1),
 );
 
-// A newcomer's skill, as the market reads it once: a driver's aged overall,
-// a team's car overall, in the year they arrive.
-const skill: SkillOf = {
-  driver: (id, inYear) => {
-    const driver = drivers.get(id);
-    if (driver === undefined) {
-      throw new Error(`No driver ${id}`);
-    }
-    return driverOverall(driverRatingsFor(driver, inYear, ERA_RATING_MODE));
-  },
-  team: (id, inYear) => {
-    const season = seasonSeed(inYear);
-    const entry = season.entries.find((candidate) => candidate.teamId === id);
-    if (entry === undefined) {
-      throw new Error(`${inYear} has figures for ${id} but no entry for it`);
-    }
-    return carOverall(entry.chassis, engineSpecOf(season, entry.engineId));
-  },
-};
 const history: readonly ReputationSeason[] = careerYears;
 const opening = reputationsBefore(year, history, skill);
-const arrivals = (kind: "drivers" | "teams") => {
-  const first = new Map<string, number>();
-  for (const season of careerYears) {
-    for (const id of Object.keys(season[kind])) {
-      if (!first.has(id) && season.year < year) {
-        first.set(id, season.year);
-      }
-    }
-  }
-  return first;
-};
-const standingRows = (
-  ids: readonly string[],
-  kind: "drivers" | "teams",
-  constants: StandingConstants,
-  name: (id: string) => string,
-  seat: (id: string) => string,
-): StandingRow[] => {
-  const arrived = arrivals(kind);
-  const skillOf = kind === "drivers" ? skill.driver : skill.team;
-  return ids.map((id) => {
-    const when = arrived.get(id) ?? year;
-    const atArrival = skillOf(id, when);
-    const head = newcomer(atArrival, constants);
-    const standing: Standing = opening[kind][id] ?? newcomer(skillOf(id, year), constants);
-    return {
-      name: name(id),
-      standing,
-      arrived: when,
-      skill: atArrival,
-      headStart: head.results,
-      seat: seat(id),
-    };
-  });
-};
 const firstYear = years[0];
 if (firstYear === undefined) {
   throw new Error("The run has no first year");
@@ -200,23 +132,21 @@ const signable = [...firstYear.seats.map((s) => s.driverId), ...firstYear.unempl
 const gridTeams = [...new Set(firstYear.seats.map((s) => s.teamId))];
 const standings = standingsReport(
   year,
-  standingRows(
-    signable,
-    "drivers",
-    MARKET_CONSTANTS.reputation,
-    (id) => driverName(id) ?? id,
-    (id) => {
+  standingRows(year, opening, signable, {
+    kind: "drivers",
+    constants: MARKET_CONSTANTS.reputation,
+    name: (id) => driverName(id) ?? id,
+    seat: (id) => {
       const teamId = seatOf.get(id);
       return teamId === undefined ? "" : (teamName(teamId, year) ?? teamId);
     },
-  ),
-  standingRows(
-    gridTeams,
-    "teams",
-    MARKET_CONSTANTS.prestige,
-    (id) => teamName(id, year) ?? id,
-    () => "",
-  ),
+  }),
+  standingRows(year, opening, gridTeams, {
+    kind: "teams",
+    constants: MARKET_CONSTANTS.prestige,
+    name: (id) => teamName(id, year) ?? id,
+    seat: () => "",
+  }),
 );
 const report = runReport([balance, standings], years, { driver: driverName, team: teamName });
 

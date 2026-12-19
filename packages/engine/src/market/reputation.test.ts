@@ -8,6 +8,7 @@ import {
   reputationsBefore,
   type SeasonFigures,
   type SkillOf,
+  type Standing,
   seasonReputations,
   standingOf,
   type TeammateFigures,
@@ -22,14 +23,24 @@ const STANDING: StandingConstants = {
   winWeight: 50,
   poleWeight: 10,
   pointsWeight: 100,
+  resultsSoftening: 0,
   resultsPull: 0.5,
   titleWeight: 20,
+  titleStep: 0.5,
   titleKeep: 0.9,
 };
 const C: MarketConstants = {
   contractLengthWeights: [1],
   reputation: STANDING,
-  duels: { weight: 20, scale: 50, keep: 0.8 },
+  duels: {
+    spread: 40,
+    pull: 0.5,
+    fullStake: 0.5,
+    tierBonus: 0,
+    tierDecay: 0.5,
+    tierFloorShare: 0.3,
+    keep: 0.8,
+  },
   prestige: STANDING,
 };
 
@@ -158,59 +169,165 @@ describe("fading", () => {
   });
 });
 
-describe("team-mates", () => {
-  const level = after(season({ a: figures(), b: figures(), c: figures() }));
-
-  it("move the two by equal and opposite amounts, and only when points tell them apart", () => {
-    const reps = after(
-      season({ a: figures(), b: figures() }, { teammates: [pairing("a", "b", [12, 4])] }),
-      level,
-    );
-    const gainA = (reps.drivers.a?.duels ?? 0) - (level.drivers.a?.duels ?? 0);
-    const gainB = (reps.drivers.b?.duels ?? 0) - (level.drivers.b?.duels ?? 0);
-    expect(gainA).toBeGreaterThan(0);
-    expect(gainA + gainB).toBeCloseTo(0, 9);
-
-    const scoreless = after(
-      season({ a: figures(), b: figures() }, { teammates: [pairing("a", "b", [0, 0])] }),
-      level,
-    );
-    expect(scoreless.drivers.a?.duels).toBe(0);
-    const even = after(
-      season({ a: figures(), b: figures() }, { teammates: [pairing("a", "b", [5, 5])] }),
-      level,
-    );
-    expect(even.drivers.a?.duels).toBeCloseTo(0, 9);
+describe("titles", () => {
+  it("add less with each one won, and never nothing", () => {
+    let reps = NO_REPUTATIONS;
+    const gains: number[] = [];
+    for (let year = 2000; year < 2004; year++) {
+      const before = reps.drivers.a?.titles ?? 0;
+      reps = after(season({ a: figures({ titles: 1, points: 10 }), b: figures() }, { year }), reps);
+      gains.push((reps.drivers.a?.titles ?? 0) - before * STANDING.titleKeep);
+    }
+    for (let n = 1; n < gains.length; n++) {
+      expect(gains[n]).toBeLessThan(gains[n - 1] ?? 0);
+      expect(gains[n]).toBeGreaterThan(0);
+    }
+    expect(gains[0]).toBeCloseTo(STANDING.titleWeight, 9);
   });
 
-  it("reward beating a team-mate with a bigger reputation more than one with a smaller", () => {
+  it("count a title after a long gap as the next one, not the first again", () => {
+    const first = after(season({ a: figures({ titles: 1, points: 10 }), b: figures() }));
+    let reps = first;
+    for (let year = 2001; year <= 2010; year++) {
+      reps = after(season({ a: figures(), b: figures({ points: 10 }) }, { year }), reps);
+    }
+    const before = reps.drivers.a?.titles ?? 0;
+    const again = after(
+      season({ a: figures({ titles: 1, points: 10 }), b: figures() }, { year: 2011 }),
+      reps,
+    );
+    const gain = (again.drivers.a?.titles ?? 0) - before * STANDING.titleKeep;
+    expect(gain).toBeLessThan(first.drivers.a?.titles ?? 0);
+  });
+});
+
+describe("team-mates", () => {
+  const level = after(season({ a: figures(), b: figures(), c: figures() }));
+  /** A standing whose team-mate part is `duels`. */
+  const withDuels = (duels: number): Standing => ({
+    results: 30,
+    titles: 0,
+    duels,
+    titlesWon: 0,
+  });
+
+  /** One season of a against b, with c taking `others` points elsewhere. */
+  const duel = (
+    points: [number, number],
+    before: Reputations = level,
+    options: { others?: number; races?: number; b?: string } = {},
+  ) => {
+    const b = options.b ?? "b";
+    return after(
+      season(
+        {
+          a: figures({ points: points[0] }),
+          [b]: figures({ points: points[1] }),
+          c: figures({ points: options.others ?? 0 }),
+        },
+        { teammates: [pairing("a", b, points, options.races)] },
+      ),
+      before,
+    );
+  };
+  const change = (reps: Reputations, before: Reputations, id: string) =>
+    (reps.drivers[id]?.duels ?? 0) - (before.drivers[id]?.duels ?? 0) * C.duels.keep;
+
+  it("move the two by equal and opposite amounts, and only when points tell them apart", () => {
+    const reps = duel([12, 4]);
+    expect(change(reps, level, "a")).toBeGreaterThan(0);
+    expect(change(reps, level, "a") + change(reps, level, "b")).toBeCloseTo(0, 9);
+    expect(change(duel([0, 0]), level, "a")).toBe(0);
+    expect(change(duel([5, 5]), level, "a")).toBeCloseTo(0, 9);
+  });
+
+  it("raise a winner however far ahead they already were, short of what the margin says", () => {
     const start: Reputations = {
-      drivers: {
-        rookie: { results: 30, titles: 0, duels: 0 },
-        champion: { results: 60, titles: 40, duels: 0 },
-        backmarker: { results: 15, titles: 0, duels: 0 },
-      },
+      drivers: { a: withDuels(5), b: withDuels(-5), c: withDuels(0) },
       teams: {},
     };
-    const beat = (rival: string) =>
-      after(
-        season(
-          { rookie: figures(), [rival]: figures() },
-          { teammates: [pairing("rookie", rival, [10, 5])] },
-        ),
-        start,
-      ).drivers.rookie?.duels ?? 0;
-    expect(beat("champion")).toBeGreaterThan(beat("backmarker"));
+    expect(change(duel([15, 5], start), start, "a")).toBeGreaterThan(0);
+  });
+
+  it("pull two team-mates who tie towards each other", () => {
+    const start: Reputations = {
+      drivers: { a: withDuels(0), b: withDuels(30), c: withDuels(0) },
+      teams: {},
+    };
+    const reps = duel([10, 10], start);
+    const gap = (reps.drivers.b?.duels ?? 0) - (reps.drivers.a?.duels ?? 0);
+    expect(gap).toBeLessThan(30 * C.duels.keep);
+    expect(gap).toBeGreaterThan(0);
+  });
+
+  it("count a wider margin for more than a narrow one", () => {
+    expect(change(duel([18, 2]), level, "a")).toBeGreaterThan(change(duel([11, 9]), level, "a"));
+  });
+
+  it("count beating a team-mate who beat theirs for more than beating one who lost", () => {
+    const start: Reputations = {
+      drivers: { a: withDuels(0), strong: withDuels(20), weak: withDuels(-20), c: withDuels(0) },
+      teams: {},
+    };
+    const beat = (b: string) => duel([10, 5], start, { b }).drivers.a?.duels ?? 0;
+    expect(beat("strong")).toBeGreaterThan(beat("weak"));
+  });
+
+  it("count a duel for the points at stake: 1-0 at the back for less than 30-0", () => {
+    const others = 1000;
+    const small = change(duel([1, 0], level, { others }), level, "a");
+    const large = change(duel([30, 0], level, { others }), level, "a");
+    expect(large).toBeGreaterThan(small);
+    expect(small).toBeGreaterThan(0);
+  });
+
+  it("count a duel the same at any team once the two take enough of the season's points", () => {
+    // Both whitewashes, both past `fullStake` of the season's points.
+    const midfield = change(duel([60, 0], level, { others: 10 }), level, "a");
+    const front = change(duel([60, 0]), level, "a");
+    expect(midfield).toBeCloseTo(front, 9);
   });
 
   it("count a short spell together for less than a full season", () => {
-    const duel = (races: number) =>
-      after(
-        season({ a: figures(), b: figures() }, { teammates: [pairing("a", "b", [9, 1], races)] }),
-        level,
-      ).drivers.a?.duels ?? 0;
-    expect(duel(10)).toBeGreaterThan(duel(3));
-    expect(duel(3)).toBeGreaterThan(0);
+    const spell = (races: number) => change(duel([9, 1], level, { races }), level, "a");
+    expect(spell(10)).toBeGreaterThan(spell(3));
+    expect(spell(3)).toBeGreaterThan(0);
+  });
+});
+
+describe("the tier bonus", () => {
+  const TIERED: MarketConstants = { ...C, duels: { ...C.duels, tierBonus: 10, pull: 0 } };
+  const named = (results: number): Standing => ({ results, titles: 0, duels: 0, titlesWon: 0 });
+  // top leads the order, then mid, then low; a is the newcomer-level driver.
+  const start: Reputations = {
+    drivers: { top: named(90), mid: named(60), low: named(20), a: named(30) },
+    teams: {},
+  };
+  const gain = (rival: string, points: [number, number]) =>
+    seasonReputations(
+      start,
+      season(
+        {
+          a: figures({ points: points[0] }),
+          [rival]: figures({ points: points[1] }),
+          ...Object.fromEntries(
+            ["top", "mid", "low"].filter((id) => id !== rival).map((id) => [id, figures()]),
+          ),
+        },
+        { teammates: [pairing("a", rival, points)] },
+      ),
+      SKILL,
+      TIERED,
+    ).drivers.a?.duels ?? 0;
+
+  it("pays more for matching a team-mate higher in the order", () => {
+    expect(gain("top", [10, 10])).toBeGreaterThan(gain("mid", [10, 10]));
+    expect(gain("mid", [10, 10])).toBeGreaterThan(gain("low", [10, 10]));
+  });
+
+  it("pays more for beating them than matching them, and nothing for being crushed", () => {
+    expect(gain("top", [15, 5])).toBeGreaterThan(gain("top", [10, 10]));
+    expect(gain("top", [1, 19])).toBe(0);
   });
 });
 

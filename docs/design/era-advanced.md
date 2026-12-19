@@ -29,7 +29,8 @@ files. Where it sits in the build order is *driver market* in `docs/ROADMAP.md`.
   goes to a plain text or bare HTML file, with no thought to the app's pages or look.
   Run settings (§3) are the report's flags until the UI step puts them in the dialog.
 - **DECIDED** — The report is `pnpm market <year> [--seed N] [--seasons K]` in
-  `tools/market`, writing to a gitignored `tools/market/out/` (`.claude/rules/market.md`).
+  `tools/market`, writing to a gitignored `tools/market/out/` (`.claude/rules/market.md`);
+  `pnpm reputations` writes every season's opening standings there, in one file.
 
 ## 2. Architecture
 

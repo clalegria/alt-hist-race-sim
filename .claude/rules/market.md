@@ -31,4 +31,4 @@ The unbuilt rest is `docs/design/era-advanced.md`.
 - **The engine takes plain figures** (`ReputationSeason`), which a careers file already is;
   the caller passes them in. A run's seasons must reach it in the same shape.
 - **`tools/market` runs the app's own era** (`createWorld`, then `nextEraWorld`), never a
-  loop of its own.
+  loop of its own. Its standings tables (`market`, `reputations`) share `standings.ts`.

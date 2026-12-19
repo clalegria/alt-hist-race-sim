@@ -28,6 +28,7 @@
     "fit": "pnpm --filter @alt-hist/calibrate fit",
     "careers": "pnpm --filter @alt-hist/careers start",
     "market": "pnpm --filter @alt-hist/market start",
+    "reputations": "pnpm --filter @alt-hist/market reputations",
     "screenshots": "pnpm --filter @alt-hist/screenshots start",
     "tunnel": "pnpm --filter @alt-hist/tunnel start"
   },

@@ -6,6 +6,7 @@
   "license": "UNLICENSED",
   "scripts": {
     "start": "tsx src/main.ts",
+    "reputations": "tsx src/reputations.ts",
     "test": "vitest run",
     "typecheck": "tsc --noEmit"
   },

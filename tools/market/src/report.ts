@@ -176,6 +176,38 @@ export function standingsReport(
   return `${lines.join("\n")}\n`;
 }
 
+/** One season's opening standings: everyone on its grid. */
+export interface StandingsYear {
+  readonly year: number;
+  readonly drivers: readonly StandingRow[];
+  readonly teams: readonly StandingRow[];
+}
+
+/**
+ * Every season's opening standings, one after another in year order: what
+ * the market would open with for a run starting that year, for the drivers
+ * and teams on that season's real grid.
+ */
+export function reputationsReport(years: readonly StandingsYear[]): string {
+  const lines = [
+    "Opening reputation and prestige, season by season",
+    "Each year: the real seasons before it, for the drivers and teams on its real grid.",
+    "Skill is the overall in the year they arrived, and sets only the head start.",
+  ];
+  for (const { year, drivers, teams } of [...years].sort((x, y) => x.year - y.year)) {
+    lines.push(
+      "",
+      "",
+      `== ${year} ==`,
+      "",
+      ...standingTable("Driver", drivers, true),
+      "",
+      ...standingTable("Team", teams, false),
+    );
+  }
+  return `${lines.join("\n")}\n`;
+}
+
 /** One year of the run, as the market left it. */
 export interface MarketYear {
   readonly year: number;

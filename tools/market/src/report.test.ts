@@ -9,6 +9,7 @@ import {
   type Names,
   type Ranked,
   ranked,
+  reputationsReport,
   runReport,
   type StandingRow,
   standingsReport,
@@ -186,7 +187,12 @@ describe("runReport", () => {
 });
 
 describe("standingsReport", () => {
-  const standing = (results: number, titles = 0, duels = 0) => ({ results, titles, duels });
+  const standing = (results: number, titles = 0, duels = 0) => ({
+    results,
+    titles,
+    duels,
+    titlesWon: 0,
+  });
   const driver = (name: string, overrides: Partial<StandingRow> = {}): StandingRow => ({
     name,
     standing: standing(30),
@@ -224,5 +230,31 @@ describe("standingsReport", () => {
     expect(drivers).toContain("Team-mates");
     expect(teams).not.toContain("Team-mates");
     expect(teams).not.toContain("Seat");
+  });
+});
+
+describe("reputationsReport", () => {
+  const entry = (name: string): StandingRow => ({
+    name,
+    standing: { results: 30, titles: 0, duels: 0, titlesWon: 0 },
+    arrived: 1980,
+    skill: 70,
+    headStart: 30,
+    seat: "Team",
+  });
+
+  it("prints every year given, in year order, each with its drivers and teams", () => {
+    const years = [1987, 1985, 1986].map((year) => ({
+      year,
+      drivers: [entry(`Driver ${year}`)],
+      teams: [entry(`Team ${year}`)],
+    }));
+    const text = reputationsReport(years);
+    const headings = [...text.matchAll(/^== (\d+) ==$/gm)].map((match) => Number(match[1]));
+    expect(headings).toEqual(years.map((y) => y.year).sort((a, b) => a - b));
+    const section = text.slice(text.indexOf("== 1986 =="), text.indexOf("== 1987 =="));
+    expect(section).toContain("Driver 1986");
+    expect(section).toContain("Team 1986");
+    expect(section).not.toContain("Driver 1985");
   });
 });
