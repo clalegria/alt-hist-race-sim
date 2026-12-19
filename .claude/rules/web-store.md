@@ -32,7 +32,8 @@ paths:
   file's.
 - **New randomness comes from the world's seed**, on its own `deriveSeed` stream
   (`car-performance.md`). `Math.random()` only picks a seed (`randomSeed` in
-  `lib/seed.ts`); an era's next seed is `nextSeed`, never `randomSeed`.
+  `lib/seed.ts`); an era's next seed is `nextSeed` of the last one's seed, never
+  its `rngState` or `randomSeed`.
 
 ## Preferences
 - The randomness level, ability mode, run settings and year are **remembered to seed

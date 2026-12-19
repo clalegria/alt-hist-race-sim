@@ -8,10 +8,10 @@
  * the app, and never in `packages/engine`.
  */
 
-import { createRngFromState, type RngState } from "@alt-hist/engine";
+import { deriveSeed } from "@alt-hist/engine";
 
 /** The largest seed we generate. Keeps it short enough to read aloud or retype. */
-const MAX_SEED = 1_000_000;
+export const MAX_SEED = 1_000_000;
 
 export function randomSeed(): number {
   return Math.floor(Math.random() * MAX_SEED) + 1;
@@ -23,16 +23,20 @@ export function parseSeed(raw: string, fallback: number): number {
   return Number.isFinite(parsed) ? parsed : fallback;
 }
 
+/** The stream key an era's next year is derived on (`deriveSeed`). */
+const NEXT_SEASON_STREAM = "next-season";
+
 /**
- * The seed for the season after this one, drawn from where the last one's
- * generator stopped.
+ * The seed for the season after this one, derived from this one's seed.
  *
  * An era has to keep going without asking the reader for another number, and
  * `Math.random()` would make the whole run unrepeatable from its first seed. So
- * the next year's dice come out of the *current* year's stream, resumed from the
- * snapshot the world carries: an era is reproducible end to end from the seed it
- * started on, and the years still differ from each other.
+ * each year's seed comes from the year before's through a stream of its own:
+ * an era is reproducible end to end from the seed it started on, and the years
+ * still differ from each other. It reads the seed, never where the year's
+ * generator stopped, so a new draw anywhere in a season (a race term, a market
+ * roll) leaves every later year's dice alone.
  */
-export function nextSeed(state: RngState): number {
-  return createRngFromState(state).nextInt(1, MAX_SEED + 1);
+export function nextSeed(seed: number): number {
+  return (deriveSeed(seed, NEXT_SEASON_STREAM) % MAX_SEED) + 1;
 }

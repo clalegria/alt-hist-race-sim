@@ -155,8 +155,9 @@ export interface World {
    */
   readonly points: PointsScale;
   /**
-   * The generator's position after the last race simulated. Rebuild with
-   * `createRngFromState` to continue the same stream into the next season.
+   * The generator's position after the last race simulated (`createRngFromState`
+   * resumes it). The next season no longer reads it (`nextSeed` takes the seed);
+   * it stays because every saved run's fingerprint hashes it.
    */
   readonly rngState: RngState;
   /**
@@ -952,7 +953,7 @@ function replaceWorld(run: Run, world: World): Run {
 
 /**
  * The year after `last` in an era, built off it: that year's own entry list,
- * the dice continuing `last`'s stream, and whatever the reader chose about how
+ * dice derived from `last`'s seed, and whatever the reader chose about how
  * to play — the ability mode, the randomness level, the run settings (a reseat
  * under *Who drives where* among them) — carried. What they chose about one grid
  * does not carry, because it was a grid for a year now behind them. The cars
@@ -962,7 +963,7 @@ function replaceWorld(run: Run, world: World): Run {
  * produce different histories.
  */
 function nextEraWorld(last: World, year: number): World {
-  const seed = nextSeed(last.rngState);
+  const seed = nextSeed(last.seed);
   const kept = keptYearAfter(last, year);
   return createWorld(
     seed,

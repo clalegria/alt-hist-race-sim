@@ -147,7 +147,7 @@ describe("a run rebuilt from its recipe", () => {
     }
     const [firstWorld] = run.run.seasons;
     expect(run.run.seasons).toHaveLength(2);
-    expect(second.seed).not.toBe(nextSeed(firstWorld?.rngState ?? []));
+    expect(second.seed).not.toBe(nextSeed(firstWorld?.seed ?? 0));
     expect(run.world.reseated).not.toBeNull();
     expect(roundTrip(run)).toEqual(run);
   });

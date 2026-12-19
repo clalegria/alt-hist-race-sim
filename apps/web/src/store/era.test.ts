@@ -50,6 +50,7 @@ import {
   PLAYABLE_SEASONS,
   seasonWithChassis,
 } from "../lib/seasons.js";
+import { nextSeed } from "../lib/seed.js";
 import type { Place } from "../lib/timeline.js";
 import { FOLDING_YEAR } from "../test-support.js";
 import {
@@ -306,6 +307,15 @@ describe("an era as a whole", () => {
   it("gives each of its years its own dice", () => {
     const seeds = playEra(21, YEAR, 4).map((world) => world.seed);
     expect(new Set(seeds).size).toBe(seeds.length);
+  });
+
+  it("derives each year's seed from the year before's, not from where its races stopped", () => {
+    // So a new draw inside a season (a race term, a market roll) cannot change
+    // the dice of every year after it.
+    const seasons = playEra(21, YEAR, 3);
+    for (let i = 1; i < seasons.length; i += 1) {
+      expect(seasons[i]?.seed).toBe(nextSeed(seasons[i - 1]?.seed ?? 0));
+    }
   });
 
   it("carries the ability mode from year to year", () => {
