@@ -36,6 +36,7 @@ const C: MarketConstants = {
   reputation: STANDING,
   duels: {
     spread: 40,
+    marginSoftening: 0,
     pull: 0.5,
     fullStake: 0.5,
     tierBonus: 0,
@@ -292,6 +293,25 @@ describe("team-mates", () => {
     const midfield = change(duel([60, 0], level, { others: 10 }), level, "a");
     const front = change(duel([60, 0]), level, "a");
     expect(midfield).toBeCloseTo(front, 9);
+  });
+
+  it("count a whitewash for less with softening, a close duel almost the same", () => {
+    const soft: MarketConstants = { ...C, duels: { ...C.duels, marginSoftening: 0.4 } };
+    const gainOf = (points: [number, number], constants: MarketConstants) =>
+      seasonReputations(
+        level,
+        season(
+          { a: figures({ points: points[0] }), b: figures({ points: points[1] }), c: figures() },
+          { teammates: [pairing("a", "b", points)] },
+        ),
+        SKILL,
+        constants,
+      ).drivers.a?.duels ?? 0;
+    const whitewash = gainOf([20, 0], soft) / gainOf([20, 0], C);
+    const close = gainOf([11, 9], soft) / gainOf([11, 9], C);
+    expect(whitewash).toBeLessThan(close);
+    expect(close).toBeGreaterThan(0.9);
+    expect(gainOf([20, 0], soft)).toBeGreaterThan(gainOf([15, 5], soft));
   });
 
   it("count a short spell together for less than a full season", () => {

@@ -250,6 +250,15 @@ function credit(share: number, constants: DuelConstants): number {
 }
 
 /**
+ * A margin (-1 to 1) with its far end counted for less: `marginSoftening`
+ * of it comes off at a whitewash, nothing at a dead heat, so a few points to
+ * none, the usual whitewash, says less than its margin alone.
+ */
+function softenedMargin(margin: number, constants: DuelConstants): number {
+  return margin * (1 - constants.marginSoftening * Math.abs(margin));
+}
+
+/**
  * The duels part's change for each driver in a season: a chained comparison.
  * A pairing says the winner stands `spread` × margin above the loser (the
  * margin is the points gap over the points the two took between them), so
@@ -286,7 +295,7 @@ function duelChanges(
     if (standingA === undefined || standingB === undefined) {
       continue;
     }
-    const margin = (pointsA - pointsB) / shared;
+    const margin = softenedMargin((pointsA - pointsB) / shared, constants);
     const stake = Math.min(1, shared / seasonPoints / constants.fullStake);
     const together = Math.min(1, pairing.races / races);
     const weight = constants.pull * together * stake;
@@ -299,7 +308,8 @@ function duelChanges(
 
     // Matching or beating a team-mate near the top of the order is news the
     // chain alone, which only reads team-mate parts, misses.
-    const share = pointsA / shared;
+    // The same softened margin as a share, so a whitewash pays no more here either.
+    const share = 0.5 + margin / 2;
     add(
       a,
       constants.tierBonus *

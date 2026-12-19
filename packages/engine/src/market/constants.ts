@@ -81,6 +81,13 @@ export interface DuelConstants {
    */
   readonly spread: number;
   /**
+   * How much less a lopsided margin counts, 0-0.5: a margin m counts as
+   * m × (1 - marginSoftening × |m|), so a whitewash loses this share of
+   * itself and a close duel almost none. It also sets the tier bonus for
+   * beating a team-mate. 0 counts every margin as it is.
+   */
+  readonly marginSoftening: number;
+  /**
    * How far one full season together moves each of the two towards what it
    * says, 0-1: a single season is one piece of evidence among several.
    */
@@ -175,6 +182,7 @@ export const MARKET_CONSTANTS: MarketConstants = {
   },
   duels: {
     spread: 80,
+    marginSoftening: 0.3,
     pull: 0.6,
     fullStake: 0.015,
     tierBonus: 15,
