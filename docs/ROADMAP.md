@@ -60,3 +60,8 @@ A link that rebuilds a run on another machine. Unscheduled. `docs/design/ratings
 
 Cloudflare deploys every push to `main`, checks or not. Deploy from GitHub Actions with
 `wrangler` after the checks instead (a Cloudflare API token as a GitHub secret).
+
+## Someday: check the career records' edge cases
+
+For the author, by hand: go through `tools/careers/review.txt` (starts one off, birth years,
+hand overrides, customer cars) and say which to fix in the generator or `drivers.json`.
