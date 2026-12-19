@@ -192,6 +192,7 @@ describe("standingsReport", () => {
     titles,
     duels,
     titlesWon: 0,
+    seasons: 0,
   });
   const driver = (name: string, overrides: Partial<StandingRow> = {}): StandingRow => ({
     name,
@@ -236,7 +237,7 @@ describe("standingsReport", () => {
 describe("reputationsReport", () => {
   const entry = (name: string): StandingRow => ({
     name,
-    standing: { results: 30, titles: 0, duels: 0, titlesWon: 0 },
+    standing: { results: 30, titles: 0, duels: 0, titlesWon: 0, seasons: 0 },
     arrived: 1980,
     skill: 70,
     headStart: 30,

@@ -17,6 +17,10 @@
  *   comparison: a season moves the two towards standing apart by what their
  *   margin says, so beating a team-mate who beat theirs counts for more.
  *
+ * A rookie, in their first or second season, who holds their own against
+ * their team-mate gains more from a good season and loses less from a bad
+ * one: their results and duels move further up, or less far down.
+ *
  * The head start is the one place skill is read: a driver arrives with a
  * reputation from wherever they raced before, so a newcomer starts near
  * `unknown`, higher for a better driver, lower for a worse one, and results
@@ -30,6 +34,7 @@ import {
   type DuelConstants,
   MARKET_CONSTANTS,
   type MarketConstants,
+  type RookieConstants,
   type StandingConstants,
 } from "./constants.js";
 
@@ -70,6 +75,8 @@ export interface Standing {
    * `standingOf` leaves it out.
    */
   readonly titlesWon: number;
+  /** Seasons with at least one start so far, which says who is a rookie. Not a part either. */
+  readonly seasons: number;
 }
 
 /** Everyone's standing after a season, by id. */
@@ -98,6 +105,7 @@ export function newcomer(skill: number, constants: StandingConstants): Standing 
     titles: 0,
     duels: 0,
     titlesWon: 0,
+    seasons: 0,
   };
 }
 
@@ -164,6 +172,7 @@ function afterSeason(
   if (figures === undefined || share <= 0 || perRace <= 0) {
     return { ...standing, titles, titlesWon };
   }
+  const seasons = standing.seasons + (figures.starts > 0 ? 1 : 0);
   // Rates over what was raced, so a part-season is judged on its own terms
   // and weighted by `share` below.
   const earned =
@@ -176,6 +185,7 @@ function afterSeason(
     ...standing,
     titles,
     titlesWon,
+    seasons,
     results: standing.results + pull * (worth - standing.results),
   };
 }
@@ -282,6 +292,63 @@ function duelChanges(
 }
 
 /**
+ * How much of the rookie lift each driver earns this season, 0-1: drivers in
+ * their first season (full) or second (`secondSeason` of it), by how their
+ * points compare with their team-mates' over every pairing they had (none at
+ * or below `floorShare` of the pair's, all of it for matching), and by the
+ * stake, as for a duel. A rookie without a scoring team-mate earns none:
+ * nothing says how they did.
+ */
+function rookieLifts(
+  season: ReputationSeason,
+  before: Readonly<Record<string, Standing>>,
+  seasonPoints: number,
+  fullStake: number,
+  constants: RookieConstants,
+): Map<string, number> {
+  const own = new Map<string, number>();
+  const rivals = new Map<string, number>();
+  const tally = (id: string, mine: number, theirs: number) => {
+    own.set(id, (own.get(id) ?? 0) + mine);
+    rivals.set(id, (rivals.get(id) ?? 0) + theirs);
+  };
+  for (const pairing of season.teammates) {
+    const [a, b] = pairing.drivers;
+    const [pointsA, pointsB] = pairing.points;
+    tally(a, pointsA, pointsB);
+    tally(b, pointsB, pointsA);
+  }
+  const lifts = new Map<string, number>();
+  if (seasonPoints <= 0) {
+    return lifts;
+  }
+  for (const [id, mine] of own) {
+    const seasons = before[id]?.seasons ?? 0;
+    const shared = mine + (rivals.get(id) ?? 0);
+    if (seasons > 1 || shared <= 0) {
+      continue;
+    }
+    const phase = seasons === 0 ? 1 : constants.secondSeason;
+    const credit = Math.min(
+      1,
+      Math.max(0, (mine / shared - constants.floorShare) / (0.5 - constants.floorShare)),
+    );
+    const stake = Math.min(1, shared / seasonPoints / fullStake);
+    lifts.set(id, phase * credit * stake);
+  }
+  return lifts;
+}
+
+/**
+ * A season's change to a part, lifted for a rookie: a gain grows by up to
+ * `boost` of itself, a loss shrinks by up to `cushion`, by `lift` (0-1).
+ */
+function lifted(change: number, lift: number, constants: RookieConstants): number {
+  const scale = change > 0 ? constants.boost : -constants.cushion;
+  return change * (1 + scale * lift);
+}
+
+/**
  * Everyone's standing after `season`, from the standings before it. A driver
  * or team seen for the first time arrives as a newcomer, with the skill they
  * had that year. Anyone not in the season fades and earns nothing.
@@ -314,8 +381,16 @@ export function seasonReputations(
     driverPoints,
     constants.duels,
   );
+  const lifts = rookieLifts(
+    season,
+    drivers,
+    driverPoints,
+    constants.duels.fullStake,
+    constants.rookies,
+  );
   for (const [id, standing] of Object.entries(drivers)) {
     const figures = season.drivers[id];
+    const lift = lifts.get(id) ?? 0;
     const share = races > 0 ? (figures?.starts ?? 0) / races : 0;
     const pointsShare = driverPoints > 0 ? (figures?.points ?? 0) / driverPoints : 0;
     const moved = afterSeason(
@@ -328,7 +403,9 @@ export function seasonReputations(
     );
     drivers[id] = {
       ...moved,
-      duels: standing.duels * constants.duels.keep + (duels.get(id) ?? 0),
+      results: standing.results + lifted(moved.results - standing.results, lift, constants.rookies),
+      duels:
+        standing.duels * constants.duels.keep + lifted(duels.get(id) ?? 0, lift, constants.rookies),
     };
   }
   for (const [id, standing] of Object.entries(teams)) {

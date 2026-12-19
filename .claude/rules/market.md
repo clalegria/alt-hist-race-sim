@@ -25,6 +25,8 @@ The unbuilt rest is `docs/design/era-advanced.md`.
 - **Reputation and prestige are one rule a season** (`reputation.ts`): the real seasons
   before a run and the run's own go through `seasonReputations`, never a second formula.
   Its parts (results, titles, duels) stay apart, each fading at its own speed.
+  A rookie is read from `Standing.seasons` (seasons with a start), never from a stored flag;
+  their lift scales the season's change to results and duels, never the titles.
 - **Skill is read once, for the head start**, in the year a driver or team first appears
   (aged overall, car overall), through the caller's `SkillOf`. Never read a rating anywhere
   else in the market: teams judge only what they can see.

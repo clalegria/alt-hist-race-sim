@@ -88,6 +88,33 @@ export interface DuelConstants {
   readonly keep: number;
 }
 
+/**
+ * Rookies: a driver in their first or second season who holds their own
+ * against their team-mate earns more for a season that went well and loses
+ * less for one that went badly. Scales the season's movement in the results
+ * and team-mate parts, never the titles.
+ */
+export interface RookieConstants {
+  /**
+   * How much a full-credit rookie's gain grows, as a share of it: with 0.5 a
+   * season that would have added 10 adds 15.
+   */
+  readonly boost: number;
+  /**
+   * How much a full-credit rookie's loss shrinks, as a share of it, 0-1: with
+   * 0.5 a season that would have cost 10 costs 5.
+   */
+  readonly cushion: number;
+  /**
+   * The share of the points a rookie and their team-mates took between them
+   * at or below which they earn none of it, 0-0.5. Matching the team-mate
+   * earns all of it; beating them earns no more.
+   */
+  readonly floorShare: number;
+  /** How much of it a second season earns, as a share of the first's, 0-1. */
+  readonly secondSeason: number;
+}
+
 export interface MarketConstants {
   /**
    * How long a contract the market hands out runs: the weight of 1 season,
@@ -98,6 +125,7 @@ export interface MarketConstants {
   /** A driver's reputation, from results, titles and team-mates. */
   readonly reputation: StandingConstants;
   readonly duels: DuelConstants;
+  readonly rookies: RookieConstants;
   /** A team's prestige, from results and titles; its skill is its car's overall. */
   readonly prestige: StandingConstants;
 }
@@ -126,6 +154,12 @@ export const MARKET_CONSTANTS: MarketConstants = {
     tierDecay: 0.8,
     tierFloorShare: 0.3,
     keep: 0.7,
+  },
+  rookies: {
+    boost: 0.5,
+    cushion: 0.5,
+    floorShare: 0.4,
+    secondSeason: 0.5,
   },
   prestige: {
     unknown: 30,

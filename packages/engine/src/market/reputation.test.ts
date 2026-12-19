@@ -41,6 +41,8 @@ const C: MarketConstants = {
     tierFloorShare: 0.3,
     keep: 0.8,
   },
+  // No lift here, so the other rules are tested on their own; "rookies" sets one.
+  rookies: { boost: 0, cushion: 0, floorShare: 0.4, secondSeason: 0.5 },
   prestige: STANDING,
 };
 
@@ -209,6 +211,7 @@ describe("team-mates", () => {
     titles: 0,
     duels,
     titlesWon: 0,
+    seasons: 0,
   });
 
   /** One season of a against b, with c taking `others` points elsewhere. */
@@ -297,7 +300,13 @@ describe("team-mates", () => {
 
 describe("the tier bonus", () => {
   const TIERED: MarketConstants = { ...C, duels: { ...C.duels, tierBonus: 10, pull: 0 } };
-  const named = (results: number): Standing => ({ results, titles: 0, duels: 0, titlesWon: 0 });
+  const named = (results: number): Standing => ({
+    results,
+    titles: 0,
+    duels: 0,
+    titlesWon: 0,
+    seasons: 0,
+  });
   // top leads the order, then mid, then low; a is the newcomer-level driver.
   const start: Reputations = {
     drivers: { top: named(90), mid: named(60), low: named(20), a: named(30) },
@@ -328,6 +337,84 @@ describe("the tier bonus", () => {
   it("pays more for beating them than matching them, and nothing for being crushed", () => {
     expect(gain("top", [15, 5])).toBeGreaterThan(gain("top", [10, 10]));
     expect(gain("top", [1, 19])).toBe(0);
+  });
+});
+
+describe("rookies", () => {
+  const LIFTED: MarketConstants = {
+    ...C,
+    rookies: { boost: 0.5, cushion: 0.5, floorShare: 0.4, secondSeason: 0.5 },
+  };
+  const veteran = (results: number, seasons: number): Standing => ({
+    results,
+    titles: 0,
+    duels: 0,
+    titlesWon: 0,
+    seasons,
+  });
+  /**
+   * How far a's standing moves in one season against b, a having raced
+   * `seasons` before, from `results`, with or without the lift.
+   */
+  const moved = (
+    points: [number, number],
+    options: { seasons?: number; results?: number; lift?: boolean; others?: number } = {},
+  ) => {
+    const before: Reputations = {
+      drivers: {
+        a: veteran(options.results ?? 40, options.seasons ?? 0),
+        b: veteran(40, 5),
+        c: veteran(40, 5),
+      },
+      teams: {},
+    };
+    const reps = seasonReputations(
+      before,
+      season(
+        {
+          a: figures({ points: points[0] }),
+          b: figures({ points: points[1] }),
+          c: figures({ points: options.others ?? 0 }),
+        },
+        { teammates: [pairing("a", "b", points)] },
+      ),
+      SKILL,
+      options.lift === false ? C : LIFTED,
+    );
+    return total(reps, "a") - standingOf(before.drivers.a as Standing);
+  };
+
+  it("count the seasons a driver started in, not ones they sat out", () => {
+    const first = after(season({ a: figures(), b: figures({ starts: 0 }) }));
+    expect(first.drivers.a?.seasons).toBe(1);
+    expect(first.drivers.b?.seasons).toBe(0);
+    expect(after(season({ a: figures() }), first).drivers.a?.seasons).toBe(2);
+  });
+
+  it("lift a rookie's good season, and soften a bad one, when they hold their own", () => {
+    // A strong season raises a; a weak one, from a high standing, lowers them.
+    expect(moved([10, 10])).toBeGreaterThan(moved([10, 10], { lift: false }));
+    expect(moved([10, 10], { lift: false })).toBeGreaterThan(0);
+    const fall = { results: 90, others: 80 };
+    expect(moved([5, 5], { ...fall, lift: false })).toBeLessThan(0);
+    expect(moved([5, 5], fall)).toBeGreaterThan(moved([5, 5], { ...fall, lift: false }));
+    expect(moved([5, 5], fall)).toBeLessThan(0);
+  });
+
+  it("lift a second season less than the first, and none after it", () => {
+    const plain = moved([10, 10], { lift: false });
+    const second = moved([10, 10], { seasons: 1 });
+    expect(moved([10, 10], { seasons: 0 })).toBeGreaterThan(second);
+    expect(second).toBeGreaterThan(plain);
+    expect(moved([10, 10], { seasons: 2 })).toBeCloseTo(plain, 9);
+  });
+
+  it("lift nothing for a rookie well beaten by their team-mate, nor more for beating them", () => {
+    expect(moved([2, 18])).toBeCloseTo(moved([2, 18], { lift: false }), 9);
+    expect(moved([9, 11])).toBeGreaterThan(moved([9, 11], { lift: false }));
+    const beat = moved([15, 5]) / moved([15, 5], { lift: false });
+    const matched = moved([10, 10]) / moved([10, 10], { lift: false });
+    expect(beat).toBeLessThanOrEqual(matched + 1e-9);
   });
 });
 

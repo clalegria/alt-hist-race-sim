@@ -2,6 +2,7 @@ export {
   type DuelConstants,
   MARKET_CONSTANTS,
   type MarketConstants,
+  type RookieConstants,
   type StandingConstants,
 } from "./constants.js";
 export {
