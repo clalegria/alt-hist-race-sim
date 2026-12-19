@@ -48,11 +48,10 @@ tunable numbers live in `packages/engine/src/market/constants.ts` and are the au
   happened: contracts, signings, sackings, retirements, and values rolled once (contract
   lengths, random retirement ages), never re-rolled on read. *Derived* from result rows
   plus the real career records, per "results are the source of truth": form,
-  prestige, reservation value.
-- **OPEN** — **Reputation: stored or derived?** It integrates a whole career, and the
-  author leans towards storing it. Middle way: a per-season checkpoint, each season's
-  reputation computed from the previous checkpoint plus that season's results, kept as a
-  cache that can always be rebuilt from results and is never edited in place.
+  reservation value.
+- **DECIDED** — **Reputation and prestige are per-season checkpoints**: each season's
+  from the one before plus that season's results, held on the season's world, never in
+  the saved recipe, always rebuildable from results and never edited in place.
 - **PROPOSED** — **One decision function per team** ("whom do I pursue, accept, sack,
   renew?"), reading only *visible* information. Game mode replaces the player team's
   function with UI input. Protect this seam; it is the bridge between the two modes.
@@ -102,21 +101,22 @@ What follows is only what stays advanced.
 
 ## 4. Information model
 
-- **DECIDED** — Teams never see a driver's true ratings, only:
+- **DECIDED** — Teams never see a driver's true ratings, only (one exception: skill sets
+  a newcomer's head start, built, `.claude/rules/market.md`):
   - **Reputation** — slow, career-integrated.
   - **Form** — fast over- or under-performance, mainly against the team-mate: points,
     race head-to-head, qualifying head-to-head.
 - **DECIDED** — Form is deliberately car-confounded: a great driver in a bad car beating a
   weak team-mate looks like a mediocre one beating a worse one. The misjudgment is a
   feature.
-- **DECIDED** — Drivers start with their real career records (*historical career
-  records* in `docs/ROADMAP.md`), which seed their reputation.
-- **PROPOSED** — Reputation, integrated across teams and years, is the slow correction
-  that lets real talent surface over a career.
-- **PROPOSED** — **Team prestige** mirrors reputation: what drivers rank teams by, and what
-  orders the signing cascade.
-- **OPEN** — The reputation, form and prestige formulas (weights, windows, update rates,
-  decay, any car adjustment); form for three-car teams and single-car entries.
+- **DECIDED** — Reputation and team prestige are built from the real records
+  (`.claude/rules/market.md`), and the run's seasons will feed the same rule. No car
+  adjustment: success in a great car counts in full.
+- **PROPOSED** — **Team prestige** is what drivers rank teams by, and what orders the
+  signing cascade.
+- **OPEN** — The form formulas (window, weights); form for three-car teams and single-car
+  entries. Whether the run's team-mate duels also read finishing order: points say
+  nothing about two team-mates who both score none.
 
 ## 5. Contracts
 
@@ -246,7 +246,7 @@ What follows is only what stays advanced.
    season and the balance they sum to; the report (§1) starts here, printing it. Built.
 2. Market state: contracts, the unemployed pool, stored events; the market substream; the
    report printing them; random 1–3 season contracts at the start. Built.
-3. Career records into initial reputation.
+3. Career records into initial reputation and prestige. Built.
 4. An end-of-season-only market: pecking order plus forced resolution, the simplest loop
    that proves the cascade.
 5. Form from season results.

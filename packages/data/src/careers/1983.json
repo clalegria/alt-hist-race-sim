@@ -53,5 +53,23 @@
     "toleman":    { "titles": 0, "wins": 0, "podiums": 0, "poles": 0, "starts": 29, "seasons": 1, "points": 10 },
     "tyrrell":    { "titles": 0, "wins": 1, "podiums": 1, "poles": 0, "starts": 30, "seasons": 1, "points": 12 },
     "williams":   { "titles": 0, "wins": 1, "podiums": 3, "poles": 1, "starts": 29, "seasons": 1, "points": 38 }
-  }
+  },
+  "teammates": [
+    { "teamId": "alfa_romeo", "drivers": ["baldi", "decesaris"], "races": 14, "points": [3, 15] },
+    { "teamId": "arrows", "drivers": ["boutsen", "surer"], "races": 10, "points": [0, 0] },
+    { "teamId": "arrows", "drivers": ["jones", "surer"], "races": 1, "points": [0, 2] },
+    { "teamId": "arrows", "drivers": ["serra", "surer"], "races": 4, "points": [0, 2] },
+    { "teamId": "brabham", "drivers": ["patrese", "piquet"], "races": 15, "points": [13, 59] },
+    { "teamId": "ferrari", "drivers": ["arnoux", "tambay"], "races": 15, "points": [49, 40] },
+    { "teamId": "ligier", "drivers": ["boesel", "jarier"], "races": 13, "points": [0, 0] },
+    { "teamId": "lotus", "drivers": ["deangelis", "mansell"], "races": 15, "points": [2, 10] },
+    { "teamId": "mclaren", "drivers": ["lauda", "watson"], "races": 14, "points": [12, 22] },
+    { "teamId": "osella", "drivers": ["fabi_c", "ghinzani"], "races": 3, "points": [0, 0] },
+    { "teamId": "renault", "drivers": ["cheever", "prost"], "races": 15, "points": [22, 57] },
+    { "teamId": "theodore", "drivers": ["cecotto", "guerrero"], "races": 9, "points": [1, 0] },
+    { "teamId": "toleman", "drivers": ["giacomelli", "warwick"], "races": 14, "points": [1, 9] },
+    { "teamId": "tyrrell", "drivers": ["alboreto", "sullivan"], "races": 15, "points": [10, 2] },
+    { "teamId": "williams", "drivers": ["laffite", "rosberg"], "races": 13, "points": [11, 27] },
+    { "teamId": "williams", "drivers": ["palmer", "rosberg"], "races": 1, "points": [0, 0] }
+  ]
 }

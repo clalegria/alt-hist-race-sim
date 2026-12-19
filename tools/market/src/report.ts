@@ -1,6 +1,7 @@
 /**
  * The market report as text: the opening balance, every driver's and team's
- * real record before the start year as `careerBalance` sums it, then each
+ * real record before the start year as `careerBalance` sums it, the
+ * reputation and prestige the market opens with, then each
  * year of the run as the market left it: its contracts, who is without a
  * drive, and its events.
  *
@@ -8,7 +9,7 @@
  */
 
 import type { CareerBalance, CareerTally } from "@alt-hist/data";
-import type { MarketState, Seat } from "@alt-hist/engine";
+import { type MarketState, type Seat, type Standing, standingOf } from "@alt-hist/engine";
 
 /** One competitor's line: who, and their record so far. */
 export interface Ranked {
@@ -88,6 +89,89 @@ export function balanceReport(
     ...table("Driver", ranked(balance.drivers, driverName)),
     "",
     ...table("Team", ranked(balance.teams, teamName)),
+  ];
+  return `${lines.join("\n")}\n`;
+}
+
+/** One competitor's opening standing, and the head start it grew from. */
+export interface StandingRow {
+  readonly name: string;
+  readonly standing: Standing;
+  /** The year they first appeared: their first real season, or the start year. */
+  readonly arrived: number;
+  /** Their overall that year, a driver's or a car's: what set the head start. */
+  readonly skill: number;
+  /** The head start itself (`newcomer`). */
+  readonly headStart: number;
+  /** Where they race in the start year; empty for a driver without a drive. */
+  readonly seat: string;
+}
+
+/** One decimal: enough to separate neighbours without claiming precision. */
+const oneDecimal = (value: number) => (Math.round(value * 10) / 10).toFixed(1);
+
+function standingTable(title: string, rows: readonly StandingRow[], duels: boolean): string[] {
+  const sorted = [...rows].sort(
+    (a, b) => standingOf(b.standing) - standingOf(a.standing) || a.name.localeCompare(b.name),
+  );
+  const header = [
+    "#",
+    title,
+    ...(duels ? ["Seat"] : []),
+    duels ? "Reputation" : "Prestige",
+    "Results",
+    "Titles",
+    ...(duels ? ["Team-mates"] : []),
+    "Arrived",
+    "Skill",
+    "Head start",
+  ];
+  const cells = sorted.map((row, index) => [
+    String(index + 1),
+    row.name,
+    ...(duels ? [row.seat === "" ? "(no drive)" : row.seat] : []),
+    oneDecimal(standingOf(row.standing)),
+    oneDecimal(row.standing.results),
+    oneDecimal(row.standing.titles),
+    ...(duels ? [oneDecimal(row.standing.duels)] : []),
+    String(row.arrived),
+    String(row.skill),
+    oneDecimal(row.headStart),
+  ]);
+  const text = duels ? 2 : 1;
+  const widths = header.map((cell, column) =>
+    Math.max(cell.length, ...cells.map((row) => (row[column] ?? "").length)),
+  );
+  const line = (row: readonly string[]) =>
+    row
+      .map((cell, column) =>
+        column >= 1 && column <= text
+          ? cell.padEnd(widths[column] ?? 0)
+          : cell.padStart(widths[column] ?? 0),
+      )
+      .join("  ")
+      .trimEnd();
+  return [`${title}s (${rows.length})`, "", line(header), ...cells.map(line)];
+}
+
+/**
+ * The standings the market opens with: every driver it can sign and every
+ * team on the grid, ranked, each split into its parts, with the year they
+ * arrived, their skill then and the head start it gave them.
+ */
+export function standingsReport(
+  startYear: number,
+  drivers: readonly StandingRow[],
+  teams: readonly StandingRow[],
+): string {
+  const lines = [
+    `Opening reputation and prestige for a run starting in ${startYear}`,
+    "From each one's first real season up to the year before; a newcomer from the start year.",
+    "Skill is the overall in the year they arrived, and sets only the head start.",
+    "",
+    ...standingTable("Driver", drivers, true),
+    "",
+    ...standingTable("Team", teams, false),
   ];
   return `${lines.join("\n")}\n`;
 }
@@ -198,8 +282,12 @@ export function marketYearReport(entry: MarketYear, names: Names): string[] {
   ];
 }
 
-/** The whole report: the opening balance, then each year of the run. */
-export function runReport(balance: string, years: readonly MarketYear[], names: Names): string {
+/** The whole report: the opening balance and standings, then each year of the run. */
+export function runReport(
+  opening: readonly string[],
+  years: readonly MarketYear[],
+  names: Names,
+): string {
   const sections = years.map((entry) => marketYearReport(entry, names).join("\n"));
-  return `${[balance.trimEnd(), ...sections].join("\n\n\n")}\n`;
+  return `${[...opening.map((part) => part.trimEnd()), ...sections].join("\n\n\n")}\n`;
 }

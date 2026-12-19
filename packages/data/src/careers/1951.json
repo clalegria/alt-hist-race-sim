@@ -42,5 +42,36 @@
     "maserati":        { "titles": 0, "wins": 0, "podiums": 0, "poles": 0, "starts": 3, "seasons": 1, "points": 0 },
     "scuderia_milano": { "titles": 0, "wins": 0, "podiums": 0, "poles": 0, "starts": 1, "seasons": 1, "points": 0 },
     "talbot_lago":     { "titles": 0, "wins": 0, "podiums": 0, "poles": 0, "starts": 31, "seasons": 1, "points": 3 }
-  }
+  },
+  "teammates": [
+    { "teamId": "alfa_romeo", "drivers": ["bonetto", "de_graffenried"], "races": 2, "points": [4, 0] },
+    { "teamId": "alfa_romeo", "drivers": ["bonetto", "fangio"], "races": 4, "points": [7, 22] },
+    { "teamId": "alfa_romeo", "drivers": ["bonetto", "farina"], "races": 3, "points": [5, 5] },
+    { "teamId": "alfa_romeo", "drivers": ["bonetto", "sanesi"], "races": 1, "points": [3, 0] },
+    { "teamId": "alfa_romeo", "drivers": ["de_graffenried", "fangio"], "races": 3, "points": [2, 18] },
+    { "teamId": "alfa_romeo", "drivers": ["de_graffenried", "farina"], "races": 3, "points": [2, 11] },
+    { "teamId": "alfa_romeo", "drivers": ["de_graffenried", "sanesi"], "races": 1, "points": [2, 3] },
+    { "teamId": "alfa_romeo", "drivers": ["fagioli", "farina"], "races": 1, "points": [4, 2] },
+    { "teamId": "alfa_romeo", "drivers": ["fagioli", "sanesi"], "races": 1, "points": [4, 0] },
+    { "teamId": "alfa_romeo", "drivers": ["fangio", "farina"], "races": 7, "points": [37, 22] },
+    { "teamId": "alfa_romeo", "drivers": ["fangio", "sanesi"], "races": 4, "points": [21, 3] },
+    { "teamId": "alfa_romeo", "drivers": ["farina", "sanesi"], "races": 4, "points": [15, 3] },
+    { "teamId": "brm", "drivers": ["parnell", "whitehead_p"], "races": 2, "points": [5, 0] },
+    { "teamId": "ecurie_ecosse", "drivers": ["cabantous", "claes"], "races": 6, "points": [2, 0] },
+    { "teamId": "era", "drivers": ["gerard", "murray_d"], "races": 1, "points": [0, 0] },
+    { "teamId": "ferrari", "drivers": ["ascari", "gonzalez"], "races": 4, "points": [19, 24] },
+    { "teamId": "ferrari", "drivers": ["ascari", "taruffi"], "races": 5, "points": [25, 10] },
+    { "teamId": "ferrari", "drivers": ["ascari", "villoresi"], "races": 7, "points": [28, 18] },
+    { "teamId": "ferrari", "drivers": ["gonzalez", "taruffi"], "races": 3, "points": [16, 4] },
+    { "teamId": "ferrari", "drivers": ["gonzalez", "villoresi"], "races": 5, "points": [27, 14] },
+    { "teamId": "ferrari", "drivers": ["taruffi", "villoresi"], "races": 5, "points": [10, 10] },
+    { "teamId": "talbot_lago", "drivers": ["chaboud", "chiron"], "races": 1, "points": [0, 0] },
+    { "teamId": "talbot_lago", "drivers": ["chaboud", "etancelin"], "races": 1, "points": [0, 0] },
+    { "teamId": "talbot_lago", "drivers": ["chaboud", "rosier"], "races": 1, "points": [0, 0] },
+    { "teamId": "talbot_lago", "drivers": ["chiron", "etancelin"], "races": 4, "points": [0, 0] },
+    { "teamId": "talbot_lago", "drivers": ["chiron", "rosier"], "races": 6, "points": [0, 3] },
+    { "teamId": "talbot_lago", "drivers": ["etancelin", "gonzalez"], "races": 1, "points": [0, 0] },
+    { "teamId": "talbot_lago", "drivers": ["etancelin", "rosier"], "races": 5, "points": [0, 3] },
+    { "teamId": "talbot_lago", "drivers": ["gonzalez", "rosier"], "races": 1, "points": [0, 0] }
+  ]
 }

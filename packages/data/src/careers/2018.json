@@ -34,5 +34,17 @@
     "toleman":  { "titles": 0, "wins": 0, "podiums": 0, "poles": 0, "starts": 42, "seasons": 1, "points": 122 },
     "tyrrell":  { "titles": 1, "wins": 11, "podiums": 25, "poles": 13, "starts": 42, "seasons": 1, "points": 655 },
     "williams": { "titles": 0, "wins": 0, "podiums": 0, "poles": 0, "starts": 42, "seasons": 1, "points": 7 }
-  }
+  },
+  "teammates": [
+    { "teamId": "ferrari", "drivers": ["raikkonen", "vettel"], "races": 21, "points": [251, 320] },
+    { "teamId": "haas", "drivers": ["grosjean", "magnussen_k"], "races": 21, "points": [37, 56] },
+    { "teamId": "jordan", "drivers": ["ocon", "perez"], "races": 21, "points": [49, 62] },
+    { "teamId": "mclaren", "drivers": ["alonso", "vandoorne"], "races": 21, "points": [50, 12] },
+    { "teamId": "minardi", "drivers": ["gasly", "hartley"], "races": 21, "points": [29, 4] },
+    { "teamId": "sauber", "drivers": ["ericsson", "leclerc"], "races": 21, "points": [9, 39] },
+    { "teamId": "stewart", "drivers": ["ricciardo", "verstappen_m"], "races": 21, "points": [170, 249] },
+    { "teamId": "toleman", "drivers": ["hulkenberg", "sainz"], "races": 21, "points": [69, 53] },
+    { "teamId": "tyrrell", "drivers": ["bottas", "hamilton"], "races": 21, "points": [247, 408] },
+    { "teamId": "williams", "drivers": ["sirotkin", "stroll"], "races": 21, "points": [1, 6] }
+  ]
 }

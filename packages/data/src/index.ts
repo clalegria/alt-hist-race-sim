@@ -171,6 +171,7 @@ export {
 } from "./seasons/index.js";
 export type {
   CalendarRace,
+  CareerPairing,
   CareerTally,
   CareerYear,
   ChassisSpec,
@@ -495,7 +496,7 @@ export function validateSeedData(
   }
 }
 
-const CAREER_YEAR_KEYS = ["year", "note", "drivers", "teams"] as const;
+const CAREER_YEAR_KEYS = ["year", "note", "drivers", "teams", "teammates"] as const;
 const TALLY_KEYS = ["titles", "wins", "podiums", "poles", "starts", "seasons", "points"] as const;
 
 /**
@@ -522,6 +523,43 @@ function validateCareerYear(
       }
       checkTally(`${where}, ${kind} "${id}"`, tally);
     }
+  }
+  checkPairings(where, year);
+}
+
+const PAIRING_KEYS = ["teamId", "drivers", "races", "points"] as const;
+
+/**
+ * Each pairing: a team with figures that year, two different drivers with
+ * figures, in id order, at least one shared race, points never negative, and
+ * no pair listed twice for one team.
+ */
+function checkPairings(where: string, year: CareerYear): void {
+  const seen = new Set<string>();
+  for (const pairing of year.teammates) {
+    const [a, b] = pairing.drivers;
+    const at = `${where}, team-mates ${a} and ${b} at ${pairing.teamId}`;
+    checkNoExtraKeys(at, pairing, PAIRING_KEYS);
+    if (!(pairing.teamId in year.teams)) {
+      throw new Error(`${at} name a team with no figures that year`);
+    }
+    if (pairing.drivers.length !== 2 || !(a in year.drivers) || !(b in year.drivers) || !(a < b)) {
+      throw new Error(`${at} must be two drivers with figures that year, in id order`);
+    }
+    if (!Number.isInteger(pairing.races) || pairing.races < 1) {
+      throw new Error(`${at} share ${pairing.races} races; it must be a whole number, 1 or more`);
+    }
+    if (
+      pairing.points.length !== 2 ||
+      !pairing.points.every((points) => Number.isFinite(points) && points >= 0)
+    ) {
+      throw new Error(`${at} have points ${String(pairing.points)}; two numbers, 0 or more`);
+    }
+    const key = `${pairing.teamId}:${a}:${b}`;
+    if (seen.has(key)) {
+      throw new Error(`${at} are listed twice`);
+    }
+    seen.add(key);
   }
 }
 

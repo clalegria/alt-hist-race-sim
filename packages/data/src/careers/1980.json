@@ -53,5 +53,27 @@
     "shadow":     { "titles": 0, "wins": 0, "podiums": 0, "poles": 0, "starts": 1, "seasons": 1, "points": 0 },
     "tyrrell":    { "titles": 0, "wins": 0, "podiums": 0, "poles": 0, "starts": 29, "seasons": 1, "points": 12 },
     "williams":   { "titles": 1, "wins": 6, "podiums": 18, "poles": 3, "starts": 32, "seasons": 1, "points": 120 }
-  }
+  },
+  "teammates": [
+    { "teamId": "alfa_romeo", "drivers": ["brambilla", "giacomelli"], "races": 2, "points": [0, 0] },
+    { "teamId": "alfa_romeo", "drivers": ["decesaris", "giacomelli"], "races": 2, "points": [0, 0] },
+    { "teamId": "alfa_romeo", "drivers": ["depailler", "giacomelli"], "races": 8, "points": [0, 2] },
+    { "teamId": "arrows", "drivers": ["mass", "patrese"], "races": 11, "points": [4, 7] },
+    { "teamId": "brabham", "drivers": ["piquet", "rebaque"], "races": 7, "points": [29, 1] },
+    { "teamId": "brabham", "drivers": ["piquet", "zunino"], "races": 6, "points": [21, 0] },
+    { "teamId": "ferrari", "drivers": ["scheckter", "villeneuve_g"], "races": 13, "points": [2, 4] },
+    { "teamId": "fittipaldi", "drivers": ["fittipaldi_e", "rosberg"], "races": 11, "points": [4, 6] },
+    { "teamId": "ligier", "drivers": ["laffite", "pironi"], "races": 14, "points": [34, 32] },
+    { "teamId": "lotus", "drivers": ["andretti", "deangelis"], "races": 14, "points": [1, 13] },
+    { "teamId": "lotus", "drivers": ["andretti", "mansell"], "races": 2, "points": [0, 0] },
+    { "teamId": "lotus", "drivers": ["deangelis", "mansell"], "races": 2, "points": [1, 0] },
+    { "teamId": "mclaren", "drivers": ["prost", "watson"], "races": 10, "points": [5, 3] },
+    { "teamId": "renault", "drivers": ["arnoux", "jabouille"], "races": 13, "points": [29, 9] },
+    { "teamId": "tyrrell", "drivers": ["daly", "jarier"], "races": 14, "points": [6, 6] },
+    { "teamId": "tyrrell", "drivers": ["daly", "thackwell"], "races": 1, "points": [0, 0] },
+    { "teamId": "tyrrell", "drivers": ["jarier", "thackwell"], "races": 1, "points": [0, 0] },
+    { "teamId": "williams", "drivers": ["jones", "keegan"], "races": 4, "points": [30, 0] },
+    { "teamId": "williams", "drivers": ["jones", "reutemann"], "races": 14, "points": [71, 49] },
+    { "teamId": "williams", "drivers": ["keegan", "reutemann"], "races": 4, "points": [0, 18] }
+  ]
 }

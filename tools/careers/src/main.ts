@@ -254,7 +254,13 @@ async function main(): Promise<void> {
       }
     }
     const record_ = (map: ReadonlyMap<string, CareerTally>) => Object.fromEntries(map);
-    years.push({ year, note: NOTE, drivers: record_(tally.drivers), teams: record_(tally.teams) });
+    years.push({
+      year,
+      note: NOTE,
+      drivers: record_(tally.drivers),
+      teams: record_(tally.teams),
+      teammates: tally.teammates,
+    });
   }
 
   const print = (title: string, lines: readonly string[]) => {

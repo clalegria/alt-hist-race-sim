@@ -44,14 +44,16 @@ describe("contractLength", () => {
   });
 
   it("never gives a length whose weight is zero", () => {
-    const only: MarketConstants = { contractLengthWeights: [0, 1, 0] };
+    const only: MarketConstants = { ...MARKET_CONSTANTS, contractLengthWeights: [0, 1, 0] };
     for (const value of [0, 0.25, 0.5, 0.999_999_999]) {
       expect(contractLength(fixed(value), only)).toBe(2);
     }
   });
 
   it("refuses weights with nothing to draw", () => {
-    expect(() => contractLength(fixed(0.5), { contractLengthWeights: [0, 0] })).toThrow(RangeError);
+    expect(() =>
+      contractLength(fixed(0.5), { ...MARKET_CONSTANTS, contractLengthWeights: [0, 0] }),
+    ).toThrow(RangeError);
   });
 });
 

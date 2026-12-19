@@ -50,5 +50,27 @@
     "toleman":  { "titles": 1, "wins": 11, "podiums": 15, "poles": 4, "starts": 34, "seasons": 1, "points": 147 },
     "tyrrell":  { "titles": 0, "wins": 0, "podiums": 0, "poles": 0, "starts": 34, "seasons": 1, "points": 5 },
     "williams": { "titles": 0, "wins": 5, "podiums": 17, "poles": 12, "starts": 34, "seasons": 1, "points": 118 }
-  }
+  },
+  "teammates": [
+    { "teamId": "arrows", "drivers": ["inoue", "morbidelli"], "races": 10, "points": [0, 5] },
+    { "teamId": "ferrari", "drivers": ["alesi", "berger"], "races": 17, "points": [42, 31] },
+    { "teamId": "forti", "drivers": ["diniz", "moreno"], "races": 17, "points": [0, 0] },
+    { "teamId": "jordan", "drivers": ["barrichello", "irvine"], "races": 17, "points": [11, 10] },
+    { "teamId": "ligier", "drivers": ["brundle", "panis"], "races": 11, "points": [7, 14] },
+    { "teamId": "ligier", "drivers": ["panis", "suzuki"], "races": 5, "points": [0, 1] },
+    { "teamId": "mclaren", "drivers": ["blundell", "hakkinen"], "races": 13, "points": [10, 15] },
+    { "teamId": "mclaren", "drivers": ["blundell", "magnussen"], "races": 1, "points": [0, 0] },
+    { "teamId": "mclaren", "drivers": ["hakkinen", "mansell"], "races": 2, "points": [2, 0] },
+    { "teamId": "minardi", "drivers": ["badoer", "lamy"], "races": 7, "points": [0, 0] },
+    { "teamId": "minardi", "drivers": ["badoer", "martini"], "races": 9, "points": [0, 0] },
+    { "teamId": "pacific", "drivers": ["gachot", "montermini"], "races": 10, "points": [0, 0] },
+    { "teamId": "pacific", "drivers": ["lavaggi", "montermini"], "races": 4, "points": [0, 0] },
+    { "teamId": "sauber", "drivers": ["boullion", "frentzen"], "races": 11, "points": [3, 12] },
+    { "teamId": "sauber", "drivers": ["frentzen", "wendlinger"], "races": 6, "points": [3, 0] },
+    { "teamId": "simtek", "drivers": ["schiattarella", "verstappen_j"], "races": 4, "points": [0, 0] },
+    { "teamId": "toleman", "drivers": ["herbert", "schumacher_m"], "races": 17, "points": [45, 102] },
+    { "teamId": "tyrrell", "drivers": ["katayama", "salo"], "races": 16, "points": [0, 5] },
+    { "teamId": "tyrrell", "drivers": ["salo", "tarquini"], "races": 1, "points": [0, 0] },
+    { "teamId": "williams", "drivers": ["coulthard", "hill_d"], "races": 17, "points": [49, 69] }
+  ]
 }

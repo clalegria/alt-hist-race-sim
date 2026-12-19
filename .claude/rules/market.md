@@ -22,5 +22,13 @@ The unbuilt rest is `docs/design/era-advanced.md`.
   are no phase fields: the market's moves are spread across the rounds.
 - **`signGrid` is a stand-in** until the end-of-season market: the grid is still history's,
   so a contract can disagree with where its driver raced. The report shows each conflict.
+- **Reputation and prestige are one rule a season** (`reputation.ts`): the real seasons
+  before a run and the run's own go through `seasonReputations`, never a second formula.
+  Its parts (results, titles, duels) stay apart, each fading at its own speed.
+- **Skill is read once, for the head start**, in the year a driver or team first appears
+  (aged overall, car overall), through the caller's `SkillOf`. Never read a rating anywhere
+  else in the market: teams judge only what they can see.
+- **The engine takes plain figures** (`ReputationSeason`), which a careers file already is;
+  the caller passes them in. A run's seasons must reach it in the same shape.
 - **`tools/market` runs the app's own era** (`createWorld`, then `nextEraWorld`), never a
   loop of its own.

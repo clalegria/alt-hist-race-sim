@@ -46,5 +46,28 @@
     "lotus":       { "titles": 1, "wins": 6, "podiums": 7, "poles": 6, "starts": 22, "seasons": 1, "points": 64 },
     "reg_parnell": { "titles": 0, "wins": 0, "podiums": 0, "poles": 0, "starts": 9, "seasons": 1, "points": 2 },
     "rob_walker":  { "titles": 0, "wins": 0, "podiums": 0, "poles": 0, "starts": 20, "seasons": 1, "points": 5 }
-  }
+  },
+  "teammates": [
+    { "teamId": "brabham", "drivers": ["baghetti", "gurney"], "races": 1, "points": [0, 4] },
+    { "teamId": "brabham", "drivers": ["baghetti", "hulme"], "races": 1, "points": [0, 0] },
+    { "teamId": "brabham", "drivers": ["brabham", "gurney"], "races": 5, "points": [9, 16] },
+    { "teamId": "brabham", "drivers": ["brabham", "hulme"], "races": 2, "points": [2, 0] },
+    { "teamId": "brabham", "drivers": ["gurney", "hulme"], "races": 5, "points": [13, 5] },
+    { "teamId": "brm", "drivers": ["bianchi_l", "gregory"], "races": 1, "points": [0, 0] },
+    { "teamId": "brm", "drivers": ["bianchi_l", "hill_g"], "races": 1, "points": [0, 2] },
+    { "teamId": "brm", "drivers": ["bianchi_l", "stewart"], "races": 1, "points": [0, 6] },
+    { "teamId": "brm", "drivers": ["gregory", "hill_g"], "races": 4, "points": [0, 20] },
+    { "teamId": "brm", "drivers": ["gregory", "stewart"], "races": 4, "points": [0, 17] },
+    { "teamId": "brm", "drivers": ["hill_g", "stewart"], "races": 10, "points": [47, 34] },
+    { "teamId": "cooper", "drivers": ["mclaren", "rindt"], "races": 9, "points": [8, 4] },
+    { "teamId": "ferrari", "drivers": ["bandini", "rodriguez_p"], "races": 2, "points": [3, 2] },
+    { "teamId": "ferrari", "drivers": ["bandini", "surtees"], "races": 8, "points": [10, 17] },
+    { "teamId": "gunston", "drivers": ["love", "tingle"], "races": 1, "points": [0, 0] },
+    { "teamId": "honda", "drivers": ["bucknum", "ginther"], "races": 6, "points": [2, 10] },
+    { "teamId": "lotus", "drivers": ["clark", "mitter"], "races": 1, "points": [9, 0] },
+    { "teamId": "lotus", "drivers": ["clark", "spence"], "races": 9, "points": [54, 10] },
+    { "teamId": "lotus", "drivers": ["mitter", "spence"], "races": 1, "points": [0, 0] },
+    { "teamId": "reg_parnell", "drivers": ["attwood", "hailwood"], "races": 1, "points": [0, 0] },
+    { "teamId": "rob_walker", "drivers": ["bonnier", "siffert"], "races": 10, "points": [0, 5] }
+  ]
 }

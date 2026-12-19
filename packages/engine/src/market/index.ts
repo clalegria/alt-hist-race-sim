@@ -1,4 +1,9 @@
-export { MARKET_CONSTANTS, type MarketConstants } from "./constants.js";
+export {
+  type DuelConstants,
+  MARKET_CONSTANTS,
+  type MarketConstants,
+  type StandingConstants,
+} from "./constants.js";
 export {
   contractLength,
   contractOf,
@@ -7,4 +12,17 @@ export {
   signGrid,
   unsigned,
 } from "./market.js";
+export {
+  NO_REPUTATIONS,
+  newcomer,
+  type ReputationSeason,
+  type Reputations,
+  reputationsBefore,
+  type SeasonFigures,
+  type SkillOf,
+  type Standing,
+  seasonReputations,
+  standingOf,
+  type TeammateFigures,
+} from "./reputation.js";
 export type { Contract, MarketEvent, MarketState, Seat } from "./types.js";

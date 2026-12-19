@@ -42,5 +42,21 @@
     "tyrrell":  { "titles": 0, "wins": 0, "podiums": 3, "poles": 0, "starts": 38, "seasons": 1, "points": 214 },
     "virgin":   { "titles": 0, "wins": 0, "podiums": 0, "poles": 0, "starts": 37, "seasons": 1, "points": 0 },
     "williams": { "titles": 0, "wins": 0, "podiums": 0, "poles": 1, "starts": 38, "seasons": 1, "points": 69 }
-  }
+  },
+  "teammates": [
+    { "teamId": "caterham", "drivers": ["kovalainen", "trulli"], "races": 17, "points": [0, 0] },
+    { "teamId": "ferrari", "drivers": ["alonso", "massa"], "races": 19, "points": [252, 144] },
+    { "teamId": "hrt", "drivers": ["chandhok", "senna_b"], "races": 9, "points": [0, 0] },
+    { "teamId": "hrt", "drivers": ["klien", "senna_b"], "races": 3, "points": [0, 0] },
+    { "teamId": "jordan", "drivers": ["liuzzi", "sutil"], "races": 19, "points": [21, 47] },
+    { "teamId": "mclaren", "drivers": ["button", "hamilton"], "races": 19, "points": [214, 240] },
+    { "teamId": "minardi", "drivers": ["alguersuari", "buemi"], "races": 19, "points": [5, 8] },
+    { "teamId": "sauber", "drivers": ["de_la_rosa", "kobayashi"], "races": 13, "points": [6, 21] },
+    { "teamId": "sauber", "drivers": ["heidfeld", "kobayashi"], "races": 5, "points": [6, 11] },
+    { "teamId": "stewart", "drivers": ["vettel", "webber"], "races": 19, "points": [256, 242] },
+    { "teamId": "toleman", "drivers": ["kubica", "petrov"], "races": 19, "points": [136, 27] },
+    { "teamId": "tyrrell", "drivers": ["rosberg_n", "schumacher_m"], "races": 19, "points": [142, 72] },
+    { "teamId": "virgin", "drivers": ["di_grassi", "glock"], "races": 18, "points": [0, 0] },
+    { "teamId": "williams", "drivers": ["barrichello", "hulkenberg"], "races": 19, "points": [47, 22] }
+  ]
 }

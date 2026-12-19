@@ -4,7 +4,7 @@
  * byte and a real correction shows as one line in a diff.
  */
 
-import type { CareerTally, CareerYear } from "@alt-hist/data";
+import type { CareerPairing, CareerTally, CareerYear } from "@alt-hist/data";
 
 const FIELDS = ["titles", "wins", "podiums", "poles", "starts", "seasons", "points"] as const;
 
@@ -25,13 +25,26 @@ function block(tallies: Readonly<Record<string, CareerTally>>): string {
   return `{\n${lines.join(",\n")}\n  }`;
 }
 
+/** One pairing a line, in the order given (`tallyYear` sorts them). */
+function pairings(teammates: readonly CareerPairing[]): string {
+  if (teammates.length === 0) {
+    return "[]";
+  }
+  const lines = teammates.map(
+    ({ teamId, drivers, races, points }) =>
+      `    { "teamId": ${JSON.stringify(teamId)}, "drivers": [${drivers.map((id) => JSON.stringify(id)).join(", ")}], "races": ${races}, "points": [${points.map(clean).join(", ")}] }`,
+  );
+  return `[\n${lines.join(",\n")}\n  ]`;
+}
+
 export function careerFile(year: CareerYear): string {
   return [
     "{",
     `  "year": ${year.year},`,
     `  "note": ${JSON.stringify(year.note)},`,
     `  "drivers": ${block(year.drivers)},`,
-    `  "teams": ${block(year.teams)}`,
+    `  "teams": ${block(year.teams)},`,
+    `  "teammates": ${pairings(year.teammates)}`,
     "}",
     "",
   ].join("\n");

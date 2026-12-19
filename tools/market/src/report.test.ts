@@ -10,6 +10,8 @@ import {
   type Ranked,
   ranked,
   runReport,
+  type StandingRow,
+  standingsReport,
   whenInSeason,
 } from "./report.js";
 
@@ -166,11 +168,11 @@ describe("marketYearReport", () => {
 });
 
 describe("runReport", () => {
-  it("puts the balance first, then the years in order", () => {
+  it("puts the opening parts first, in order, then the years in order", () => {
     const names: Names = { driver: () => undefined, team: () => undefined };
     const empty = { seats: [], market: { contracts: [], events: [] }, unemployed: [] };
     const text = runReport(
-      "BALANCE",
+      ["BALANCE", "STANDINGS"],
       [
         { ...empty, year: 1990, seed: 1 },
         { ...empty, year: 1991, seed: 2 },
@@ -178,6 +180,49 @@ describe("runReport", () => {
       names,
     );
     expect(text.indexOf("BALANCE")).toBe(0);
+    expect(text.indexOf("STANDINGS")).toBeLessThan(text.indexOf("1990 (seed 1)"));
     expect(text.indexOf("1990 (seed 1)")).toBeLessThan(text.indexOf("1991 (seed 2)"));
+  });
+});
+
+describe("standingsReport", () => {
+  const standing = (results: number, titles = 0, duels = 0) => ({ results, titles, duels });
+  const driver = (name: string, overrides: Partial<StandingRow> = {}): StandingRow => ({
+    name,
+    standing: standing(30),
+    arrived: 1980,
+    skill: 70,
+    headStart: 30,
+    seat: "Team",
+    ...overrides,
+  });
+
+  it("ranks by the parts added up, highest first, a tie by name", () => {
+    const text = standingsReport(
+      1985,
+      [
+        driver("Low", { standing: standing(20) }),
+        driver("High", { standing: standing(30, 10, 5) }),
+        driver("Mid B", { standing: standing(40) }),
+        driver("Mid A", { standing: standing(35, 5) }),
+      ],
+      [],
+    );
+    const order = ["High", "Mid A", "Mid B", "Low"].map((name) => text.indexOf(`  ${name} `));
+    expect(order.every((at) => at > 0)).toBe(true);
+    expect([...order].sort((a, b) => a - b)).toEqual(order);
+  });
+
+  it("marks a driver without a drive, and gives teams no team-mate or seat column", () => {
+    const text = standingsReport(
+      1985,
+      [driver("Spare", { seat: "" })],
+      [driver("Works", { seat: "" })],
+    );
+    expect(text).toContain("(no drive)");
+    const [drivers, teams] = text.split("Teams (");
+    expect(drivers).toContain("Team-mates");
+    expect(teams).not.toContain("Team-mates");
+    expect(teams).not.toContain("Seat");
   });
 });

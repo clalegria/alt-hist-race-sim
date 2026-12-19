@@ -49,5 +49,34 @@
     "mclaren":        { "titles": 0, "wins": 0, "podiums": 0, "poles": 0, "starts": 8, "seasons": 1, "points": 3 },
     "reg_parnell":    { "titles": 0, "wins": 0, "podiums": 0, "poles": 0, "starts": 11, "seasons": 1, "points": 2 },
     "rob_walker":     { "titles": 0, "wins": 0, "podiums": 0, "poles": 0, "starts": 11, "seasons": 1, "points": 6 }
-  }
+  },
+  "teammates": [
+    { "teamId": "brabham", "drivers": ["anderson_b", "brabham"], "races": 5, "points": [2, 19] },
+    { "teamId": "brabham", "drivers": ["anderson_b", "charlton"], "races": 1, "points": [2, 0] },
+    { "teamId": "brabham", "drivers": ["anderson_b", "hulme"], "races": 5, "points": [2, 19] },
+    { "teamId": "brabham", "drivers": ["brabham", "charlton"], "races": 1, "points": [1, 0] },
+    { "teamId": "brabham", "drivers": ["brabham", "hulme"], "races": 11, "points": [48, 51] },
+    { "teamId": "brabham", "drivers": ["charlton", "hulme"], "races": 1, "points": [0, 3] },
+    { "teamId": "brm", "drivers": ["spence", "stewart"], "races": 11, "points": [9, 10] },
+    { "teamId": "cooper", "drivers": ["attwood", "rindt"], "races": 1, "points": [0, 0] },
+    { "teamId": "cooper", "drivers": ["ickx", "rindt"], "races": 2, "points": [1, 3] },
+    { "teamId": "cooper", "drivers": ["rindt", "rodriguez_p"], "races": 7, "points": [3, 14] },
+    { "teamId": "eagle", "drivers": ["gurney", "mclaren"], "races": 3, "points": [0, 0] },
+    { "teamId": "eagle", "drivers": ["gurney", "scarfiotti"], "races": 1, "points": [0, 0] },
+    { "teamId": "ecurie_bonnier", "drivers": ["bonnier", "ligier_g"], "races": 6, "points": [3, 1] },
+    { "teamId": "ferrari", "drivers": ["amon", "bandini"], "races": 1, "points": [4, 0] },
+    { "teamId": "ferrari", "drivers": ["amon", "parkes"], "races": 2, "points": [7, 2] },
+    { "teamId": "ferrari", "drivers": ["amon", "scarfiotti"], "races": 2, "points": [7, 1] },
+    { "teamId": "ferrari", "drivers": ["parkes", "scarfiotti"], "races": 2, "points": [2, 1] },
+    { "teamId": "gunston", "drivers": ["love", "tingle"], "races": 1, "points": [6, 0] },
+    { "teamId": "lotus", "drivers": ["baghetti", "clark"], "races": 1, "points": [0, 4] },
+    { "teamId": "lotus", "drivers": ["baghetti", "hill_g"], "races": 1, "points": [0, 0] },
+    { "teamId": "lotus", "drivers": ["clark", "hill_g"], "races": 11, "points": [41, 15] },
+    { "teamId": "lotus", "drivers": ["clark", "oliver"], "races": 1, "points": [0, 0] },
+    { "teamId": "lotus", "drivers": ["clark", "solana"], "races": 1, "points": [9, 0] },
+    { "teamId": "lotus", "drivers": ["hill_g", "oliver"], "races": 1, "points": [0, 0] },
+    { "teamId": "lotus", "drivers": ["hill_g", "solana"], "races": 1, "points": [6, 0] },
+    { "teamId": "mclaren", "drivers": ["beltoise", "mclaren"], "races": 2, "points": [0, 0] },
+    { "teamId": "rob_walker", "drivers": ["moser", "siffert"], "races": 1, "points": [0, 0] }
+  ]
 }

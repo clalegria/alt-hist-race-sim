@@ -27,7 +27,7 @@ the seed format. `docs/design/ratings-editor.md`.
 ## 2. Historical career records
 
 Every driver's and team's real figures per season are generated and summed into the balance
-a run opens with. What is left is reading it: reputations, then the screens, last, on the
+a run opens with, and reputations read it. What is left is the screens, last, on the
 `era-advanced` branch with the *driver market*. `docs/design/career-records.md`.
 
 ## 3. Seasonal factors

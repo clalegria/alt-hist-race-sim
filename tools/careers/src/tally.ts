@@ -8,9 +8,13 @@
  * Teams: counted per car, the unit of the sim's `constructorStandings`, and
  * poles per race; points are the sum of what their cars scored, sprints
  * included, before any driver's dropped scores.
+ * Team-mates: every pair of pool drivers who started a race for one team, each
+ * in a car the other did not drive (co-drivers of one car are not rivals),
+ * with each one's race and sprint points in those races. The Indy 500 is
+ * left out: its entrants were not the season's teams.
  */
 
-import type { CareerTally } from "@alt-hist/data";
+import type { CareerPairing, CareerTally } from "@alt-hist/data";
 import type { Attribution, Car, TeamResolver } from "./attribute.js";
 import type { Race, RaceRow, RealSeason } from "./model.js";
 
@@ -36,6 +40,8 @@ export interface Unattributed {
 export interface YearTally {
   readonly drivers: ReadonlyMap<string, CareerTally>;
   readonly teams: ReadonlyMap<string, CareerTally>;
+  /** By team, then drivers, so a rerun writes them in one order. */
+  readonly teammates: readonly CareerPairing[];
   readonly unattributed: readonly Unattributed[];
   /** Every attribution decided by something other than a listed driver, for review. */
   readonly attributions: readonly { race: Race; row: RaceRow; attribution: Attribution }[];
@@ -57,6 +63,10 @@ export function tallyYear(
   const teamTallies = new Map<string, Tally>();
   const unattributed: Unattributed[] = [];
   const attributions: { race: Race; row: RaceRow; attribution: Attribution }[] = [];
+  const pairings = new Map<
+    string,
+    { teamId: string; drivers: [string, string]; races: number; points: [number, number] }
+  >();
 
   const driverTally = (ref: string, race: Race): Tally => {
     const id = driverOf(ref);
@@ -91,6 +101,17 @@ export function tallyYear(
       into.set(teamId, cars);
     };
 
+    // Who started for which team, in which cars, scoring what: the race's team-mates.
+    const lineups = new Map<string, Map<string, { cars: Set<string>; points: number }>>();
+    const drove = (teamId: string, driverId: string) => {
+      const lineup =
+        lineups.get(teamId) ?? new Map<string, { cars: Set<string>; points: number }>();
+      lineups.set(teamId, lineup);
+      const seat = lineup.get(driverId) ?? { cars: new Set<string>(), points: 0 };
+      lineup.set(driverId, seat);
+      return seat;
+    };
+
     const byDriver = new Map<string, RaceRow[]>();
     for (const row of race.rows) {
       byDriver.set(row.driver, [...(byDriver.get(row.driver) ?? []), row]);
@@ -115,6 +136,12 @@ export function tallyYear(
       team.points += row.points;
       if (row.started) {
         mark(started, attribution.teamId, row);
+        const driverId = driverOf(row.driver);
+        if (driverId !== undefined && !race.isIndy) {
+          const seat = drove(attribution.teamId, driverId);
+          seat.cars.add(`${row.constructor}#${row.car}`);
+          seat.points += row.points;
+        }
       }
       if (isWin(row)) {
         mark(won, attribution.teamId, row);
@@ -127,6 +154,38 @@ export function tallyYear(
       const teamId = teams.car(carOf(row)).teamId;
       if (teamId !== null) {
         teamTally(teamId).points += row.points;
+        const seat = lineups.get(teamId)?.get(driverOf(row.driver) ?? "");
+        if (seat !== undefined) {
+          seat.points += row.points;
+        }
+      }
+    }
+    for (const [teamId, lineup] of lineups) {
+      const ids = [...lineup.keys()].sort();
+      for (const [i, a] of ids.entries()) {
+        for (const b of ids.slice(i + 1)) {
+          const seatA = lineup.get(a);
+          const seatB = lineup.get(b);
+          if (seatA === undefined || seatB === undefined) {
+            continue;
+          }
+          const ownCar = (mine: Set<string>, theirs: Set<string>) =>
+            [...mine].some((car) => !theirs.has(car));
+          if (!ownCar(seatA.cars, seatB.cars) || !ownCar(seatB.cars, seatA.cars)) {
+            continue;
+          }
+          const key = `${teamId}:${a}:${b}`;
+          const pairing = pairings.get(key) ?? {
+            teamId,
+            drivers: [a, b],
+            races: 0,
+            points: [0, 0],
+          };
+          pairing.races += 1;
+          pairing.points[0] += seatA.points;
+          pairing.points[1] += seatB.points;
+          pairings.set(key, pairing);
+        }
       }
     }
     for (const [teamId, cars] of started) {
@@ -179,6 +238,7 @@ export function tallyYear(
   return {
     drivers,
     teams: teamTallies,
+    teammates: [...pairings.keys()].sort().map((key) => pairings.get(key) as CareerPairing),
     unattributed,
     attributions,
     dropped: new Map(notable),

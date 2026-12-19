@@ -388,6 +388,21 @@ export interface CareerTally {
   readonly points: number;
 }
 
+/**
+ * Two pool drivers who were team-mates in a real season, and how their points
+ * compared in the races they shared: what reputation reads to say who beat whom.
+ */
+export interface CareerPairing {
+  /** The team they both raced for, by lineage id. */
+  readonly teamId: string;
+  /** The two drivers, in id order. */
+  readonly drivers: readonly [string, string];
+  /** Races both started for the team, each in a car the other did not drive. */
+  readonly races: number;
+  /** Each one's race and sprint points in those races, in `drivers`' order. */
+  readonly points: readonly [number, number];
+}
+
 /** One `careers/<year>.json`: what each driver and team really did that year. */
 export interface CareerYear {
   readonly year: number;
@@ -396,4 +411,6 @@ export interface CareerYear {
   readonly drivers: Readonly<Record<string, CareerTally>>;
   /** Keyed by team id, the lineage (`team-eras.md`), credited to the entrant. */
   readonly teams: Readonly<Record<string, CareerTally>>;
+  /** Every pair of pool team-mates that year, by team, then drivers. */
+  readonly teammates: readonly CareerPairing[];
 }

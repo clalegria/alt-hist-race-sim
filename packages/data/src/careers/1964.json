@@ -48,5 +48,37 @@
     "lotus":       { "titles": 0, "wins": 3, "podiums": 5, "poles": 5, "starts": 23, "seasons": 1, "points": 49 },
     "reg_parnell": { "titles": 0, "wins": 0, "podiums": 0, "poles": 0, "starts": 16, "seasons": 1, "points": 2 },
     "rob_walker":  { "titles": 0, "wins": 0, "podiums": 1, "poles": 0, "starts": 19, "seasons": 1, "points": 10 }
-  }
+  },
+  "teammates": [
+    { "teamId": "brabham", "drivers": ["anderson_b", "brabham"], "races": 7, "points": [5, 7] },
+    { "teamId": "brabham", "drivers": ["anderson_b", "gardner_f"], "races": 1, "points": [0, 0] },
+    { "teamId": "brabham", "drivers": ["anderson_b", "gurney"], "races": 7, "points": [5, 9] },
+    { "teamId": "brabham", "drivers": ["brabham", "gardner_f"], "races": 1, "points": [3, 0] },
+    { "teamId": "brabham", "drivers": ["brabham", "gurney"], "races": 10, "points": [11, 19] },
+    { "teamId": "brabham", "drivers": ["gardner_f", "gurney"], "races": 1, "points": [0, 0] },
+    { "teamId": "brm", "drivers": ["baghetti", "ginther"], "races": 6, "points": [0, 12] },
+    { "teamId": "brm", "drivers": ["baghetti", "hill_g"], "races": 6, "points": [0, 17] },
+    { "teamId": "brm", "drivers": ["baghetti", "maggs"], "races": 3, "points": [0, 4] },
+    { "teamId": "brm", "drivers": ["baghetti", "trintignant"], "races": 2, "points": [0, 2] },
+    { "teamId": "brm", "drivers": ["ginther", "hill_g"], "races": 10, "points": [23, 41] },
+    { "teamId": "brm", "drivers": ["ginther", "maggs"], "races": 3, "points": [6, 4] },
+    { "teamId": "brm", "drivers": ["ginther", "trintignant"], "races": 4, "points": [11, 2] },
+    { "teamId": "brm", "drivers": ["hill_g", "maggs"], "races": 3, "points": [12, 4] },
+    { "teamId": "brm", "drivers": ["hill_g", "trintignant"], "races": 4, "points": [21, 2] },
+    { "teamId": "brm", "drivers": ["maggs", "trintignant"], "races": 1, "points": [1, 2] },
+    { "teamId": "cooper", "drivers": ["hill_p", "mclaren"], "races": 9, "points": [1, 7] },
+    { "teamId": "ferrari", "drivers": ["bandini", "rodriguez_p"], "races": 1, "points": [4, 1] },
+    { "teamId": "ferrari", "drivers": ["bandini", "scarfiotti"], "races": 1, "points": [4, 0] },
+    { "teamId": "ferrari", "drivers": ["bandini", "surtees"], "races": 10, "points": [23, 40] },
+    { "teamId": "ferrari", "drivers": ["rodriguez_p", "surtees"], "races": 1, "points": [1, 6] },
+    { "teamId": "ferrari", "drivers": ["scarfiotti", "surtees"], "races": 1, "points": [0, 9] },
+    { "teamId": "lotus", "drivers": ["amon", "clark"], "races": 1, "points": [0, 0] },
+    { "teamId": "lotus", "drivers": ["amon", "spence"], "races": 1, "points": [0, 0] },
+    { "teamId": "lotus", "drivers": ["arundell", "clark"], "races": 4, "points": [11, 21] },
+    { "teamId": "lotus", "drivers": ["arundell", "revson"], "races": 1, "points": [0, 0] },
+    { "teamId": "lotus", "drivers": ["clark", "revson"], "races": 1, "points": [9, 0] },
+    { "teamId": "lotus", "drivers": ["clark", "spence"], "races": 5, "points": [11, 4] },
+    { "teamId": "reg_parnell", "drivers": ["hailwood", "taylor"], "races": 6, "points": [1, 1] },
+    { "teamId": "rob_walker", "drivers": ["bonnier", "siffert"], "races": 9, "points": [3, 7] }
+  ]
 }

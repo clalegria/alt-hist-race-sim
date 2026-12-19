@@ -40,5 +40,36 @@
     "mclaren":        { "titles": 0, "wins": 1, "podiums": 5, "poles": 0, "starts": 27, "seasons": 1, "points": 49 },
     "reg_parnell":    { "titles": 0, "wins": 0, "podiums": 0, "poles": 0, "starts": 1, "seasons": 1, "points": 3 },
     "rob_walker":     { "titles": 0, "wins": 0, "podiums": 4, "poles": 0, "starts": 21, "seasons": 1, "points": 31 }
-  }
+  },
+  "teammates": [
+    { "teamId": "brabham", "drivers": ["brabham", "de_klerk"], "races": 1, "points": [0, 0] },
+    { "teamId": "brabham", "drivers": ["brabham", "ickx"], "races": 8, "points": [14, 18] },
+    { "teamId": "brabham", "drivers": ["brabham", "tingle"], "races": 1, "points": [0, 0] },
+    { "teamId": "brabham", "drivers": ["de_klerk", "ickx"], "races": 1, "points": [0, 0] },
+    { "teamId": "brabham", "drivers": ["de_klerk", "tingle"], "races": 1, "points": [0, 0] },
+    { "teamId": "brabham", "drivers": ["ickx", "tingle"], "races": 1, "points": [0, 0] },
+    { "teamId": "brm", "drivers": ["oliver", "rodriguez_p"], "races": 3, "points": [0, 0] },
+    { "teamId": "brm", "drivers": ["oliver", "surtees"], "races": 9, "points": [1, 6] },
+    { "teamId": "brm", "drivers": ["rodriguez_p", "surtees"], "races": 3, "points": [0, 2] },
+    { "teamId": "ferrari", "drivers": ["amon", "rodriguez_p"], "races": 1, "points": [0, 0] },
+    { "teamId": "gunston", "drivers": ["love", "van_rooyen"], "races": 1, "points": [0, 0] },
+    { "teamId": "lotus", "drivers": ["andretti", "hill_g"], "races": 3, "points": [0, 9] },
+    { "teamId": "lotus", "drivers": ["andretti", "rindt"], "races": 3, "points": [0, 9] },
+    { "teamId": "lotus", "drivers": ["hill_g", "miles"], "races": 4, "points": [1, 0] },
+    { "teamId": "lotus", "drivers": ["hill_g", "rindt"], "races": 9, "points": [10, 22] },
+    { "teamId": "lotus", "drivers": ["miles", "rindt"], "races": 5, "points": [0, 13] },
+    { "teamId": "matra", "drivers": ["beltoise", "servoz_gavin"], "races": 3, "points": [5, 1] },
+    { "teamId": "matra", "drivers": ["beltoise", "stewart"], "races": 10, "points": [21, 54] },
+    { "teamId": "matra", "drivers": ["servoz_gavin", "stewart"], "races": 3, "points": [1, 3] },
+    { "teamId": "mclaren", "drivers": ["bell", "elford"], "races": 1, "points": [0, 1] },
+    { "teamId": "mclaren", "drivers": ["bell", "hulme"], "races": 1, "points": [0, 0] },
+    { "teamId": "mclaren", "drivers": ["bell", "mclaren"], "races": 1, "points": [0, 4] },
+    { "teamId": "mclaren", "drivers": ["beltoise", "elford"], "races": 1, "points": [0, 0] },
+    { "teamId": "mclaren", "drivers": ["beltoise", "hulme"], "races": 1, "points": [0, 3] },
+    { "teamId": "mclaren", "drivers": ["beltoise", "mclaren"], "races": 1, "points": [0, 0] },
+    { "teamId": "mclaren", "drivers": ["elford", "hulme"], "races": 4, "points": [3, 3] },
+    { "teamId": "mclaren", "drivers": ["elford", "mclaren"], "races": 4, "points": [3, 11] },
+    { "teamId": "mclaren", "drivers": ["hulme", "mclaren"], "races": 10, "points": [11, 26] },
+    { "teamId": "rob_walker", "drivers": ["courage", "siffert"], "races": 10, "points": [16, 12] }
+  ]
 }

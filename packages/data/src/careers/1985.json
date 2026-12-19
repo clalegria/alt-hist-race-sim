@@ -56,5 +56,29 @@
     "tyrrell":    { "titles": 0, "wins": 0, "podiums": 0, "poles": 0, "starts": 28, "seasons": 1, "points": 7 },
     "williams":   { "titles": 0, "wins": 4, "podiums": 8, "poles": 3, "starts": 31, "seasons": 1, "points": 71 },
     "zakspeed":   { "titles": 0, "wins": 0, "podiums": 0, "poles": 0, "starts": 10, "seasons": 1, "points": 0 }
-  }
+  },
+  "teammates": [
+    { "teamId": "alfa_romeo", "drivers": ["cheever", "patrese"], "races": 16, "points": [0, 0] },
+    { "teamId": "arrows", "drivers": ["berger", "boutsen"], "races": 16, "points": [3, 11] },
+    { "teamId": "brabham", "drivers": ["hesnault", "piquet"], "races": 3, "points": [0, 0] },
+    { "teamId": "brabham", "drivers": ["piquet", "surer"], "races": 12, "points": [21, 5] },
+    { "teamId": "ferrari", "drivers": ["alboreto", "arnoux"], "races": 1, "points": [6, 3] },
+    { "teamId": "ferrari", "drivers": ["alboreto", "johansson"], "races": 15, "points": [47, 26] },
+    { "teamId": "ligier", "drivers": ["decesaris", "laffite"], "races": 11, "points": [3, 10] },
+    { "teamId": "ligier", "drivers": ["laffite", "streiff"], "races": 4, "points": [6, 4] },
+    { "teamId": "lotus", "drivers": ["deangelis", "senna"], "races": 16, "points": [33, 38] },
+    { "teamId": "mclaren", "drivers": ["lauda", "prost"], "races": 14, "points": [14, 69] },
+    { "teamId": "mclaren", "drivers": ["prost", "watson"], "races": 1, "points": [3, 0] },
+    { "teamId": "ram", "drivers": ["acheson", "alliot"], "races": 2, "points": [0, 0] },
+    { "teamId": "ram", "drivers": ["alliot", "winkelhock"], "races": 8, "points": [0, 0] },
+    { "teamId": "renault", "drivers": ["hesnault", "tambay"], "races": 1, "points": [0, 0] },
+    { "teamId": "renault", "drivers": ["hesnault", "warwick"], "races": 1, "points": [0, 0] },
+    { "teamId": "renault", "drivers": ["tambay", "warwick"], "races": 15, "points": [11, 5] },
+    { "teamId": "toleman", "drivers": ["fabi_t", "ghinzani"], "races": 5, "points": [0, 0] },
+    { "teamId": "tyrrell", "drivers": ["bellof", "brundle"], "races": 8, "points": [4, 0] },
+    { "teamId": "tyrrell", "drivers": ["brundle", "capelli"], "races": 2, "points": [0, 3] },
+    { "teamId": "tyrrell", "drivers": ["brundle", "johansson"], "races": 1, "points": [0, 0] },
+    { "teamId": "tyrrell", "drivers": ["brundle", "streiff"], "races": 1, "points": [0, 0] },
+    { "teamId": "williams", "drivers": ["mansell", "rosberg"], "races": 15, "points": [31, 34] }
+  ]
 }

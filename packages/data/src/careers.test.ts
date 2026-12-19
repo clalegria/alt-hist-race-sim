@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   addTallies,
+  type CareerPairing,
   type CareerTally,
   type CareerYear,
   careerBalance,
@@ -26,7 +27,14 @@ const year = (
   y: number,
   driverTallies: Record<string, CareerTally>,
   teamTallies: Record<string, CareerTally> = {},
-): CareerYear => ({ year: y, note: "made up", drivers: driverTallies, teams: teamTallies });
+  teammates: readonly CareerPairing[] = [],
+): CareerYear => ({
+  year: y,
+  note: "made up",
+  drivers: driverTallies,
+  teams: teamTallies,
+  teammates,
+});
 
 const YEARS: readonly CareerYear[] = [
   year(2001, { [driverA]: tally({ wins: 2, starts: 5, seasons: 1, points: 10.5 }) }),
@@ -132,5 +140,40 @@ describe("validating career figures", () => {
     const extra = { ...tally({}), laps: 3 } as CareerTally;
     expect(check([year(2001, { [driverA]: extra })])).toThrow("laps");
     expect(check([year(2001, {}), year(2001, {})])).toThrow("appear twice");
+  });
+
+  describe("team-mates", () => {
+    const pairing = (overrides: Partial<CareerPairing>): CareerPairing => ({
+      teamId: teamA,
+      drivers: [driverA, driverB].sort() as [string, string],
+      races: 3,
+      points: [4.5, 0],
+      ...overrides,
+    });
+    const withPairings = (...pairings: CareerPairing[]) => [
+      year(2001, { [driverA]: tally({}), [driverB]: tally({}) }, { [teamA]: tally({}) }, pairings),
+    ];
+
+    it("accepts a pair of drivers and a team with figures that year", () => {
+      expect(check(withPairings(pairing({})))).not.toThrow();
+    });
+
+    it("rejects a team or a driver with no figures that year", () => {
+      expect(check(withPairings(pairing({ teamId: "no-such-team" })))).toThrow("no figures");
+      const [first] = pairing({}).drivers;
+      expect(check(withPairings(pairing({ drivers: [first, "zzz-nobody"] })))).toThrow("id order");
+    });
+
+    it("rejects drivers out of id order, or the same driver twice", () => {
+      const [first, second] = pairing({}).drivers;
+      expect(check(withPairings(pairing({ drivers: [second, first] })))).toThrow("id order");
+      expect(check(withPairings(pairing({ drivers: [first, first] })))).toThrow("id order");
+    });
+
+    it("rejects no shared race, negative points, and a pair listed twice", () => {
+      expect(check(withPairings(pairing({ races: 0 })))).toThrow("races");
+      expect(check(withPairings(pairing({ points: [-1, 0] })))).toThrow("points");
+      expect(check(withPairings(pairing({}), pairing({})))).toThrow("twice");
+    });
   });
 });

@@ -27,6 +27,9 @@ Every driver's and team's real figures per season, and the balance a run opens w
     started or not;
   - driver points are the official total after dropped scores, computed from results
     under the season's drop rule.
+- **Team-mates** pair two pool drivers who started a race for one team, each in a car the
+  other did not drive, with their race and sprint points before dropped scores. The Indy
+  500 is left out.
 - **A team is the entrant**, not the chassis builder, by lineage id (`team-eras.md`):
   - starts, wins and podiums count once per car;
   - points sum its cars' race and sprint points, so they are not the official

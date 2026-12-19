@@ -53,5 +53,24 @@
     "toleman":   { "titles": 0, "wins": 1, "podiums": 13, "poles": 0, "starts": 32, "seasons": 1, "points": 91 },
     "tyrrell":   { "titles": 0, "wins": 0, "podiums": 0, "poles": 0, "starts": 32, "seasons": 1, "points": 8 },
     "williams":  { "titles": 1, "wins": 10, "podiums": 21, "poles": 15, "starts": 32, "seasons": 1, "points": 164 }
-  }
+  },
+  "teammates": [
+    { "teamId": "arrows", "drivers": ["alboreto", "suzuki"], "races": 14, "points": [6, 0] },
+    { "teamId": "dallara", "drivers": ["lehto", "martini"], "races": 15, "points": [0, 2] },
+    { "teamId": "ferrari", "drivers": ["alesi", "capelli"], "races": 14, "points": [13, 3] },
+    { "teamId": "ferrari", "drivers": ["alesi", "larini"], "races": 2, "points": [5, 0] },
+    { "teamId": "fondmetal", "drivers": ["tarquini", "van_de_poele"], "races": 3, "points": [0, 0] },
+    { "teamId": "jordan", "drivers": ["gugelmin", "modena"], "races": 12, "points": [0, 1] },
+    { "teamId": "larrousse", "drivers": ["gachot", "katayama"], "races": 14, "points": [0, 0] },
+    { "teamId": "ligier", "drivers": ["boutsen", "comas"], "races": 15, "points": [2, 4] },
+    { "teamId": "lotus", "drivers": ["hakkinen", "herbert"], "races": 15, "points": [11, 2] },
+    { "teamId": "march", "drivers": ["lammers", "naspetti"], "races": 2, "points": [0, 0] },
+    { "teamId": "march", "drivers": ["naspetti", "wendlinger"], "races": 3, "points": [0, 0] },
+    { "teamId": "mclaren", "drivers": ["berger", "senna"], "races": 16, "points": [49, 50] },
+    { "teamId": "minardi", "drivers": ["fittipaldi_c", "morbidelli"], "races": 10, "points": [1, 0] },
+    { "teamId": "minardi", "drivers": ["morbidelli", "zanardi"], "races": 1, "points": [0, 0] },
+    { "teamId": "toleman", "drivers": ["brundle", "schumacher_m"], "races": 16, "points": [38, 53] },
+    { "teamId": "tyrrell", "drivers": ["decesaris", "grouillard"], "races": 16, "points": [8, 0] },
+    { "teamId": "williams", "drivers": ["mansell", "patrese"], "races": 16, "points": [108, 56] }
+  ]
 }

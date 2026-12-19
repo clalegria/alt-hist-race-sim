@@ -156,4 +156,57 @@ describe("tallyYear", () => {
     const teamPoints = [...t.teams.values()].reduce((s, x) => s + x.points, 0);
     expect(teamPoints).toBe(6);
   });
+
+  describe("team-mates", () => {
+    const pairs = (races: Race[]) =>
+      tallyYear(season(races, "r1", null), driverOf, resolver, new Map()).teammates;
+
+    it("pairs two drivers of one team, summing their points over the races they shared", () => {
+      const first = race([row("r2", "c1", 1, 9), row("r1", "c1", 2, 6)]);
+      const second = race([row("r1", "c1", 1, 9), row("r2", "c1", null)]);
+      expect(pairs([first, second])).toEqual([
+        { teamId: "t1", drivers: ["d1", "d2"], races: 2, points: [15, 9] },
+      ]);
+    });
+
+    it("pairs every two drivers of a three-car team, and nobody across teams", () => {
+      const r = race([
+        row("r1", "c1", 1),
+        row("r2", "c1", 2),
+        row("r3", "c1", 3),
+        row("r4", "c2", 4),
+      ]);
+      expect(pairs([r]).map((p) => p.drivers)).toEqual([
+        ["d1", "d2"],
+        ["d1", "d3"],
+        ["d2", "d3"],
+      ]);
+    });
+
+    it("leaves out co-drivers of one car, non-starters, drivers outside the pool and the Indy 500", () => {
+      const shared = race([row("r1", "c1", 1, 4, "7"), row("r2", "c1", 1, 4, "7")]);
+      const nonStarter = race([row("r1", "c1", 1), row("r2", "c1", null, 0, "r2", false)]);
+      const ghost = race([row("r1", "c1", 1), row("ghost", "c1", 2)]);
+      const indy = race([row("r1", "c1", 1), row("r2", "c1", 2)], { isIndy: true });
+      expect(pairs([shared, nonStarter, ghost, indy])).toEqual([]);
+    });
+
+    it("leaves out a driver whose only car was one the other also drove", () => {
+      const takenOver = race([
+        row("r1", "c1", 1, 4, "7"),
+        row("r2", "c1", null, 0, "8"),
+        row("r2", "c1", 1, 4, "7"),
+      ]);
+      expect(pairs([takenOver])).toEqual([]);
+    });
+
+    it("adds each one's sprint points", () => {
+      const r = race([row("r1", "c1", 1, 8), row("r2", "c1", 2, 6)], {
+        sprint: [row("r2", "c1", 1, 3)],
+      });
+      expect(pairs([r])).toEqual([
+        { teamId: "t1", drivers: ["d1", "d2"], races: 1, points: [8, 9] },
+      ]);
+    });
+  });
 });
