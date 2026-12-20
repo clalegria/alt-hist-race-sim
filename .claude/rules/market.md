@@ -38,11 +38,20 @@ The unbuilt rest is `docs/design/era-advanced.md`.
   shortfall is its constructors' place minus its place in the prestige order it opened with.
 - **Reputation and prestige are one rule a season** (`reputation.ts`): the real seasons
   before a run (`openingReputations`) and the run's own (`reputationSeason`, the careers
-  files' shape) go through `seasonReputations`, never a second formula.
+  files' shape) go through `seasonReputations`, never a second formula. A run's pairings
+  also carry head-to-heads, the real ones points only: `pairingShare` reads what is there.
   Its parts (results, titles, duels) stay apart, each fading at its own speed.
   The parts are raw points; only their total goes on the 1-100 scale (`scaledStanding`).
   A rookie is read from `Standing.seasons` (seasons with a start), never from a stored flag;
   their lift scales the season's change to results and duels, never the titles.
+- **Reputation so far is `reputationSoFar`**: the races so far through `seasonReputations`
+  at `seasonConfidence`, each leader holding a `provisionalTitle`. A preview, never a
+  checkpoint; after the last round it is the checkpoint, so the two can never disagree.
+- **Disappointment** (`disappointments`, built in `yearMarket`) is 1-100 points: a duel
+  under what the opening reputations predicted, plus `Contract.signedAt` over the season's
+  `seasonReadings`. `signedAt` is recorded at signing, never rebuilt from old standings.
+- **A sacking is drawn only when its odds are above 0**, so a mild disappointment moves no
+  other draw. The team never re-signs whoever it sacked; an owner is never sacked from his own.
 - **Skill is read once, for the head start**, in the year a driver or team first appears
   (aged overall, authored car overall), through `marketSkill`. Never read a rating anywhere
   else in the market: teams judge only what they can see.

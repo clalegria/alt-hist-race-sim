@@ -54,6 +54,17 @@ describe("the market's state", () => {
     expect(advanced.rngState).toEqual(basic.rngState);
   });
 
+  it("records the reputation, 1-100, every contract was signed at", () => {
+    const first = eraWorld(true);
+    const second = nextEraWorld(first, nextYear());
+    for (const world of [first, second]) {
+      for (const contract of world.market?.contracts ?? []) {
+        expect(contract.signedAt).toBeGreaterThanOrEqual(1);
+        expect(contract.signedAt).toBeLessThanOrEqual(100);
+      }
+    }
+  });
+
   it("signs the first year's grid before the first race, one contract each", () => {
     const world = eraWorld(true);
     expectGridSigned(world);

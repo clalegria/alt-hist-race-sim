@@ -175,6 +175,59 @@ export interface SigningConstants {
   readonly renewalMinLean: number;
 }
 
+/**
+ * How a run's team-mates are compared (`pairingShare`): who finished ahead,
+ * who qualified ahead, and the points. Relative weights, not percentages.
+ * The real seasons carry only points, so theirs is the points share alone.
+ */
+export interface HeadToHeadConstants {
+  /** Finishing ahead, against `qualifying`: together they make the head-to-head. */
+  readonly race: number;
+  readonly qualifying: number;
+  /** The points share's weight against the head-to-head's: 0.25 is a quarter of the blend. */
+  readonly points: number;
+}
+
+/**
+ * Reputation so far (`seasonConfidence`): how much of a season's change
+ * counts once part of it has run.
+ */
+export interface InSeasonConstants {
+  /**
+   * How S-shaped the confidence is, over the share p of the season run:
+   * p^k / (p^k + (1 - p)^k), so 1 is a straight line and more holds it low
+   * early and nearly full late. 0 and 1 stay 0 and 1.
+   */
+  readonly steepness: number;
+  /**
+   * The share of a title's worth that lands only when the title is sealed,
+   * 0-1; the leader carries the rest by the confidence.
+   */
+  readonly sealedTitleShare: number;
+}
+
+/**
+ * Disappointment (`disappointment.ts`): what makes a team drop a driver, in
+ * 1-100 reputation points.
+ */
+export interface DisappointmentConstants {
+  /**
+   * How far apart two reputations must be for the better-reputed driver to
+   * be expected to take 73% of their duel (a logistic: 1 / (1 + e^(-gap / this))).
+   */
+  readonly expectationScale: number;
+  /** Reputation points per whole share of a duel lost against expectation: 20% under at 50 is 10. */
+  readonly teammateWeight: number;
+  /** Disappointment at or below which a driver under contract is never sacked. */
+  readonly sackFrom: number;
+  /** Disappointment at which the odds of a sacking reach `sackOdds`. */
+  readonly sackFull: number;
+  /** The highest odds of a sacking, 0-1; they rise in a straight line from `sackFrom`. */
+  readonly sackOdds: number;
+  /** How much a team takes off its own expiring driver's score per point of disappointment. */
+  readonly renewalPenalty: number;
+}
+
 export interface MarketConstants {
   /**
    * How long a contract the market hands out runs, at the start and at every
@@ -187,6 +240,9 @@ export interface MarketConstants {
   readonly reputation: StandingConstants;
   readonly duels: DuelConstants;
   readonly rookies: RookieConstants;
+  readonly headToHead: HeadToHeadConstants;
+  readonly inSeason: InSeasonConstants;
+  readonly disappointment: DisappointmentConstants;
   /** A team's prestige, from results and titles; its skill is its car's overall. */
   readonly prestige: StandingConstants;
 }
@@ -230,6 +286,16 @@ export const MARKET_CONSTANTS: MarketConstants = {
     cushion: 0.5,
     floorShare: 0.4,
     secondSeason: 0.5,
+  },
+  headToHead: { race: 0.6, qualifying: 0.4, points: 0.25 },
+  inSeason: { steepness: 2, sealedTitleShare: 0.33 },
+  disappointment: {
+    expectationScale: 15,
+    teammateWeight: 50,
+    sackFrom: 20,
+    sackFull: 40,
+    sackOdds: 0.75,
+    renewalPenalty: 1,
   },
   prestige: {
     unknown: 30,

@@ -16,6 +16,9 @@ const GRID: readonly Seat[] = [
   { driverId: "mansell", teamId: "williams" },
 ];
 
+/** Everyone's reputation as the year opens, for the contracts `signGrid` records. */
+const REPUTATION = (driverId: string) => driverId.length * 10;
+
 describe("marketRng", () => {
   it("is the same stream for the same seed, and not the race stream", () => {
     const a = marketRng(42);
@@ -59,7 +62,7 @@ describe("contractLength", () => {
 
 describe("contractOf and unsigned", () => {
   const contracts: Contract[] = [
-    { driverId: "senna", teamId: "mclaren", firstSeason: 1988, lastSeason: 1990 },
+    { driverId: "senna", teamId: "mclaren", firstSeason: 1988, lastSeason: 1990, signedAt: 50 },
   ];
 
   it("finds a contract only in the seasons it covers", () => {
@@ -77,13 +80,14 @@ describe("contractOf and unsigned", () => {
 
 describe("signGrid", () => {
   it("signs every seated driver once in a run's first year, before the first race", () => {
-    const state = signGrid(null, GRID, 1988, createRng(1));
+    const state = signGrid(null, GRID, 1988, REPUTATION, createRng(1));
     expect(state.contracts.map((c) => c.driverId).sort()).toEqual(["mansell", "prost", "senna"]);
     for (const contract of state.contracts) {
       const seat = GRID.find((s) => s.driverId === contract.driverId);
       expect(contract.teamId).toBe(seat?.teamId);
       expect(contract.firstSeason).toBe(1988);
       expect(contract.lastSeason).toBeGreaterThanOrEqual(1988);
+      expect(contract.signedAt).toBe(REPUTATION(contract.driverId));
     }
     expect(state.events).toHaveLength(3);
     for (const event of state.events) {
@@ -93,28 +97,32 @@ describe("signGrid", () => {
   });
 
   it("does not depend on the order the grid is listed in", () => {
-    const a = signGrid(null, GRID, 1988, createRng(3));
-    const b = signGrid(null, [...GRID].reverse(), 1988, createRng(3));
+    const a = signGrid(null, GRID, 1988, REPUTATION, createRng(3));
+    const b = signGrid(null, [...GRID].reverse(), 1988, REPUTATION, createRng(3));
     expect(b).toEqual(a);
   });
 
   it("keeps a running contract, even when history moved the driver", () => {
     const previous: MarketState = {
-      contracts: [{ driverId: "prost", teamId: "mclaren", firstSeason: 1988, lastSeason: 1990 }],
+      contracts: [
+        { driverId: "prost", teamId: "mclaren", firstSeason: 1988, lastSeason: 1990, signedAt: 50 },
+      ],
       events: [],
     };
     const moved: Seat[] = [{ driverId: "prost", teamId: "ferrari" }];
-    const state = signGrid(previous, moved, 1989, createRng(1));
+    const state = signGrid(previous, moved, 1989, REPUTATION, createRng(1));
     expect(state.contracts).toEqual(previous.contracts);
     expect(state.events).toEqual([]);
   });
 
   it("drops a contract that has run out, and renews with the same team", () => {
     const previous: MarketState = {
-      contracts: [{ driverId: "senna", teamId: "mclaren", firstSeason: 1988, lastSeason: 1988 }],
+      contracts: [
+        { driverId: "senna", teamId: "mclaren", firstSeason: 1988, lastSeason: 1988, signedAt: 50 },
+      ],
       events: [],
     };
-    const state = signGrid(previous, [GRID[0] as Seat], 1989, createRng(1));
+    const state = signGrid(previous, [GRID[0] as Seat], 1989, REPUTATION, createRng(1));
     expect(state.contracts).toHaveLength(1);
     expect(state.contracts[0]?.firstSeason).toBe(1989);
     expect(state.events).toEqual([expect.objectContaining({ kind: "renewed", year: 1989 })]);
@@ -122,18 +130,26 @@ describe("signGrid", () => {
 
   it("calls a contract with another team a signing", () => {
     const previous: MarketState = {
-      contracts: [{ driverId: "mansell", teamId: "ferrari", firstSeason: 1989, lastSeason: 1990 }],
+      contracts: [
+        {
+          driverId: "mansell",
+          teamId: "ferrari",
+          firstSeason: 1989,
+          lastSeason: 1990,
+          signedAt: 50,
+        },
+      ],
       events: [],
     };
-    const state = signGrid(previous, [GRID[2] as Seat], 1991, createRng(1));
+    const state = signGrid(previous, [GRID[2] as Seat], 1991, REPUTATION, createRng(1));
     expect(state.events).toEqual([
       expect.objectContaining({ kind: "signed", driverId: "mansell", teamId: "williams" }),
     ]);
   });
 
   it("starts each year's events afresh", () => {
-    const first = signGrid(null, GRID, 1988, createRng(1));
-    const second = signGrid(first, [], 1989, createRng(2));
+    const first = signGrid(null, GRID, 1988, REPUTATION, createRng(1));
+    const second = signGrid(first, [], 1989, REPUTATION, createRng(2));
     expect(second.events).toEqual([]);
   });
 });

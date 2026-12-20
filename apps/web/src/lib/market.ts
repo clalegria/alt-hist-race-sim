@@ -26,7 +26,11 @@ import {
 import {
   championshipStandings,
   constructorStandings,
+  constructorsTitleClinchedBy,
   coversSeason,
+  type Disappointment,
+  disappointments,
+  driversTitleClinchedBy,
   type EndOfSeason,
   endOfSeason,
   MARKET_CONSTANTS,
@@ -36,6 +40,8 @@ import {
   newcomer,
   type PointsScale,
   pointsForPosition,
+  provisionalTitle,
+  type RaceEntryResult,
   type ReputationSeason,
   type Reputations,
   reputationsBefore,
@@ -46,6 +52,9 @@ import {
   type Standing,
   type StandingConstants,
   scaledStanding,
+  seasonConfidence,
+  seasonReadings,
+  seasonReputations,
   signGrid,
   standingOf,
   type TeammateFigures,
@@ -95,16 +104,39 @@ export function openingReputations(year: number, mode: RatingMode): Reputations 
 }
 
 /**
+ * Which of two team-mates who both started finished ahead, 0 or 1, or null
+ * when it says nothing: a driver-error retirement loses to a finisher, a
+ * mechanical one is left out, and two retirements are too.
+ */
+function finishedAhead(a: RaceEntryResult, b: RaceEntryResult): 0 | 1 | null {
+  if (a.finishPosition !== null && b.finishPosition !== null) {
+    return a.finishPosition < b.finishPosition ? 0 : 1;
+  }
+  if (a.finishPosition !== null) {
+    return b.dnfCause === "driver-error" ? 0 : null;
+  }
+  if (b.finishPosition !== null) {
+    return a.dnfCause === "driver-error" ? 1 : null;
+  }
+  return null;
+}
+
+/**
  * A run's season as the figures reputation reads, in the shape a careers
  * file has (`career-records.md`): a pole is starting first, a team's starts
  * and wins count per car, and the constructors' title counts from 1958.
  * Team-mates pair every two drivers of one team who both started a race,
- * with their points from the races they shared.
+ * with their points from the races they shared and who finished and
+ * qualified ahead in them (`finishedAhead`).
+ *
+ * A season cut short of its `rounds` is one still running: each title goes
+ * to its leader as the share `provisionalTitle` gives.
  */
 export function reputationSeason(
   year: number,
   season: SeasonResult,
   points: PointsScale,
+  rounds = season.races.length,
 ): ReputationSeason {
   const figures = (
     titles: number,
@@ -119,23 +151,31 @@ export function reputationSeason(
   const driverRows = championshipStandings(season, points);
   const teamRows = constructorStandings(season, points);
   const constructorsTitle = year >= FIRST_CONSTRUCTORS_TITLE;
+  const remaining = Math.max(0, rounds - season.races.length);
+  const confidence = seasonConfidence(season.races.length, rounds);
+  const title = (sealed: boolean) => (remaining === 0 ? 1 : provisionalTitle(confidence, sealed));
+  const driversSealed = driversTitleClinchedBy(driverRows, remaining, points) !== null;
+  const teamsSealed = constructorsTitleClinchedBy(teamRows, remaining, points) !== null;
 
   const pairs = new Map<
     string,
-    { teamId: string; drivers: [string, string]; races: number; points: [number, number] }
+    {
+      teamId: string;
+      drivers: [string, string];
+      races: number;
+      points: [number, number];
+      headToHead: { races: [number, number]; qualifying: [number, number] };
+    }
   >();
+  const scoredBy = (entry: RaceEntryResult) =>
+    entry.finishPosition === null ? 0 : pointsForPosition(entry.finishPosition, points);
   for (const race of season.races) {
-    const starters = new Map<string, { driverId: string; points: number }[]>();
+    const starters = new Map<string, RaceEntryResult[]>();
     for (const entry of race.entries) {
       if (!entry.started) {
         continue;
       }
-      const scored =
-        entry.finishPosition === null ? 0 : pointsForPosition(entry.finishPosition, points);
-      starters.set(entry.teamId, [
-        ...(starters.get(entry.teamId) ?? []),
-        { driverId: entry.driverId, points: scored },
-      ]);
+      starters.set(entry.teamId, [...(starters.get(entry.teamId) ?? []), entry]);
     }
     for (const [teamId, cars] of starters) {
       const sorted = [...cars].sort((a, b) => (a.driverId < b.driverId ? -1 : 1));
@@ -147,10 +187,16 @@ export function reputationSeason(
             drivers: [a.driverId, b.driverId],
             races: 0,
             points: [0, 0],
+            headToHead: { races: [0, 0], qualifying: [0, 0] },
           };
           pair.races += 1;
-          pair.points[0] += a.points;
-          pair.points[1] += b.points;
+          pair.points[0] += scoredBy(a);
+          pair.points[1] += scoredBy(b);
+          const ahead = finishedAhead(a, b);
+          if (ahead !== null) {
+            pair.headToHead.races[ahead] += 1;
+          }
+          pair.headToHead.qualifying[a.gridPosition < b.gridPosition ? 0 : 1] += 1;
           pairs.set(key, pair);
         }
       }
@@ -164,16 +210,42 @@ export function reputationSeason(
   return {
     year,
     drivers: Object.fromEntries(
-      driverRows.map((row, place) => [row.driverId, figures(place === 0 ? 1 : 0, row)]),
+      driverRows.map((row, place) => [
+        row.driverId,
+        figures(place === 0 ? title(driversSealed) : 0, row),
+      ]),
     ),
     teams: Object.fromEntries(
       teamRows.map((row, place) => [
         row.teamId,
-        figures(constructorsTitle && place === 0 ? 1 : 0, row),
+        figures(constructorsTitle && place === 0 ? title(teamsSealed) : 0, row),
       ]),
     ),
     teammates,
   };
+}
+
+/**
+ * Reputation so far: everyone's standing with `season`'s races counted, a
+ * season of `rounds` still running, its change counting by its confidence
+ * (`seasonConfidence`). Once every round has run it is the season's own
+ * checkpoint, the standings `createWorld` keeps.
+ */
+export function reputationSoFar(
+  year: number,
+  season: SeasonResult,
+  rounds: number,
+  points: PointsScale,
+  before: Reputations,
+  mode: RatingMode,
+): Reputations {
+  return seasonReputations(
+    before,
+    reputationSeason(year, season, points, rounds),
+    marketSkill(mode),
+    MARKET_CONSTANTS,
+    seasonConfidence(season.races.length, rounds),
+  );
 }
 
 /**
@@ -283,28 +355,46 @@ export interface YearMarketInputs {
 export function yearMarket(inputs: YearMarketInputs): {
   readonly market: MarketState;
   readonly end: EndOfSeason | null;
+  /** Each driver's disappointment with the season run, null with no end of season. */
+  readonly disappointment: Readonly<Record<string, Disappointment>> | null;
 } {
   const { year, before, after, nextTeams } = inputs;
-  const rng = marketRng(inputs.seed);
-  const signed = signGrid(inputs.marketFrom, inputs.seats, year, rng);
-  if (nextTeams === null) {
-    return { market: signed, end: null };
-  }
-  const next = year + 1;
   const skill = marketSkill(inputs.mode);
   const { prestige, reputation } = MARKET_CONSTANTS;
+  const opening = (driverId: string) =>
+    scaled(before.drivers[driverId], () => skill.driver(driverId, year), reputation);
+  const rng = marketRng(inputs.seed);
+  const signed = signGrid(inputs.marketFrom, inputs.seats, year, opening, rng);
+  if (nextTeams === null) {
+    return { market: signed, end: null, disappointment: null };
+  }
+  const next = year + 1;
+
+  const season = reputationSeason(year, inputs.season, inputs.points);
+  const raced = Object.keys(season.drivers);
+  const disappointment = disappointments({
+    season,
+    opening: Object.fromEntries(raced.map((driverId) => [driverId, opening(driverId)])),
+    readings: seasonReadings(season, after),
+    signedAt: Object.fromEntries(
+      signed.contracts
+        .filter((contract) => coversSeason(contract, year))
+        .map((contract) => [contract.driverId, contract.signedAt]),
+    ),
+    confidence: 1,
+  });
 
   // The prestige order the season opened with, against where it finished.
-  const raced = constructorStandings(inputs.season, inputs.points).map((row) => row.teamId);
+  const finishedOrder = constructorStandings(inputs.season, inputs.points).map((row) => row.teamId);
   const openedWith = (teamId: string) =>
     standingOf(before.teams[teamId] ?? newcomer(skill.team(teamId, year), prestige));
   const prestigePlace = new Map(
-    [...raced]
+    [...finishedOrder]
       .sort((a, b) => openedWith(b) - openedWith(a) || (a < b ? -1 : 1))
       .map((teamId, index) => [teamId, index + 1]),
   );
   const teamsNext: MarketTeam[] = nextTeams.map(({ teamId, seats }) => {
-    const finished = raced.indexOf(teamId);
+    const finished = finishedOrder.indexOf(teamId);
     return {
       teamId,
       seats,
@@ -326,8 +416,11 @@ export function yearMarket(inputs: YearMarketInputs): {
       teams: teamsNext,
       drivers: driversNext,
       owners: ownerSeats(next),
+      disappointment: Object.fromEntries(
+        Object.entries(disappointment).map(([driverId, { total }]) => [driverId, total]),
+      ),
     },
     rng,
   );
-  return { market: end.market, end };
+  return { market: end.market, end, disappointment };
 }

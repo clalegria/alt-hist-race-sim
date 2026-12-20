@@ -79,13 +79,15 @@ export function unsigned(
  * contracts until the market proper chooses it.
  *
  * `previous` is the market the year before left, or null for a run's first
- * year. Drivers are signed in id order, so the draws do not depend on how the
+ * year; `reputation` is each driver's as the year opens, 1-100, which a new
+ * contract records. Drivers are signed in id order, so the draws do not depend on how the
  * grid happens to be listed.
  */
 export function signGrid(
   previous: MarketState | null,
   seats: readonly Seat[],
   year: number,
+  reputation: (driverId: string) => number,
   rng: Rng,
   constants: MarketConstants = MARKET_CONSTANTS,
 ): MarketState {
@@ -101,7 +103,13 @@ export function signGrid(
     }
     const lastSeason = year + contractLength(rng, constants) - 1;
     const ended = contractOf(before, driverId, year - 1);
-    contracts.push({ driverId, teamId, firstSeason: year, lastSeason });
+    contracts.push({
+      driverId,
+      teamId,
+      firstSeason: year,
+      lastSeason,
+      signedAt: reputation(driverId),
+    });
     events.push({
       year,
       afterRace: 0,

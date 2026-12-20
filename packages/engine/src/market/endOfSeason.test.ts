@@ -1,7 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { createRng, createRngFromSource } from "../rng/index.js";
 import type { Rng } from "../rng/types.js";
-import { MARKET_CONSTANTS, type MarketConstants, type SigningConstants } from "./constants.js";
+import {
+  type DisappointmentConstants,
+  MARKET_CONSTANTS,
+  type MarketConstants,
+  type SigningConstants,
+} from "./constants.js";
 import {
   type EndOfSeasonInputs,
   endOfSeason,
@@ -33,6 +38,16 @@ const SIGNING: SigningConstants = {
   renewalMinLean: 0.5,
 };
 
+/** Our own disappointment values, likewise. */
+const DISAPPOINTMENT: DisappointmentConstants = {
+  expectationScale: 10,
+  teammateWeight: 40,
+  sackFrom: 10,
+  sackFull: 30,
+  sackOdds: 0.6,
+  renewalPenalty: 1,
+};
+
 function config(
   signing: Partial<SigningConstants> = {},
   weights: readonly number[] = [1, 1, 1],
@@ -41,6 +56,7 @@ function config(
     ...MARKET_CONSTANTS,
     contractLengthWeights: weights,
     signing: { ...SIGNING, ...signing },
+    disappointment: DISAPPOINTMENT,
   };
 }
 
@@ -68,7 +84,7 @@ const deal = (
   teamId: string,
   firstSeason: number,
   lastSeason: number,
-): Contract => ({ driverId, teamId, firstSeason, lastSeason });
+): Contract => ({ driverId, teamId, firstSeason, lastSeason, signedAt: 50 });
 
 function kinds(market: MarketState, driverId: string): string[] {
   return market.events.filter((e) => e.driverId === driverId).map((e) => e.kind);
@@ -142,7 +158,10 @@ describe("endOfSeason: owner-drivers", () => {
     expect(market.contracts.find((c) => c.teamId === "mclaren" && c.driverId === "enzo")).toEqual(
       deal("enzo", "mclaren", 1999, YEAR),
     );
-    expect(market.contracts).toContainEqual(deal("enzo", "ferrari", NEXT, NEXT));
+    expect(market.contracts).toContainEqual({
+      ...deal("enzo", "ferrari", NEXT, NEXT),
+      signedAt: drivers.enzo,
+    });
     expect(market.events).toContainEqual({
       year: YEAR,
       afterRace: 7,
@@ -161,7 +180,10 @@ describe("endOfSeason: owner-drivers", () => {
       fixed(0.5),
       config(),
     );
-    expect(market.contracts).toContainEqual(deal("enzo", "ferrari", NEXT, NEXT));
+    expect(market.contracts).toContainEqual({
+      ...deal("enzo", "ferrari", NEXT, NEXT),
+      signedAt: drivers.enzo,
+    });
     expect(kinds(market, "enzo")).toEqual(["renewed"]);
   });
 
@@ -451,5 +473,121 @@ describe("endOfSeason: determinism", () => {
       wide,
     );
     expect(shuffled).toEqual(first);
+  });
+});
+
+describe("endOfSeason: sackings", () => {
+  const teams = [team("ferrari", 1), team("mclaren", 1)];
+  const drivers = { flop: 60, spare: 40 };
+  const held = [deal("flop", "ferrari", 1999, 2003)];
+  const { sackFrom, sackFull } = DISAPPOINTMENT;
+  const bad = { flop: sackFull };
+
+  it("sacks a driver under contract whose odds the draw falls under, and logs it", () => {
+    const { market, sackings } = endOfSeason(
+      state(held),
+      { ...inputs(teams, drivers), disappointment: bad },
+      fixed(0),
+      config(),
+    );
+    expect(sackings).toEqual([
+      expect.objectContaining({ teamId: "ferrari", driverId: "flop", disappointment: sackFull }),
+    ]);
+    expect(market.events).toContainEqual(
+      expect.objectContaining({
+        kind: "sacked",
+        driverId: "flop",
+        teamId: "ferrari",
+        lastSeason: YEAR,
+      }),
+    );
+    expect(contractOf(market.contracts, "flop", YEAR)?.lastSeason).toBe(YEAR);
+  });
+
+  it("never signs him back at the team that sacked him, though another team may", () => {
+    const { market } = endOfSeason(
+      state(held),
+      { ...inputs(teams, drivers), disappointment: bad },
+      fixed(0),
+      config(),
+    );
+    expect(contractOf(market.contracts, "flop", NEXT)?.teamId).toBe("mclaren");
+    expect(contractOf(market.contracts, "spare", NEXT)?.teamId).toBe("ferrari");
+  });
+
+  it("keeps him when the draw clears the odds", () => {
+    const { sackings, market } = endOfSeason(
+      state(held),
+      { ...inputs(teams, drivers), disappointment: bad },
+      fixed(0.999_999),
+      config(),
+    );
+    expect(sackings).toEqual([]);
+    expect(contractOf(market.contracts, "flop", NEXT)?.teamId).toBe("ferrari");
+  });
+
+  it("draws nothing for a mild disappointment, so the other draws do not move", () => {
+    const run = (disappointment: Record<string, number>) =>
+      endOfSeason(
+        state(held),
+        { ...inputs(teams, { ...drivers, other: 50 }), disappointment },
+        sequence([0.1, 0.7, 0.3, 0.9, 0.2]),
+        config({ orderNoise: 5 }),
+      );
+    expect(run({ flop: sackFrom })).toEqual(run({}));
+  });
+
+  it("never sacks an owner-driver from his own team", () => {
+    const { sackings } = endOfSeason(
+      state([deal("enzo", "ferrari", 1999, YEAR)]),
+      {
+        ...inputs(teams, { enzo: 10, spare: 40 }, [{ driverId: "enzo", teamId: "ferrari" }]),
+        disappointment: { enzo: sackFull * 2 },
+      },
+      fixed(0),
+      config(),
+    );
+    expect(sackings).toEqual([]);
+  });
+});
+
+describe("endOfSeason: disappointment at renewal", () => {
+  const contracts = [deal("inc", "ferrari", 1999, YEAR)];
+  const drivers = { inc: 50, ext: 45 };
+  const teams = [team("ferrari", 1)];
+
+  it("takes it off the team's own expiring driver, who can lose the seat to a lower-reputed one", () => {
+    const run = (disappointment: Record<string, number>) =>
+      endOfSeason(
+        state(contracts),
+        { ...inputs(teams, drivers), disappointment },
+        fixed(0.5),
+        config({ renewalBonus: 0 }),
+      );
+    expect(run({}).picks[0]).toMatchObject({ driverId: "inc", penalty: 0 });
+    const { picks } = run({ inc: 10 });
+    expect(picks[0]?.driverId).toBe("ext");
+  });
+
+  it("records the penalty a renewal still carried", () => {
+    const { picks } = endOfSeason(
+      state(contracts),
+      { ...inputs(teams, drivers), disappointment: { inc: 2 } },
+      fixed(0.5),
+      config({ renewalBonus: 0 }),
+    );
+    expect(picks[0]?.driverId).toBe("inc");
+    expect(picks[0]?.penalty).toBeCloseTo(2 * DISAPPOINTMENT.renewalPenalty);
+  });
+
+  it("records the reputation each new contract was signed at", () => {
+    const { market } = endOfSeason(
+      state(contracts),
+      inputs(teams, drivers),
+      fixed(0.5),
+      config({ renewalBonus: 0 }),
+    );
+    const signed = contractOf(market.contracts, "inc", NEXT);
+    expect(signed?.signedAt).toBe(drivers.inc);
   });
 });

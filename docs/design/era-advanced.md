@@ -105,19 +105,17 @@ What follows is only what stays advanced.
 - **DECIDED** — Teams never see a driver's true ratings, only (one exception: skill sets
   a newcomer's head start, built, `.claude/rules/market.md`):
   - **Reputation** — slow, career-integrated.
-  - **Form** — fast over- or under-performance, mainly against the team-mate: points,
-    race head-to-head, qualifying head-to-head.
+  - **Form** — two things, both built (`.claude/rules/market.md`): *reputation so far*,
+    reputation building through the season rather than jumping at its end, and
+    *disappointment*, losing to the team-mate or falling short of the reputation a
+    driver was signed at, which gets a driver dropped.
 - **DECIDED** — Form is deliberately car-confounded: a great driver in a bad car beating a
   weak team-mate looks like a mediocre one beating a worse one. The misjudgment is a
   feature.
-- **DECIDED** — Reputation and team prestige are built from the real records
-  (`.claude/rules/market.md`), and the run's seasons will feed the same rule. No car
-  adjustment: success in a great car counts in full.
+- **DECIDED** — No car adjustment in reputation or prestige: success in a great car
+  counts in full.
 - **PROPOSED** — **Team prestige** is what drivers rank teams by. It already orders the
   signing cascade (built, `.claude/rules/market.md`).
-- **OPEN** — The form formulas (window, weights); form for three-car teams and single-car
-  entries. Whether the run's team-mate duels also read finishing order: points say
-  nothing about two team-mates who both score none.
 
 ## 5. Contracts
 
@@ -247,7 +245,8 @@ What follows is only what stays advanced.
 3. Career records into initial reputation and prestige. Built.
 4. An end-of-season-only market: pecking order plus forced resolution, the simplest loop
    that proves the cascade. Built.
-5. Form from season results.
+5. Form from season results: reputation so far, disappointment, end-of-season sackings.
+   Built.
 6. Reservation value and its decay; signings spread across the season's phases.
 7. The retirement setting and involuntary retirement.
 8. The careers setting and `adaptability`.

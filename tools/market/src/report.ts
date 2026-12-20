@@ -3,8 +3,9 @@
  * real record before the start year as `careerBalance` sums it, the
  * reputation and prestige the market opens with, then each
  * year of the run as the market left it: its contracts, who is without a
- * drive, its events, and its end of season: the pecking order, each pick in
- * turn, and the grid it signed for the next season.
+ * drive, its events, reputation so far through the season, and its end of
+ * season: disappointment and sackings, the pecking order, each pick in turn,
+ * and the grid it signed for the next season.
  *
  * Pure: the caller passes the balance and the names, `main.ts` writes the file.
  */
@@ -12,11 +13,13 @@
 import type { CareerBalance, CareerTally } from "@alt-hist/data";
 import {
   coversSeason,
+  type Disappointment,
   type EndOfSeason,
   type MarketEvent,
   type MarketState,
   type Seat,
   type Standing,
+  sackOdds,
   standingOf,
 } from "@alt-hist/engine";
 
@@ -234,6 +237,25 @@ export interface MarketYear {
   readonly unemployed: readonly string[];
   /** The end of season's turns, or null when no season follows. */
   readonly end: EndOfSeason | null;
+  /** Each driver's disappointment with the season, null when no season follows. */
+  readonly disappointment: Readonly<Record<string, Disappointment>> | null;
+  /** Reputation so far, read at a few points of the season. */
+  readonly soFar: SoFar;
+}
+
+/** Reputation so far: the races run at each reading, and every driver's line. */
+export interface SoFar {
+  /** Races run at each reading, the last the season's whole length. */
+  readonly marks: readonly number[];
+  readonly rows: readonly SoFarRow[];
+}
+
+/** One driver's reputation, 1-100, as the season opened and at each reading. */
+export interface SoFarRow {
+  readonly driverId: string;
+  readonly teamId: string;
+  readonly opened: number;
+  readonly readings: readonly number[];
 }
 
 const EVENT_LABELS: Readonly<Record<MarketEvent["kind"], string>> = {
@@ -241,6 +263,7 @@ const EVENT_LABELS: Readonly<Record<MarketEvent["kind"], string>> = {
   renewed: "Renewed",
   released: "Released",
   retired: "Retired",
+  sacked: "Sacked",
 };
 
 /** A 1-100 figure to one decimal; a nudge or bonus signed. */
@@ -270,7 +293,14 @@ function endOfSeasonReport(year: number, end: EndOfSeason, names: Names): string
     driver(pick.driverId),
     figure(pick.reputation),
     pick.bonus === 0 ? "" : figure(pick.bonus, true),
+    pick.penalty === 0 ? "" : figure(-pick.penalty, true),
     pick.passedOver === null ? "" : driver(pick.passedOver),
+  ]);
+  const sackings = end.sackings.map((sacking) => [
+    names.team(sacking.teamId, year) ?? sacking.teamId,
+    driver(sacking.driverId),
+    figure(sacking.disappointment),
+    `${Math.round(sacking.odds * 100)}%`,
   ]);
   const grid = end.order.map((turn) => [
     team(turn.teamId),
@@ -280,15 +310,21 @@ function endOfSeasonReport(year: number, end: EndOfSeason, names: Names): string
       .join(", "),
   ]);
   return [
+    `End of season: sacked (${sackings.length})`,
+    "A driver under contract a team he badly disappointed let go, at the odds his disappointment gave.",
+    ...(sackings.length === 0
+      ? ["None"]
+      : columns([["Team", "Driver", "Disappointment", "Odds"], ...sackings])),
+    "",
     `End of season: pecking order (${order.length})`,
     "Prestige and reputation are 1-100; the nudge is random, and teams sign in the order it gives.",
     ...columns([["#", "Team", "Prestige", "Nudge", "Order by"], ...order]),
     "",
     `End of season: picks (${picks.length})`,
-    "Each team fills all its seats before the next signs. Bonus: what it added for its own driver.",
+    "Each team fills all its seats before the next signs. Bonus and penalty: what it added for its own driver, and took off for disappointing it.",
     ...(picks.length === 0
       ? ["None"]
-      : columns([["Team", "Signed", "Reputation", "Bonus", "Passed over"], ...picks])),
+      : columns([["Team", "Signed", "Reputation", "Bonus", "Penalty", "Passed over"], ...picks])),
     ...(end.unfilled === 0
       ? []
       : [
@@ -297,6 +333,68 @@ function endOfSeasonReport(year: number, end: EndOfSeason, names: Names): string
     "",
     `${next} grid`,
     ...columns(grid),
+  ];
+}
+
+/**
+ * Reputation so far: each driver of the grid as the season opened and at
+ * each reading, best at the last first.
+ */
+function soFarReport(year: number, soFar: SoFar, names: Names): string[] {
+  const rows = [...soFar.rows]
+    .sort(
+      (a, b) =>
+        (b.readings.at(-1) ?? 0) - (a.readings.at(-1) ?? 0) || (a.driverId < b.driverId ? -1 : 1),
+    )
+    .map((row) => [
+      names.driver(row.driverId) ?? row.driverId,
+      names.team(row.teamId, year) ?? row.teamId,
+      figure(row.opened),
+      ...row.readings.map((reading) => figure(reading)),
+    ]);
+  return [
+    `Reputation so far (${rows.length})`,
+    "Reputation, 1-100, as the season builds it: early races count for little, the last few nearly in full.",
+    ...columns([
+      ["Driver", "Team", "Opened", ...soFar.marks.map((mark) => `After ${mark}`)],
+      ...rows,
+    ]),
+  ];
+}
+
+/**
+ * Disappointment: everyone of the grid who fell short, worst first, with its
+ * two parts and the odds of a sacking it gives a driver under contract.
+ */
+function disappointmentReport(
+  year: number,
+  seats: readonly Seat[],
+  disappointment: Readonly<Record<string, Disappointment>>,
+  names: Names,
+): string[] {
+  const rows = seats
+    .flatMap((seat) => {
+      const found = disappointment[seat.driverId];
+      return found === undefined || found.total <= 0 ? [] : [{ seat, found }];
+    })
+    .sort((a, b) => b.found.total - a.found.total || (a.seat.driverId < b.seat.driverId ? -1 : 1))
+    .map(({ seat, found }) => {
+      const odds = sackOdds(found.total);
+      return [
+        names.driver(seat.driverId) ?? seat.driverId,
+        names.team(seat.teamId, year) ?? seat.teamId,
+        figure(found.teammate, true),
+        figure(found.hire, true),
+        figure(found.total),
+        odds > 0 ? `${Math.round(odds * 100)}%` : "",
+      ];
+    });
+  return [
+    `End of season: disappointment (${rows.length})`,
+    "In reputation points: losing to the team-mate by more than their reputations said, and a season below the one he was signed at.",
+    ...(rows.length === 0
+      ? ["None"]
+      : columns([["Driver", "Team", "Team-mate", "Hire", "Total", "Sack odds"], ...rows])),
   ];
 }
 
@@ -392,6 +490,11 @@ export function marketYearReport(entry: MarketYear, names: Names): string[] {
     "",
     `Events (${events.length})`,
     ...(events.length === 0 ? ["None"] : columns(events)),
+    "",
+    ...soFarReport(year, entry.soFar, names),
+    ...(entry.disappointment === null
+      ? []
+      : ["", ...disappointmentReport(year, entry.seats, entry.disappointment, names)]),
     ...(entry.end === null ? [] : ["", ...endOfSeasonReport(year, entry.end, names)]),
   ];
 }

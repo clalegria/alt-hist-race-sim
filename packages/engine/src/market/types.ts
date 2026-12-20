@@ -11,6 +11,11 @@ export interface Contract {
   readonly teamId: string;
   readonly firstSeason: number;
   readonly lastSeason: number;
+  /**
+   * The driver's reputation, 1-100, when the team signed him: what it hoped
+   * for, which disappointment measures him against. Recorded, never re-read.
+   */
+  readonly signedAt: number;
 }
 
 /**
@@ -25,9 +30,10 @@ export interface MarketEvent {
    * A new contract: `renewed` with the team whose contract just ran out,
    * `signed` with any other, or the first one the run gave the driver.
    * A contract cut short: `released` by a team that folds, shrinks or loses
-   * its owner-driver's seat to him, `retired` when the driver stops racing.
+   * its owner-driver's seat to him, `retired` when the driver stops racing,
+   * `sacked` by a team he disappointed.
    */
-  readonly kind: "signed" | "renewed" | "released" | "retired";
+  readonly kind: "signed" | "renewed" | "released" | "retired" | "sacked";
   readonly driverId: string;
   readonly teamId: string;
   /** The contract's last season: for a cut one, the season it now ends with. */

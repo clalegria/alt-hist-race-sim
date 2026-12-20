@@ -9,7 +9,14 @@ import { FIRST_AUTHORED_SEASON, FIRST_CONSTRUCTORS_TITLE, teams } from "@alt-his
 import { championshipStandings, type MarketState } from "@alt-hist/engine";
 import { describe, expect, it } from "vitest";
 import { createWorld, ERA_RATING_MODE } from "../store/season.js";
-import { contractedLineup, openingReputations, ownerSeats, reputationSeason } from "./market.js";
+import {
+  contractedLineup,
+  openingReputations,
+  ownerSeats,
+  reputationSeason,
+  reputationSoFar,
+} from "./market.js";
+import { HISTORICAL_SETTINGS } from "./run-settings.js";
 import { seasonSeed } from "./seasons.js";
 
 const world = createWorld(7, FIRST_AUTHORED_SEASON, ERA_RATING_MODE);
@@ -52,6 +59,76 @@ describe("reputationSeason", () => {
   });
 });
 
+describe("reputationSeason: head-to-heads", () => {
+  const figures = reputationSeason(world.year, world.season, world.points);
+
+  it("counts a qualifying duel in every race shared, and a finishing one in no more", () => {
+    for (const pair of figures.teammates) {
+      const duels = pair.headToHead;
+      expect(duels).toBeDefined();
+      const [qa, qb] = duels?.qualifying ?? [0, 0];
+      const [ra, rb] = duels?.races ?? [0, 0];
+      expect(qa + qb).toBe(pair.races);
+      expect(ra + rb).toBeLessThanOrEqual(pair.races);
+    }
+  });
+});
+
+describe("reputationSeason: a season still running", () => {
+  const rounds = world.season.races.length;
+  const cut = { ...world.season, races: world.season.races.slice(0, Math.ceil(rounds / 2)) };
+  const figures = reputationSeason(world.year, cut, world.points, rounds);
+
+  it("gives its leader only part of a title, and nobody else any", () => {
+    const leader = championshipStandings(cut, world.points)[0]?.driverId ?? "";
+    for (const [driverId, row] of Object.entries(figures.drivers)) {
+      if (driverId === leader) {
+        expect(row.titles).toBeGreaterThan(0);
+        expect(row.titles).toBeLessThan(1);
+      } else {
+        expect(row.titles).toBe(0);
+      }
+    }
+  });
+});
+
+describe("reputationSoFar", () => {
+  const advanced = createWorld(
+    7,
+    FIRST_AUTHORED_SEASON,
+    ERA_RATING_MODE,
+    null,
+    null,
+    undefined,
+    null,
+    HISTORICAL_SETTINGS,
+    { advanced: true },
+  );
+  const rounds = advanced.season.races.length;
+  const before = openingReputations(advanced.year, ERA_RATING_MODE);
+  const at = (run: number) =>
+    reputationSoFar(
+      advanced.year,
+      { ...advanced.season, races: advanced.season.races.slice(0, run) },
+      rounds,
+      advanced.points,
+      before,
+      ERA_RATING_MODE,
+    );
+
+  it("is the season's own standings once every round has run", () => {
+    expect(at(rounds)).toEqual(advanced.reputations);
+  });
+
+  it("leaves everyone with a standing where they were before the first race", () => {
+    const start = at(0);
+    for (const [id, standing] of Object.entries(before.drivers)) {
+      expect(start.drivers[id]?.results).toBeCloseTo(standing.results);
+      expect(start.drivers[id]?.duels).toBeCloseTo(standing.duels);
+    }
+  });
+});
+
 describe("contractedLineup", () => {
   const season = seasonSeed(FIRST_AUTHORED_SEASON);
   const standings = openingReputations(FIRST_AUTHORED_SEASON, ERA_RATING_MODE);
@@ -62,6 +139,7 @@ describe("contractedLineup", () => {
         teamId: entry.teamId,
         firstSeason: season.year,
         lastSeason: season.year,
+        signedAt: 50,
       })),
     ),
     events: [],

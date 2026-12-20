@@ -23,8 +23,18 @@ import {
   teamIdentityIn,
   teamsById,
 } from "@alt-hist/data";
-import { DEFAULT_RANDOMNESS_LEVEL, MARKET_CONSTANTS } from "@alt-hist/engine";
-import { openingReputations, unemployedPool, yearMarket } from "@alt-hist/web/src/lib/market.js";
+import {
+  DEFAULT_RANDOMNESS_LEVEL,
+  MARKET_CONSTANTS,
+  newcomer,
+  scaledStanding,
+} from "@alt-hist/engine";
+import {
+  openingReputations,
+  reputationSoFar,
+  unemployedPool,
+  yearMarket,
+} from "@alt-hist/web/src/lib/market.js";
 import { HISTORICAL_SETTINGS } from "@alt-hist/web/src/lib/run-settings.js";
 import { nextEraYear } from "@alt-hist/web/src/lib/seasons.js";
 import {
@@ -34,8 +44,14 @@ import {
   nextEraWorld,
   type World,
 } from "@alt-hist/web/src/store/season.js";
-import { balanceReport, type MarketYear, runReport, standingsReport } from "./report.js";
-import { standingRows } from "./standings.js";
+import {
+  balanceReport,
+  type MarketYear,
+  runReport,
+  type SoFar,
+  standingsReport,
+} from "./report.js";
+import { skill, standingRows } from "./standings.js";
 
 const first = careerYears[0]?.year;
 const last = careerYears.at(-1)?.year;
@@ -80,20 +96,58 @@ const teamName = (id: string, inYear: number) => {
 };
 const driverName = (id: string) => drivers.get(id)?.name;
 
+/** Reputation so far at each quarter of the season and its end: the app's own rule. */
+function soFarOf(world: World): SoFar {
+  const rounds = world.season.races.length;
+  const before = world.reputationsFrom ?? openingReputations(world.year, ERA_RATING_MODE);
+  const marks = [
+    ...new Set([0.25, 0.5, 0.75].map((q) => Math.round(rounds * q)).filter((n) => n > 0)),
+    rounds,
+  ];
+  const constants = MARKET_CONSTANTS.reputation;
+  const at = marks.map((mark) =>
+    reputationSoFar(
+      world.year,
+      { ...world.season, races: world.season.races.slice(0, mark) },
+      rounds,
+      world.points,
+      before,
+      ERA_RATING_MODE,
+    ),
+  );
+  const scaled = (standings: typeof before, driverId: string) =>
+    scaledStanding(
+      standings.drivers[driverId] ?? newcomer(skill.driver(driverId, world.year), constants),
+      constants,
+    );
+  return {
+    marks,
+    rows: world.field.map(({ driverId, teamId }) => ({
+      driverId,
+      teamId,
+      opened: scaled(before, driverId),
+      readings: at.map((standings) => scaled(standings, driverId)),
+    })),
+  };
+}
+
 function marketYear(world: World): MarketYear {
   if (world.market === null) {
     throw new Error(`${world.year} has no market: the run is not an advanced era`);
   }
+  const year =
+    world.reputations === null
+      ? null
+      : yearMarket(marketInputsOf({ ...world, reputations: world.reputations }));
   return {
     year: world.year,
     seed: world.seed,
     seats: world.field.map(({ driverId, teamId }) => ({ driverId, teamId })),
     market: world.market,
     unemployed: unemployedPool(world),
-    end:
-      world.reputations === null
-        ? null
-        : yearMarket(marketInputsOf({ ...world, reputations: world.reputations })).end,
+    end: year?.end ?? null,
+    disappointment: year?.disappointment ?? null,
+    soFar: soFarOf(world),
   };
 }
 

@@ -119,9 +119,9 @@ describe("marketYearReport", () => {
     ],
     market: {
       contracts: [
-        { driverId: "a", teamId: "t1", firstSeason: 1990, lastSeason: 1991 },
-        { driverId: "b", teamId: "t1", firstSeason: 1989, lastSeason: 1990 },
-        { driverId: "c", teamId: "t2", firstSeason: 1989, lastSeason: 1990 },
+        { driverId: "a", teamId: "t1", firstSeason: 1990, lastSeason: 1991, signedAt: 50 },
+        { driverId: "b", teamId: "t1", firstSeason: 1989, lastSeason: 1990, signedAt: 50 },
+        { driverId: "c", teamId: "t2", firstSeason: 1989, lastSeason: 1990, signedAt: 50 },
       ],
       events: [
         {
@@ -136,6 +136,14 @@ describe("marketYearReport", () => {
     },
     unemployed: ["d"],
     end: null,
+    disappointment: null,
+    soFar: {
+      marks: [2, 4],
+      rows: [
+        { driverId: "a", teamId: "t1", opened: 40, readings: [42, 47.5] },
+        { driverId: "b", teamId: "t2", opened: 60, readings: [58, 44] },
+      ],
+    },
   };
   const text = marketYearReport(year, names).join("\n");
 
@@ -173,7 +181,7 @@ describe("marketYearReport", () => {
       market: {
         contracts: [
           ...year.market.contracts,
-          { driverId: "d", teamId: "t2", firstSeason: 1991, lastSeason: 1992 },
+          { driverId: "d", teamId: "t2", firstSeason: 1991, lastSeason: 1992, signedAt: 50 },
         ],
         events: [],
       },
@@ -181,7 +189,10 @@ describe("marketYearReport", () => {
         { teamId: "t2", prestige: 40, nudge: 3 },
         { teamId: "t1", prestige: 42, nudge: -2.5 },
       ],
-      picks: [{ teamId: "t2", driverId: "d", reputation: 30, bonus: 0, passedOver: "c" }],
+      picks: [
+        { teamId: "t2", driverId: "d", reputation: 30, bonus: 0, penalty: 0, passedOver: "c" },
+      ],
+      sackings: [],
       unfilled: 1,
     };
     const text = marketYearReport({ ...year, end }, names).join("\n");
@@ -192,12 +203,51 @@ describe("marketYearReport", () => {
     expect(text).toMatch(/1991 grid\nTeam t2 1991\s+Driver d\nTeam t1 1991\s+Driver a/);
     expect(marketYearReport(year, names).join("\n")).not.toContain("End of season");
   });
+
+  it("reads reputation so far at each mark, best at the end first", () => {
+    expect(text).toMatch(/Reputation so far \(2\)/);
+    expect(text).toMatch(/Driver\s+Team\s+Opened\s+After 2\s+After 4/);
+    expect(text).toMatch(/Driver a\s+Team t1 1990\s+40\.0\s+42\.0\s+47\.5\nDriver b/);
+  });
+
+  it("lists only those who disappointed, worst first, with the odds of a sacking", () => {
+    const disappointment = {
+      a: { teammate: 30, hire: 20, total: 50 },
+      b: { teammate: -5, hire: 0, total: -5 },
+    };
+    const text = marketYearReport({ ...year, disappointment }, names).join("\n");
+    expect(text).toContain("End of season: disappointment (1)");
+    expect(text).toMatch(/Driver a\s+Team t1 1990\s+\+30\.0\s+\+20\.0\s+50\.0\s+\d+%/);
+    expect(text).not.toMatch(/Driver b\s+Team t2 1990\s+-5\.0/);
+  });
+
+  it("names each driver sacked and shows a renewal penalty beside the pick", () => {
+    const end = {
+      market: { contracts: [], events: [] },
+      order: [{ teamId: "t1", prestige: 40, nudge: 0 }],
+      picks: [
+        { teamId: "t1", driverId: "a", reputation: 30, bonus: 4, penalty: 6, passedOver: null },
+      ],
+      sackings: [{ teamId: "t1", driverId: "b", disappointment: 33, odds: 0.4 }],
+      unfilled: 0,
+    };
+    const text = marketYearReport({ ...year, end }, names).join("\n");
+    expect(text).toMatch(/sacked \(1\)[\s\S]*Team t1 1990\s+Driver b\s+33\.0\s+40%/);
+    expect(text).toMatch(/Team t1 1991\s+Driver a\s+30\.0\s+\+4\.0\s+-6\.0/);
+  });
 });
 
 describe("runReport", () => {
   it("puts the opening parts first, in order, then the years in order", () => {
     const names: Names = { driver: () => undefined, team: () => undefined };
-    const empty = { seats: [], market: { contracts: [], events: [] }, unemployed: [], end: null };
+    const empty = {
+      seats: [],
+      market: { contracts: [], events: [] },
+      unemployed: [],
+      end: null,
+      disappointment: null,
+      soFar: { marks: [], rows: [] },
+    };
     const text = runReport(
       ["BALANCE", "STANDINGS"],
       [

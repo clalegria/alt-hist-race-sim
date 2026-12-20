@@ -13,9 +13,11 @@
  *   a newcomer near their head start;
  * - **titles**, added up and fading slowly, so a former champion keeps their
  *   standing long after they slow; each title adds less than the one before;
- * - **duels** (drivers only): points against each team-mate, as a chained
+ * - **duels** (drivers only): each team-mate beaten, as a chained
  *   comparison: a season moves the two towards standing apart by what their
- *   margin says, so beating a team-mate who beat theirs counts for more.
+ *   margin says, so beating a team-mate who beat theirs counts for more. A
+ *   real season's margin is the points'; a run's adds who finished and
+ *   qualified ahead (`pairingShare`).
  *
  * A rookie, in their first or second season, who holds their own against
  * their team-mate gains more from a good season and loses less from a bad
@@ -32,6 +34,8 @@
 
 import {
   type DuelConstants,
+  type HeadToHeadConstants,
+  type InSeasonConstants,
   MARKET_CONSTANTS,
   type MarketConstants,
   type RookieConstants,
@@ -41,11 +45,22 @@ import {
 
 /** One competitor's figures for one season: a real careers file's, or a run's. */
 export interface SeasonFigures {
+  /** Whole titles, or for a season still running the share of one its leader carries. */
   readonly titles: number;
   readonly wins: number;
   readonly poles: number;
   readonly starts: number;
   readonly points: number;
+}
+
+/**
+ * Duels each of two team-mates won, in `drivers`' order: finishing ahead
+ * (a driver-error retirement loses, a mechanical one is left out) and
+ * qualifying ahead. A run's seasons have them; the real ones do not.
+ */
+export interface HeadToHead {
+  readonly races: readonly [number, number];
+  readonly qualifying: readonly [number, number];
 }
 
 /** Two team-mates and their points in the races they shared, in `drivers`' order. */
@@ -54,6 +69,7 @@ export interface TeammateFigures {
   readonly drivers: readonly [string, string];
   readonly races: number;
   readonly points: readonly [number, number];
+  readonly headToHead?: HeadToHead;
 }
 
 /** One season's figures: everyone who took part. */
@@ -139,10 +155,86 @@ export function newcomer(skill: number, constants: StandingConstants): Standing 
  */
 function titlesWorth(before: number, won: number, constants: StandingConstants): number {
   let worth = 0;
-  for (let n = before; n < before + won; n++) {
+  let n = before;
+  for (; n + 1 <= before + won; n++) {
     worth += constants.titleWeight * constants.titleStep ** n;
   }
-  return worth;
+  // A provisional share of the next title, for a season still running.
+  return worth + (before + won - n) * constants.titleWeight * constants.titleStep ** n;
+}
+
+/**
+ * How much of a season's change counts once `racesRun` of its `rounds` are
+ * run, 0-1: an S-curve, small early and nearly full late, exactly 1 at the end.
+ */
+export function seasonConfidence(
+  racesRun: number,
+  rounds: number,
+  constants: InSeasonConstants = MARKET_CONSTANTS.inSeason,
+): number {
+  if (rounds <= 0 || racesRun >= rounds) {
+    return 1;
+  }
+  const p = Math.max(0, racesRun) / rounds;
+  const k = constants.steepness;
+  return p ** k / (p ** k + (1 - p) ** k);
+}
+
+/**
+ * The share of a title a championship leader carries mid-season: the
+ * unsealed part by the confidence, and the sealed part once nobody can catch
+ * them. A whole title once the season has run.
+ */
+export function provisionalTitle(
+  confidence: number,
+  sealed: boolean,
+  constants: InSeasonConstants = MARKET_CONSTANTS.inSeason,
+): number {
+  const share = constants.sealedTitleShare;
+  return (1 - share) * confidence + (sealed ? share : 0);
+}
+
+/** A share of a whole, or null when the two counts are both 0. */
+function shareOf(mine: number, theirs: number): number | null {
+  return mine + theirs > 0 ? mine / (mine + theirs) : null;
+}
+
+/** A weighted average of the parts that exist, or null when none does. */
+function blend(parts: readonly (readonly [number | null, number])[]): number | null {
+  let total = 0;
+  let weights = 0;
+  for (const [value, weight] of parts) {
+    if (value !== null && weight > 0) {
+      total += value * weight;
+      weights += weight;
+    }
+  }
+  return weights > 0 ? total / weights : null;
+}
+
+/**
+ * The first driver's share of a pairing, 0-1, or null when nothing says
+ * who beat whom: the head-to-head (finishing, then qualifying, by their
+ * weights) blended with the points share. A real season's pairing has
+ * points only, and its share is theirs.
+ */
+export function pairingShare(
+  pairing: TeammateFigures,
+  constants: HeadToHeadConstants = MARKET_CONSTANTS.headToHead,
+): number | null {
+  const points = shareOf(...pairing.points);
+  const duels = pairing.headToHead;
+  if (duels === undefined) {
+    return points;
+  }
+  const headToHead = blend([
+    [shareOf(...duels.races), constants.race],
+    [shareOf(...duels.qualifying), constants.qualifying],
+  ]);
+  return blend([
+    [headToHead, 1 - constants.points],
+    [points, constants.points],
+  ]);
 }
 
 /**
@@ -176,6 +268,33 @@ function softened(earned: number, softening: number): number {
 }
 
 /**
+ * What a season was worth on its own, the results part's target: wins,
+ * poles and points as rates over what was raced, so a part-season is judged
+ * on its own terms.
+ */
+function seasonWorth(
+  figures: SeasonFigures,
+  share: number,
+  perRace: number,
+  pointsShare: number,
+  constants: StandingConstants,
+): number {
+  const earned =
+    constants.winWeight * (figures.wins / perRace) +
+    constants.poleWeight * (figures.poles / perRace) +
+    constants.pointsWeight * (pointsShare / share);
+  return constants.seasonFloor + softened(earned, constants.resultsSoftening);
+}
+
+/**
+ * A part's year-on-year keep, for a season `confidence` of the way counted:
+ * the whole fade at 1, none at 0.
+ */
+function faded(keep: number, confidence: number): number {
+  return confidence >= 1 ? keep : 1 - confidence * (1 - keep);
+}
+
+/**
  * A standing moved by one season: titles fade then add, results move towards
  * what the season was worth by the share of it raced. `share` is how much of
  * the season the competitor took part in, 0-1; `perRace` divides wins and
@@ -187,24 +306,20 @@ function afterSeason(
   share: number,
   perRace: number,
   pointsShare: number,
+  confidence: number,
   constants: StandingConstants,
 ): Standing {
   const won = figures?.titles ?? 0;
   const titles =
-    standing.titles * constants.titleKeep + titlesWorth(standing.titlesWon, won, constants);
+    standing.titles * faded(constants.titleKeep, confidence) +
+    titlesWorth(standing.titlesWon, won, constants);
   const titlesWon = standing.titlesWon + won;
   if (figures === undefined || share <= 0 || perRace <= 0) {
     return { ...standing, titles, titlesWon };
   }
   const seasons = standing.seasons + (figures.starts > 0 ? 1 : 0);
-  // Rates over what was raced, so a part-season is judged on its own terms
-  // and weighted by `share` below.
-  const earned =
-    constants.winWeight * (figures.wins / perRace) +
-    constants.poleWeight * (figures.poles / perRace) +
-    constants.pointsWeight * (pointsShare / share);
-  const worth = constants.seasonFloor + softened(earned, constants.resultsSoftening);
-  const pull = constants.resultsPull * share;
+  const worth = seasonWorth(figures, share, perRace, pointsShare, constants);
+  const pull = constants.resultsPull * share * confidence;
   return {
     ...standing,
     titles,
@@ -279,6 +394,7 @@ function duelChanges(
   races: number,
   seasonPoints: number,
   constants: DuelConstants,
+  headToHead: HeadToHeadConstants,
 ): Map<string, number> {
   const changes = new Map<string, number>();
   const add = (id: string, change: number) => changes.set(id, (changes.get(id) ?? 0) + change);
@@ -286,8 +402,9 @@ function duelChanges(
     const [a, b] = pairing.drivers;
     const [pointsA, pointsB] = pairing.points;
     const shared = pointsA + pointsB;
-    // Two scoreless team-mates say nothing about who beat whom.
-    if (shared <= 0 || seasonPoints <= 0 || races <= 0) {
+    const pairShare = pairingShare(pairing, headToHead);
+    // The stake is the points', so two scoreless team-mates' duel counts for nothing.
+    if (pairShare === null || shared <= 0 || seasonPoints <= 0 || races <= 0) {
       continue;
     }
     const standingA = before[a];
@@ -295,7 +412,7 @@ function duelChanges(
     if (standingA === undefined || standingB === undefined) {
       continue;
     }
-    const margin = softenedMargin((pointsA - pointsB) / shared, constants);
+    const margin = softenedMargin(2 * pairShare - 1, constants);
     const stake = Math.min(1, shared / seasonPoints / constants.fullStake);
     const together = Math.min(1, pairing.races / races);
     const weight = constants.pull * together * stake;
@@ -344,33 +461,39 @@ function rookieLifts(
   seasonPoints: number,
   fullStake: number,
   constants: RookieConstants,
+  headToHead: HeadToHeadConstants,
 ): Map<string, number> {
-  const own = new Map<string, number>();
-  const rivals = new Map<string, number>();
-  const tally = (id: string, mine: number, theirs: number) => {
-    own.set(id, (own.get(id) ?? 0) + mine);
-    rivals.set(id, (rivals.get(id) ?? 0) + theirs);
+  // Points shared over every pairing, and the driver's share of each weighted by them.
+  const sharedPoints = new Map<string, number>();
+  const weightedShare = new Map<string, number>();
+  const tally = (id: string, shared: number, share: number) => {
+    sharedPoints.set(id, (sharedPoints.get(id) ?? 0) + shared);
+    weightedShare.set(id, (weightedShare.get(id) ?? 0) + shared * share);
   };
   for (const pairing of season.teammates) {
     const [a, b] = pairing.drivers;
-    const [pointsA, pointsB] = pairing.points;
-    tally(a, pointsA, pointsB);
-    tally(b, pointsB, pointsA);
+    const shared = pairing.points[0] + pairing.points[1];
+    const share = pairingShare(pairing, headToHead);
+    if (share === null) {
+      continue;
+    }
+    tally(a, shared, share);
+    tally(b, shared, 1 - share);
   }
   const lifts = new Map<string, number>();
   if (seasonPoints <= 0) {
     return lifts;
   }
-  for (const [id, mine] of own) {
+  for (const [id, shared] of sharedPoints) {
     const seasons = before[id]?.seasons ?? 0;
-    const shared = mine + (rivals.get(id) ?? 0);
     if (seasons > 1 || shared <= 0) {
       continue;
     }
     const phase = seasons === 0 ? 1 : constants.secondSeason;
+    const share = (weightedShare.get(id) ?? 0) / shared;
     const credit = Math.min(
       1,
-      Math.max(0, (mine / shared - constants.floorShare) / (0.5 - constants.floorShare)),
+      Math.max(0, (share - constants.floorShare) / (0.5 - constants.floorShare)),
     );
     const stake = Math.min(1, shared / seasonPoints / fullStake);
     lifts.set(id, phase * credit * stake);
@@ -391,12 +514,18 @@ function lifted(change: number, lift: number, constants: RookieConstants): numbe
  * Everyone's standing after `season`, from the standings before it. A driver
  * or team seen for the first time arrives as a newcomer, with the skill they
  * had that year. Anyone not in the season fades and earns nothing.
+ *
+ * A season still running passes its races so far and a `confidence` below 1
+ * (`seasonConfidence`): every change the season makes, fades included,
+ * counts by it, and its leaders carry a provisional share of a title. This
+ * is reputation so far, a preview read on the way, never a checkpoint.
  */
 export function seasonReputations(
   before: Reputations,
   season: ReputationSeason,
   skill: SkillOf,
   constants: MarketConstants = MARKET_CONSTANTS,
+  confidence = 1,
 ): Reputations {
   const races = racesIn(season);
   const driverPoints = totalPoints(season.drivers);
@@ -419,6 +548,7 @@ export function seasonReputations(
     races,
     driverPoints,
     constants.duels,
+    constants.headToHead,
   );
   const lifts = rookieLifts(
     season,
@@ -426,6 +556,7 @@ export function seasonReputations(
     driverPoints,
     constants.duels.fullStake,
     constants.rookies,
+    constants.headToHead,
   );
   for (const [id, standing] of Object.entries(drivers)) {
     const figures = season.drivers[id];
@@ -438,13 +569,15 @@ export function seasonReputations(
       share,
       figures?.starts ?? 0,
       pointsShare,
+      confidence,
       constants.reputation,
     );
     drivers[id] = {
       ...moved,
       results: standing.results + lifted(moved.results - standing.results, lift, constants.rookies),
       duels:
-        standing.duels * constants.duels.keep + lifted(duels.get(id) ?? 0, lift, constants.rookies),
+        standing.duels * faded(constants.duels.keep, confidence) +
+        confidence * lifted(duels.get(id) ?? 0, lift, constants.rookies),
     };
   }
   for (const [id, standing] of Object.entries(teams)) {
@@ -452,9 +585,48 @@ export function seasonReputations(
     // Per car: a full season is a start in every race for at least one car.
     const share = races > 0 ? Math.min(1, (figures?.starts ?? 0) / races) : 0;
     const pointsShare = teamPoints > 0 ? (figures?.points ?? 0) / teamPoints : 0;
-    teams[id] = afterSeason(standing, figures, share, races, pointsShare, constants.prestige);
+    teams[id] = afterSeason(
+      standing,
+      figures,
+      share,
+      races,
+      pointsShare,
+      confidence,
+      constants.prestige,
+    );
   }
   return { drivers, teams };
+}
+
+/**
+ * What each driver's season reads as on its own, on the 1-100 scale: their
+ * standing `after` it with the results part replaced by what the season
+ * alone was worth. A driver without a start that season has none.
+ */
+export function seasonReadings(
+  season: ReputationSeason,
+  after: Reputations,
+  constants: MarketConstants = MARKET_CONSTANTS,
+): Record<string, number> {
+  const races = racesIn(season);
+  const points = totalPoints(season.drivers);
+  const readings: Record<string, number> = {};
+  for (const [id, figures] of Object.entries(season.drivers)) {
+    const standing = after.drivers[id];
+    if (standing === undefined || figures.starts <= 0 || races <= 0) {
+      continue;
+    }
+    const pointsShare = points > 0 ? figures.points / points : 0;
+    const worth = seasonWorth(
+      figures,
+      figures.starts / races,
+      figures.starts,
+      pointsShare,
+      constants.reputation,
+    );
+    readings[id] = onScale(standing.titles + standing.duels + worth, constants.reputation.scale);
+  }
+  return readings;
 }
 
 /**

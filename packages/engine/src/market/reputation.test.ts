@@ -4,12 +4,16 @@ import {
   NO_REPUTATIONS,
   newcomer,
   onScale,
+  pairingShare,
+  provisionalTitle,
   type ReputationSeason,
   type Reputations,
   reputationsBefore,
   type SeasonFigures,
   type SkillOf,
   type Standing,
+  seasonConfidence,
+  seasonReadings,
   seasonReputations,
   standingOf,
   type TeammateFigures,
@@ -48,6 +52,16 @@ const C: MarketConstants = {
   },
   // No lift here, so the other rules are tested on their own; "rookies" sets one.
   rookies: { boost: 0, cushion: 0, floorShare: 0.4, secondSeason: 0.5 },
+  headToHead: { race: 0.6, qualifying: 0.4, points: 0.25 },
+  inSeason: { steepness: 2, sealedTitleShare: 0.5 },
+  disappointment: {
+    expectationScale: 10,
+    teammateWeight: 50,
+    sackFrom: 10,
+    sackFull: 30,
+    sackOdds: 0.5,
+    renewalPenalty: 1,
+  },
   prestige: STANDING,
 };
 
@@ -543,5 +557,155 @@ describe("reputationsBefore", () => {
   it("is plain data", () => {
     const reps = reputationsBefore(1993, history, SKILL, C);
     expect(JSON.parse(JSON.stringify(reps))).toEqual(reps);
+  });
+});
+
+describe("pairingShare", () => {
+  const h2h = (races: [number, number], qualifying: [number, number]) => ({ races, qualifying });
+
+  it("is the points share for a real season's pairing, which has no head-to-head", () => {
+    expect(pairingShare(pairing("a", "b", [30, 10]), C.headToHead)).toBeCloseTo(0.75);
+    expect(pairingShare(pairing("a", "b", [0, 0]), C.headToHead)).toBeNull();
+  });
+
+  it("blends finishing, qualifying and points by their weights", () => {
+    const { race, qualifying, points } = C.headToHead;
+    const share = pairingShare(
+      { ...pairing("a", "b", [10, 30]), headToHead: h2h([8, 2], [5, 5]) },
+      C.headToHead,
+    );
+    const headToHead = (race * 0.8 + qualifying * 0.5) / (race + qualifying);
+    expect(share).toBeCloseTo((1 - points) * headToHead + points * 0.25);
+  });
+
+  it("reads two scoreless team-mates by their head-to-head alone", () => {
+    const share = pairingShare(
+      { ...pairing("a", "b", [0, 0]), headToHead: h2h([6, 0], [6, 0]) },
+      C.headToHead,
+    );
+    expect(share).toBe(1);
+  });
+
+  it("gives the second driver the rest", () => {
+    const one = { ...pairing("a", "b", [12, 4]), headToHead: h2h([3, 5], [7, 1]) };
+    const other = {
+      ...pairing("b", "a", [4, 12]),
+      headToHead: h2h([5, 3], [1, 7]),
+    };
+    expect(
+      (pairingShare(one, C.headToHead) ?? 0) + (pairingShare(other, C.headToHead) ?? 0),
+    ).toBeCloseTo(1);
+  });
+});
+
+describe("head-to-heads in the team-mate part", () => {
+  it("lets the driver who finished and qualified ahead gain, level on points", () => {
+    const level = pairing("a", "b", [20, 20]);
+    const drivers = { a: figures({ points: 20 }), b: figures({ points: 20 }) };
+    const plain = after(season(drivers, { teammates: [level] }));
+    const ahead = after(
+      season(drivers, {
+        teammates: [{ ...level, headToHead: { races: [8, 2], qualifying: [9, 1] } }],
+      }),
+    );
+    expect(plain.drivers.a?.duels).toBeCloseTo(plain.drivers.b?.duels ?? Number.NaN);
+    expect(ahead.drivers.a?.duels ?? 0).toBeGreaterThan(ahead.drivers.b?.duels ?? 0);
+  });
+});
+
+describe("seasonConfidence", () => {
+  it("runs from 0 before the first race to 1 once every round has run", () => {
+    expect(seasonConfidence(0, 16, C.inSeason)).toBe(0);
+    expect(seasonConfidence(16, 16, C.inSeason)).toBe(1);
+    expect(seasonConfidence(20, 16, C.inSeason)).toBe(1);
+  });
+
+  it("rises with every race, slowly early and nearly full late", () => {
+    const rounds = 20;
+    let last = -1;
+    for (let run = 0; run <= rounds; run += 1) {
+      const confidence = seasonConfidence(run, rounds, C.inSeason);
+      expect(confidence).toBeGreaterThan(last);
+      last = confidence;
+    }
+    expect(seasonConfidence(4, rounds, C.inSeason)).toBeLessThan(4 / rounds);
+    expect(seasonConfidence(18, rounds, C.inSeason)).toBeGreaterThan(18 / rounds);
+  });
+
+  it("is a straight line at a steepness of 1", () => {
+    expect(seasonConfidence(3, 12, { ...C.inSeason, steepness: 1 })).toBeCloseTo(0.25);
+  });
+});
+
+describe("provisionalTitle", () => {
+  const { sealedTitleShare } = C.inSeason;
+
+  it("carries the unsealed share by the confidence, and the rest once sealed", () => {
+    expect(provisionalTitle(0.5, false, C.inSeason)).toBeCloseTo((1 - sealedTitleShare) * 0.5);
+    expect(provisionalTitle(0.5, true, C.inSeason)).toBeCloseTo(
+      (1 - sealedTitleShare) * 0.5 + sealedTitleShare,
+    );
+    expect(provisionalTitle(1, true, C.inSeason)).toBeCloseTo(1);
+  });
+});
+
+describe("reputation so far", () => {
+  const before = after(
+    season(
+      { a: figures({ wins: 5, points: 60 }), b: figures({ points: 10 }) },
+      {
+        teammates: [pairing("a", "b", [60, 10])],
+      },
+    ),
+  );
+  const next = season(
+    { a: figures({ points: 5 }), b: figures({ wins: 6, points: 70 }) },
+    { teammates: [pairing("a", "b", [5, 70])] },
+  );
+  const at = (confidence: number) => seasonReputations(before, next, SKILL, C, confidence);
+
+  it("is the season's own checkpoint at a confidence of 1", () => {
+    expect(at(1)).toEqual(after(next, before));
+  });
+
+  it("changes nothing at a confidence of 0", () => {
+    for (const id of ["a", "b"]) {
+      const was = before.drivers[id];
+      const now = at(0).drivers[id];
+      expect(now?.results).toBeCloseTo(was?.results ?? Number.NaN);
+      expect(now?.duels).toBeCloseTo(was?.duels ?? Number.NaN);
+      expect(now?.titles).toBeCloseTo(was?.titles ?? Number.NaN);
+    }
+  });
+
+  it("moves every part part of the way between", () => {
+    for (const part of ["results", "duels"] as const) {
+      const start = before.drivers.b?.[part] ?? Number.NaN;
+      const end = at(1).drivers.b?.[part] ?? Number.NaN;
+      const half = at(0.5).drivers.b?.[part] ?? Number.NaN;
+      expect(Math.min(start, end)).toBeLessThan(half);
+      expect(half).toBeLessThan(Math.max(start, end));
+    }
+  });
+
+  it("counts a provisional share of a title as that share of its worth", () => {
+    const leading = (titles: number) =>
+      seasonReputations(NO_REPUTATIONS, season({ a: figures({ titles }) }), SKILL, C).drivers.a
+        ?.titles ?? Number.NaN;
+    expect(leading(0.5)).toBeCloseTo(leading(1) / 2);
+    expect(leading(0)).toBe(0);
+  });
+});
+
+describe("seasonReadings", () => {
+  it("reads a better season higher, and leaves out anyone without a start", () => {
+    const s = season({
+      a: figures({ wins: 6, poles: 4, points: 80 }),
+      b: figures({ points: 10 }),
+      c: figures({ starts: 0 }),
+    });
+    const readings = seasonReadings(s, after(s), C);
+    expect(readings.a ?? 0).toBeGreaterThan(readings.b ?? 0);
+    expect(readings.c).toBeUndefined();
   });
 });
