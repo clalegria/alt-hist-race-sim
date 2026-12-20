@@ -39,9 +39,8 @@ The unbuilt rest is `docs/design/era-advanced.md`.
 - **Reputation and prestige are one rule a season** (`reputation.ts`): the real seasons
   before a run (`openingReputations`) and the run's own (`reputationSeason`, the careers
   files' shape) go through `seasonReputations`, never a second formula. A run's pairings
-  also carry head-to-heads, the real ones points only: `pairingShare` reads what is there.
-  A run's pairing spans every weekend both entered and counts in full, scoreless or not
-  (`stakeOf`); a real one's points stake stays, so the opening standings never move.
+  add head-to-heads over every weekend both entered and count in full, scoreless or not
+  (`pairingShare`, `stakeOf`); a real one has points only and keeps its points stake.
   Its parts (results, titles, duels) stay apart, each fading at its own speed.
   The parts are raw points; only their total goes on the 1-100 scale (`scaledStanding`).
   A rookie is read from `Standing.seasons` (seasons with a start), never from a stored flag;
