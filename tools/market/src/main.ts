@@ -5,7 +5,7 @@
  * (gitignored).
  *
  * The reputation and prestige the market opens with, then each of the run's
- * first K seasons (1 by default): its championship, round by round, then the
+ * first K seasons (by default every one to the last authored season): its championship, round by round, then the
  * market as it left the year, its signings through the season and its end
  * included. The run is the app's own: its first year
  * from `createWorld`, every later one from `nextEraWorld`, the step Continue
@@ -74,7 +74,7 @@ const { values, positionals } = parseArgs({
   allowPositionals: true,
   options: {
     seed: { type: "string", default: "1" },
-    seasons: { type: "string", default: "1" },
+    seasons: { type: "string" },
     retirement: { type: "string" },
   },
 });
@@ -88,7 +88,8 @@ const retirement =
         : usage();
 const year = Number(positionals[0]);
 const seed = Number(values.seed);
-const seasons = Number(values.seasons);
+// Without --seasons the run goes on to the last authored season.
+const seasons = values.seasons === undefined ? Number.POSITIVE_INFINITY : Number(values.seasons);
 // The balance runs up to the year after the last real season, a run that
 // continues from it; the run itself needs the year's season file.
 if (
@@ -98,7 +99,7 @@ if (
   year > last + 1 ||
   !authoredSeasons.includes(year) ||
   !Number.isInteger(seed) ||
-  !Number.isInteger(seasons) ||
+  !(Number.isInteger(seasons) || seasons === Number.POSITIVE_INFINITY) ||
   seasons < 1
 ) {
   usage();
@@ -207,7 +208,7 @@ while (world !== null && years.length < seasons) {
   const next = nextEraYear(world.year);
   world = next === null || years.length === seasons ? null : nextEraWorld(world, next);
 }
-if (years.length < seasons) {
+if (values.seasons !== undefined && years.length < seasons) {
   console.warn(`The seasons run out after ${years.at(-1)?.year}: ${years.length} reported`);
 }
 
