@@ -125,9 +125,9 @@ function finishedAhead(a: RaceEntryResult, b: RaceEntryResult): 0 | 1 | null {
  * A run's season as the figures reputation reads, in the shape a careers
  * file has (`career-records.md`): a pole is starting first, a team's starts
  * and wins count per car, and the constructors' title counts from 1958.
- * Team-mates pair every two drivers of one team who both started a race,
- * with their points from the races they shared and who finished and
- * qualified ahead in them (`finishedAhead`).
+ * Team-mates pair every two drivers of one team who both entered a race:
+ * who qualified ahead at every weekend, a non-qualifier losing, and in the
+ * races both started their points and who finished ahead (`finishedAhead`).
  *
  * A season cut short of its `rounds` is one still running: each title goes
  * to its leader as the share `provisionalTitle` gives.
@@ -170,14 +170,11 @@ export function reputationSeason(
   const scoredBy = (entry: RaceEntryResult) =>
     entry.finishPosition === null ? 0 : pointsForPosition(entry.finishPosition, points);
   for (const race of season.races) {
-    const starters = new Map<string, RaceEntryResult[]>();
+    const entered = new Map<string, RaceEntryResult[]>();
     for (const entry of race.entries) {
-      if (!entry.started) {
-        continue;
-      }
-      starters.set(entry.teamId, [...(starters.get(entry.teamId) ?? []), entry]);
+      entered.set(entry.teamId, [...(entered.get(entry.teamId) ?? []), entry]);
     }
-    for (const [teamId, cars] of starters) {
+    for (const [teamId, cars] of entered) {
       const sorted = [...cars].sort((a, b) => (a.driverId < b.driverId ? -1 : 1));
       for (const [i, a] of sorted.entries()) {
         for (const b of sorted.slice(i + 1)) {
@@ -189,14 +186,17 @@ export function reputationSeason(
             points: [0, 0],
             headToHead: { races: [0, 0], qualifying: [0, 0] },
           };
-          pair.races += 1;
-          pair.points[0] += scoredBy(a);
-          pair.points[1] += scoredBy(b);
-          const ahead = finishedAhead(a, b);
-          if (ahead !== null) {
-            pair.headToHead.races[ahead] += 1;
-          }
+          // Every weekend both entered settles qualifying, a non-qualifier losing.
           pair.headToHead.qualifying[a.gridPosition < b.gridPosition ? 0 : 1] += 1;
+          if (a.started && b.started) {
+            pair.races += 1;
+            pair.points[0] += scoredBy(a);
+            pair.points[1] += scoredBy(b);
+            const ahead = finishedAhead(a, b);
+            if (ahead !== null) {
+              pair.headToHead.races[ahead] += 1;
+            }
+          }
           pairs.set(key, pair);
         }
       }

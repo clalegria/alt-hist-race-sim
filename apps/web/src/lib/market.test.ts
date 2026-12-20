@@ -44,14 +44,16 @@ describe("reputationSeason", () => {
     expect(titles(from)).toBe(1);
   });
 
-  it("pairs team-mates once, in id order, over the races both started", () => {
+  it("pairs team-mates once, in id order, over the weekends both entered", () => {
     const keys = figures.teammates.map((pair) => `${pair.teamId}:${pair.drivers.join(":")}`);
     expect(new Set(keys).size).toBe(keys.length);
     for (const pair of figures.teammates) {
       const [a, b] = pair.drivers;
       expect(a < b).toBe(true);
-      expect(pair.races).toBeGreaterThan(0);
-      expect(pair.races).toBeLessThanOrEqual(world.season.races.length);
+      const [qa, qb] = pair.headToHead?.qualifying ?? [0, 0];
+      expect(qa + qb).toBeGreaterThan(0);
+      expect(qa + qb).toBeLessThanOrEqual(world.season.races.length);
+      expect(pair.races).toBeLessThanOrEqual(qa + qb);
       for (const [index, driverId] of pair.drivers.entries()) {
         expect(pair.points[index]).toBeLessThanOrEqual(figures.drivers[driverId]?.points ?? 0);
       }
@@ -62,15 +64,48 @@ describe("reputationSeason", () => {
 describe("reputationSeason: head-to-heads", () => {
   const figures = reputationSeason(world.year, world.season, world.points);
 
-  it("counts a qualifying duel in every race shared, and a finishing one in no more", () => {
+  it("counts a finishing duel only in the races both started", () => {
     for (const pair of figures.teammates) {
-      const duels = pair.headToHead;
-      expect(duels).toBeDefined();
-      const [qa, qb] = duels?.qualifying ?? [0, 0];
-      const [ra, rb] = duels?.races ?? [0, 0];
-      expect(qa + qb).toBe(pair.races);
+      const [ra, rb] = pair.headToHead?.races ?? [0, 0];
       expect(ra + rb).toBeLessThanOrEqual(pair.races);
     }
+  });
+
+  it("gives the qualifying duel to the team-mate who started over one who did not qualify", () => {
+    const race = world.season.races[0];
+    const counts = new Map<string, number>();
+    for (const entry of race?.entries ?? []) {
+      counts.set(entry.teamId, (counts.get(entry.teamId) ?? 0) + 1);
+    }
+    const teamId = [...counts].find(([, cars]) => cars === 2)?.[0];
+    if (race === undefined || teamId === undefined) {
+      throw new Error("The fixture's first race has no two-car team");
+    }
+    const [first, second] = race.entries.filter((entry) => entry.teamId === teamId);
+    const nonQualifier = first?.driverId ?? "";
+    const entries = race.entries.map((entry) =>
+      entry.driverId === nonQualifier
+        ? {
+            ...entry,
+            started: false,
+            finishPosition: null,
+            retired: false,
+            dnfCause: null,
+            raceScore: null,
+            gridPosition: race.entries.length + 1,
+          }
+        : entry,
+    );
+    const pair = reputationSeason(
+      world.year,
+      { ...world.season, races: [{ ...race, entries }] },
+      world.points,
+    ).teammates.find((p) => p.teamId === teamId);
+    const loser = pair?.drivers.indexOf(nonQualifier) ?? -1;
+    expect(second).toBeDefined();
+    expect(pair?.races).toBe(0);
+    expect(pair?.headToHead?.qualifying[loser]).toBe(0);
+    expect(pair?.headToHead?.qualifying[1 - loser]).toBe(1);
   });
 });
 

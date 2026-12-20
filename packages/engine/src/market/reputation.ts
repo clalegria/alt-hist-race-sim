@@ -55,8 +55,9 @@ export interface SeasonFigures {
 
 /**
  * Duels each of two team-mates won, in `drivers`' order: finishing ahead
- * (a driver-error retirement loses, a mechanical one is left out) and
- * qualifying ahead. A run's seasons have them; the real ones do not.
+ * in the races both started (a driver-error retirement loses, a mechanical
+ * one is left out) and qualifying ahead at every weekend both entered, a
+ * non-qualifier losing. A run's seasons have them; the real ones do not.
  */
 export interface HeadToHead {
   readonly races: readonly [number, number];
@@ -210,6 +211,30 @@ function blend(parts: readonly (readonly [number | null, number])[]): number | n
     }
   }
   return weights > 0 ? total / weights : null;
+}
+
+/**
+ * How many race weekends two team-mates spent together: every one both
+ * entered when the pairing has head-to-heads (each settled a qualifying
+ * duel), else the races both started.
+ */
+export function weekendsTogether(pairing: TeammateFigures): number {
+  const duels = pairing.headToHead;
+  return duels === undefined ? pairing.races : duels.qualifying[0] + duels.qualifying[1];
+}
+
+/**
+ * How much a pairing's duel counts, 0-1. A real season's says only points,
+ * so it counts by their share of the season's (full at `fullStake`), and
+ * 1-0 at the back says almost nothing. A run's head-to-heads say who beat
+ * whom however few points they took, so theirs counts in full.
+ */
+function stakeOf(pairing: TeammateFigures, seasonPoints: number, fullStake: number): number {
+  if (pairing.headToHead !== undefined) {
+    return 1;
+  }
+  const shared = pairing.points[0] + pairing.points[1];
+  return seasonPoints > 0 ? Math.min(1, shared / seasonPoints / fullStake) : 0;
 }
 
 /**
@@ -400,11 +425,9 @@ function duelChanges(
   const add = (id: string, change: number) => changes.set(id, (changes.get(id) ?? 0) + change);
   for (const pairing of season.teammates) {
     const [a, b] = pairing.drivers;
-    const [pointsA, pointsB] = pairing.points;
-    const shared = pointsA + pointsB;
     const pairShare = pairingShare(pairing, headToHead);
-    // The stake is the points', so two scoreless team-mates' duel counts for nothing.
-    if (pairShare === null || shared <= 0 || seasonPoints <= 0 || races <= 0) {
+    const stake = stakeOf(pairing, seasonPoints, constants.fullStake);
+    if (pairShare === null || stake <= 0 || races <= 0) {
       continue;
     }
     const standingA = before[a];
@@ -413,8 +436,7 @@ function duelChanges(
       continue;
     }
     const margin = softenedMargin(2 * pairShare - 1, constants);
-    const stake = Math.min(1, shared / seasonPoints / constants.fullStake);
-    const together = Math.min(1, pairing.races / races);
+    const together = Math.min(1, weekendsTogether(pairing) / races);
     const weight = constants.pull * together * stake;
     // How far A sits, after the year's fade, from where the duel says A
     // stands relative to B.
@@ -449,11 +471,12 @@ function duelChanges(
 
 /**
  * How much of the rookie lift each driver earns this season, 0-1: drivers in
- * their first season (full) or second (`secondSeason` of it), by how their
- * points compare with their team-mates' over every pairing they had (none at
- * or below `floorShare` of the pair's, all of it for matching), and by the
- * stake, as for a duel. A rookie without a scoring team-mate earns none:
- * nothing says how they did.
+ * their first season (full) or second (`secondSeason` of it), by their share
+ * of their duels (`pairingShare`) over every pairing they had (none at or
+ * below `floorShare`, all of it for matching), and by the stake, as for a
+ * duel (`stakeOf`). A real season's pairings are weighed by their points, a
+ * run's by their weekends together. A rookie whose duels say nothing (a
+ * real season's scoreless team-mate) earns none.
  */
 function rookieLifts(
   season: ReputationSeason,
@@ -463,39 +486,54 @@ function rookieLifts(
   constants: RookieConstants,
   headToHead: HeadToHeadConstants,
 ): Map<string, number> {
-  // Points shared over every pairing, and the driver's share of each weighted by them.
-  const sharedPoints = new Map<string, number>();
-  const weightedShare = new Map<string, number>();
-  const tally = (id: string, shared: number, share: number) => {
-    sharedPoints.set(id, (sharedPoints.get(id) ?? 0) + shared);
-    weightedShare.set(id, (weightedShare.get(id) ?? 0) + shared * share);
+  // Each driver's pairings: their weights, their shares weighted by them,
+  // the points shared, and whether any has head-to-heads.
+  interface Tally {
+    weight: number;
+    share: number;
+    points: number;
+    headToHead: boolean;
+  }
+  const tallies = new Map<string, Tally>();
+  const tally = (id: string, pairing: TeammateFigures, weight: number, share: number) => {
+    const sum = tallies.get(id) ?? { weight: 0, share: 0, points: 0, headToHead: false };
+    tallies.set(id, {
+      weight: sum.weight + weight,
+      share: sum.share + weight * share,
+      points: sum.points + pairing.points[0] + pairing.points[1],
+      headToHead: sum.headToHead || pairing.headToHead !== undefined,
+    });
   };
   for (const pairing of season.teammates) {
     const [a, b] = pairing.drivers;
-    const shared = pairing.points[0] + pairing.points[1];
     const share = pairingShare(pairing, headToHead);
     if (share === null) {
       continue;
     }
-    tally(a, shared, share);
-    tally(b, shared, 1 - share);
+    const weight =
+      pairing.headToHead === undefined
+        ? pairing.points[0] + pairing.points[1]
+        : weekendsTogether(pairing);
+    tally(a, pairing, weight, share);
+    tally(b, pairing, weight, 1 - share);
   }
   const lifts = new Map<string, number>();
-  if (seasonPoints <= 0) {
-    return lifts;
-  }
-  for (const [id, shared] of sharedPoints) {
+  for (const [id, sum] of tallies) {
     const seasons = before[id]?.seasons ?? 0;
-    if (seasons > 1 || shared <= 0) {
+    if (seasons > 1 || sum.weight <= 0) {
       continue;
     }
     const phase = seasons === 0 ? 1 : constants.secondSeason;
-    const share = (weightedShare.get(id) ?? 0) / shared;
     const credit = Math.min(
       1,
-      Math.max(0, (share - constants.floorShare) / (0.5 - constants.floorShare)),
+      Math.max(0, (sum.share / sum.weight - constants.floorShare) / (0.5 - constants.floorShare)),
     );
-    const stake = Math.min(1, shared / seasonPoints / fullStake);
+    // The stake, as `stakeOf` reads it, over every pairing's points together.
+    const stake = sum.headToHead
+      ? 1
+      : seasonPoints > 0
+        ? Math.min(1, sum.points / seasonPoints / fullStake)
+        : 0;
     lifts.set(id, phase * credit * stake);
   }
   return lifts;

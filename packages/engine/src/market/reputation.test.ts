@@ -709,3 +709,32 @@ describe("seasonReadings", () => {
     expect(readings.c).toBeUndefined();
   });
 });
+
+describe("a run's duels between scoreless team-mates", () => {
+  const scoreless = { a: figures(), b: figures(), c: figures({ points: 50 }) };
+  const real = pairing("a", "b", [0, 0]);
+  const run = {
+    ...real,
+    headToHead: { races: [7, 1] as [number, number], qualifying: [8, 2] as [number, number] },
+  };
+
+  it("move each other's reputation by their head-to-head", () => {
+    const moved = after(season(scoreless, { teammates: [run] }));
+    expect(moved.drivers.a?.duels ?? 0).toBeGreaterThan(moved.drivers.b?.duels ?? 0);
+  });
+
+  it("move nothing in a real season, which says only points", () => {
+    const still = after(season(scoreless, { teammates: [real] }));
+    expect(still.drivers.a?.duels).toBeCloseTo(still.drivers.b?.duels ?? Number.NaN);
+  });
+
+  it("count every weekend both entered, though one never started", () => {
+    const qualifyingOnly = {
+      ...real,
+      races: 0,
+      headToHead: { races: [0, 0] as [number, number], qualifying: [6, 0] as [number, number] },
+    };
+    const moved = after(season(scoreless, { teammates: [qualifyingOnly] }));
+    expect(moved.drivers.a?.duels ?? 0).toBeGreaterThan(moved.drivers.b?.duels ?? 0);
+  });
+});

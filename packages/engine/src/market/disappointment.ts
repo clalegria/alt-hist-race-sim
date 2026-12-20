@@ -21,7 +21,7 @@ import {
   MARKET_CONSTANTS,
   type MarketConstants,
 } from "./constants.js";
-import { pairingShare, type ReputationSeason } from "./reputation.js";
+import { pairingShare, type ReputationSeason, weekendsTogether } from "./reputation.js";
 
 /** One driver's disappointment and its two parts, in 1-100 points. */
 export interface Disappointment {
@@ -55,7 +55,7 @@ export function expectedShare(
 
 /**
  * Every driver of the season's disappointment. The team-mate part averages
- * every pairing a driver had, weighted by races together; a driver with no
+ * every pairing a driver had, weighted by weekends together; a driver with no
  * team-mate, or none whose duel says anything, has none. The hire part
  * needs both a signing and a reading.
  */
@@ -76,12 +76,13 @@ export function disappointments(
     const [a, b] = pairing.drivers;
     const repA = opening[a];
     const repB = opening[b];
-    if (share === null || pairing.races <= 0 || repA === undefined || repB === undefined) {
+    const together = weekendsTogether(pairing);
+    if (share === null || together <= 0 || repA === undefined || repB === undefined) {
       continue;
     }
     const expected = expectedShare(repA, repB, settings);
-    add(a, expected - share, pairing.races);
-    add(b, share - expected, pairing.races);
+    add(a, expected - share, together);
+    add(b, share - expected, together);
   }
 
   const result: Record<string, Disappointment> = {};

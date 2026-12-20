@@ -29,14 +29,14 @@ const C: MarketConstants = {
 
 const figures: SeasonFigures = { titles: 0, wins: 0, poles: 0, starts: 10, points: 0 };
 
-/** Two team-mates, `a` winning `won` of their ten finishing duels. */
+/** Two team-mates, ten weekends together, `a` winning `won` of the finishing duels. */
 function duel(won: number): TeammateFigures {
   return {
     teamId: "t",
     drivers: ["a", "b"],
     races: 10,
     points: [0, 0],
-    headToHead: { races: [won, 10 - won], qualifying: [0, 0] },
+    headToHead: { races: [won, 10 - won], qualifying: [5, 5] },
   };
 }
 
