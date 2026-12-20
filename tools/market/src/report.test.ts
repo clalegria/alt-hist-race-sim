@@ -135,7 +135,7 @@ describe("marketYearReport", () => {
       ],
     },
     unemployed: ["d"],
-    end: null,
+    turns: null,
     disappointment: null,
     soFar: {
       marks: [2, 4],
@@ -176,6 +176,59 @@ describe("marketYearReport", () => {
     expect(quiet).toMatch(/Events \(0\)\nNone/);
   });
 
+  /** A pick of the end's forced fill, every bar down. */
+  const pick = {
+    afterRace: 4,
+    teamId: "t1",
+    driverId: "a",
+    reputation: 40,
+    prestige: 40,
+    bonus: 0,
+    penalty: 0,
+    teamBar: null,
+    driverBar: null,
+    passedOver: null,
+  };
+
+  it("lays out each tick of the season: what each side asks, who signed and who turned an offer down", () => {
+    const turns = {
+      market: year.market,
+      order: [{ teamId: "t1", prestige: 42, nudge: 0 }],
+      ticks: [
+        { afterRace: 1, teamPremium: 7.5, driverPremium: 7.5, unsigned: 3, refusals: [] },
+        {
+          afterRace: 3,
+          teamPremium: -2,
+          driverPremium: -1.5,
+          unsigned: 2,
+          refusals: [{ driverId: "c", teamId: "t2", prestige: 35, bar: 38.5 }],
+        },
+      ],
+      picks: [
+        {
+          ...pick,
+          afterRace: 3,
+          reputation: 44,
+          prestige: 42,
+          teamBar: 41,
+          driverBar: 40.5,
+          bonus: 2,
+        },
+        { ...pick, driverId: "b" },
+      ],
+      sackings: [],
+      unfilled: 0,
+    };
+    const text = marketYearReport({ ...year, turns }, names).join("\n");
+    expect(text).toContain("During the season: signed (1)");
+    expect(text).toContain("After race 1: teams ask +7.5, drivers +7.5; 3 unsigned");
+    expect(text).toContain("After race 3: teams ask -2.0, drivers -1.5; 2 unsigned");
+    expect(text).toMatch(/Team t1 1991\s+Driver a\s+44\.0\s+41\.0\s+42\.0\s+40\.5\s+\+2\.0/);
+    expect(text).toMatch(/Turned down: Driver c \(asks 38\.5\) Team t2 1991 35\.0/);
+    // The tick's pick is not the forced fill's.
+    expect(text).toMatch(/forced fill \(1\)[\s\S]*Team t1 1991\s+Driver b/);
+  });
+
   it("lays out the end of season: the order, each pick, and next season's grid", () => {
     const end = {
       market: {
@@ -189,13 +242,12 @@ describe("marketYearReport", () => {
         { teamId: "t2", prestige: 40, nudge: 3 },
         { teamId: "t1", prestige: 42, nudge: -2.5 },
       ],
-      picks: [
-        { teamId: "t2", driverId: "d", reputation: 30, bonus: 0, penalty: 0, passedOver: "c" },
-      ],
+      picks: [{ ...pick, teamId: "t2", driverId: "d", reputation: 30, passedOver: "c" }],
+      ticks: [],
       sackings: [],
       unfilled: 1,
     };
-    const text = marketYearReport({ ...year, end }, names).join("\n");
+    const text = marketYearReport({ ...year, turns: end }, names).join("\n");
     expect(text).toMatch(/1\s+Team t2 1991\s+40\.0\s+\+3\.0\s+43\.0/);
     expect(text).toMatch(/2\s+Team t1 1991\s+42\.0\s+-2\.5\s+39\.5/);
     expect(text).toMatch(/Team t2 1991\s+Driver d\s+30\.0\s+Driver c/);
@@ -225,13 +277,12 @@ describe("marketYearReport", () => {
     const end = {
       market: { contracts: [], events: [] },
       order: [{ teamId: "t1", prestige: 40, nudge: 0 }],
-      picks: [
-        { teamId: "t1", driverId: "a", reputation: 30, bonus: 4, penalty: 6, passedOver: null },
-      ],
+      picks: [{ ...pick, teamId: "t1", driverId: "a", reputation: 30, bonus: 4, penalty: 6 }],
+      ticks: [],
       sackings: [{ teamId: "t1", driverId: "b", disappointment: 33, odds: 0.4 }],
       unfilled: 0,
     };
-    const text = marketYearReport({ ...year, end }, names).join("\n");
+    const text = marketYearReport({ ...year, turns: end }, names).join("\n");
     expect(text).toMatch(/sacked \(1\)[\s\S]*Team t1 1990\s+Driver b\s+33\.0\s+40%/);
     expect(text).toMatch(/Team t1 1991\s+Driver a\s+30\.0\s+\+4\.0\s+-6\.0/);
   });
@@ -244,7 +295,7 @@ describe("runReport", () => {
       seats: [],
       market: { contracts: [], events: [] },
       unemployed: [],
-      end: null,
+      turns: null,
       disappointment: null,
       soFar: { marks: [], rows: [] },
     };

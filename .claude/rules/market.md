@@ -7,8 +7,8 @@ paths:
 
 # The driver market
 
-The advanced era's market (`packages/engine/src/market`), carried on each `World`.
-The unbuilt rest is `docs/design/era-advanced.md`.
+The advanced era's market (`packages/engine/src/market`) on each `World`; the unbuilt rest
+is `docs/design/era-advanced.md`.
 
 - **The market is the mode, never a run setting**: on in an advanced era (`EraInputs.advanced`),
   recorded as `world.market !== null` and the recipe's `advanced`. Every rebuild of a year
@@ -18,43 +18,43 @@ The unbuilt rest is `docs/design/era-advanced.md`.
   give the year (`marketSeats`). `marketFrom` and `reputationsFrom`, the year before's, are
   inputs every in-place rebuild passes on. Who is without a drive is `unemployedPool`.
 - **Market dice are `marketRng(seed)` only**, never the race stream: the market never
-  moves a race. Every draw is made in id order, so none depends on how a list is ordered.
-- **An event's stamp is `afterRace`**, the races run before it (0 is before race 1). The
-  end of season stamps its moves with the year's race count, on the year that ends.
+  moves a race. Every draw is made in id order, so none depends on how a list is ordered:
+  nudges (kept all season), renewal draws and patience up front, then lengths as signed.
+- **An event's stamp is `afterRace`**, the races run before it (0 is before race 1), on the
+  year it happened in: a tick's moves carry the tick's, the end's the year's race count.
 - **A year's market is `yearMarket`, called once by `createWorld` and once by the report**,
-  both through `marketInputsOf`: `signGrid` (the first year's grid as raced, random
-  lengths), then `endOfSeason` for the next season. Never assemble its inputs twice.
+  both through `marketInputsOf`: `signGrid` (the first year's grid as raced), then
+  `seasonMarket`, read after each race (`MarketTick`, the last as the end). Assemble once.
+- **A signing during the season clears both bars**: what each side expects (the n-th
+  best-reputed free driver, the n-th most prestigious open seat, re-ranked per signing) plus a
+  `premium` falling through the season, a driver's clock run by his patience. Owners settle
+  at the first tick, retirements at the first past `retirementShare`; folds, sackings (on
+  purpose: with no mid-season changes a dropped driver would race on) and the barless forced
+  fill follow the last race.
 - **The year after is seated by contract** (`contractedLineup`, best-reputed first): the
   last step of `baselineSeason`. Null, racing the grid as entered, only when a team's
   contracts don't fill it. The run's first year is history's grid.
 - **Next season's teams and car counts** are its season file's, or under *Teams: The first
   season's teams* the first year's (`nextSeasonTeams`); that setting's fill rule never
   applies under the market.
-- **Who can race next season is the signing pool** (`canRace`): a contracted driver outside
-  it retires. **Owner-drivers** (`Team.owners` in `teams.json`) keep their own team's seat,
-  one season at a time, and are released elsewhere to take it.
-- **The turn order and the renewal bonus are 1-100 points**, added to scaled totals:
-  comparing or nudging a whole total on the scale is fine, a part never is. A team's
-  shortfall is its constructors' place minus its place in the prestige order it opened with.
+- **Who can race next season is the signing pool** (`canRace`); a contracted driver outside
+  it retires. **Owners** (`Team.owners`) hold their own seat a season at a time, freed elsewhere.
+- **The turn order, renewal bonus and bars are 1-100 points** on scaled totals, never on a
+  part. A shortfall is a constructors' place minus the place in the opening prestige order.
 - **Reputation and prestige are one rule a season** (`reputation.ts`): the real seasons
-  before a run (`openingReputations`) and the run's own (`reputationSeason`, the careers
-  files' shape) go through `seasonReputations`, never a second formula. A run's pairings
-  add head-to-heads over every weekend both entered and count in full, scoreless or not
-  (`pairingShare`, `stakeOf`); a real one has points only and keeps its points stake.
-  Its parts (results, titles, duels) stay apart, each fading at its own speed.
-  The parts are raw points; only their total goes on the 1-100 scale (`scaledStanding`).
-  A rookie is read from `Standing.seasons` (seasons with a start), never from a stored flag;
-  their lift scales the season's change to results and duels, never the titles.
-- **Reputation so far is `reputationSoFar`**: the races so far through `seasonReputations`
-  at `seasonConfidence`, each leader holding a `provisionalTitle`. A preview, never a
-  checkpoint; after the last round it is the checkpoint, so the two can never disagree.
-- **Disappointment** (`disappointments`, built in `yearMarket`) is 1-100 points: a duel
-  under what the opening reputations predicted, plus `Contract.signedAt` over the season's
-  `seasonReadings`. `signedAt` is recorded at signing, never rebuilt from old standings.
-- **A sacking is drawn only when its odds are above 0**, so a mild disappointment moves no
-  other draw. The team never re-signs whoever it sacked; an owner is never sacked from his own.
-- **Skill is read once, for the head start**, in the year a driver or team first appears
-  (aged overall, authored car overall), through `marketSkill`. Never read a rating anywhere
-  else in the market: teams judge only what they can see.
+  (`openingReputations`) and the run's (`reputationSeason`) go through `seasonReputations`,
+  never a second formula. A run's pairings add head-to-heads over every weekend both entered,
+  in full, scoreless or not (`pairingShare`, `stakeOf`); a real one has points only. The
+  parts (results, titles, duels) stay apart in raw points, each fading at its own speed;
+  only their total goes on 1-100 (`scaledStanding`). A rookie is read from
+  `Standing.seasons`, never a stored flag; his lift scales results and duels, never titles.
+- **Reputation so far** (`reputationSoFar`) is a preview, never a checkpoint, until the last round.
+- **Disappointment** (`disappointments`, built in `yearMarket` at each reading) is 1-100
+  points: a duel under what the opening reputations predicted, plus `Contract.signedAt`
+  (recorded at signing, never rebuilt) over the season's `seasonReadings`.
+- **A sacking is drawn only when its odds are above 0**, so mild disappointment moves no draw;
+  the team never re-signs whom it sacked, and never sacks an owner from his own.
+- **Skill is read once, for the head start** (`marketSkill`), the year a driver or team
+  first appears. Never read a rating elsewhere in the market: teams judge what they see.
 - **`tools/market` runs the app's own era** (`createWorld`, then `nextEraWorld`), never a
   loop of its own. Its standings tables (`market`, `reputations`) share `standings.ts`.

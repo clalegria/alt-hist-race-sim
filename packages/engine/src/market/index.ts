@@ -5,6 +5,7 @@ export {
   type InSeasonConstants,
   MARKET_CONSTANTS,
   type MarketConstants,
+  type ReservationConstants,
   type RookieConstants,
   type ScaleConstants,
   type SigningConstants,
@@ -17,16 +18,6 @@ export {
   expectedShare,
   sackOdds,
 } from "./disappointment.js";
-export {
-  type EndOfSeason,
-  type EndOfSeasonInputs,
-  endOfSeason,
-  type MarketTeam,
-  type Pick,
-  renewalBonus,
-  type Sacking,
-  type TeamTurn,
-} from "./endOfSeason.js";
 export {
   contractLength,
   contractOf,
@@ -55,4 +46,20 @@ export {
   standingOf,
   type TeammateFigures,
 } from "./reputation.js";
+export {
+  type MarketReading,
+  type MarketTeam,
+  type MarketTick,
+  type Pick,
+  patienceOf,
+  premium,
+  type Refusal,
+  renewalBonus,
+  type Sacking,
+  type SeasonMarket,
+  type SeasonMarketInputs,
+  seasonMarket,
+  type TeamTurn,
+  type TickLog,
+} from "./seasonMarket.js";
 export type { Contract, MarketEvent, MarketState, Seat } from "./types.js";

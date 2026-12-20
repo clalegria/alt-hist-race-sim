@@ -228,6 +228,38 @@ export interface DisappointmentConstants {
   readonly renewalPenalty: number;
 }
 
+/**
+ * Reservation value (`seasonMarket.ts`): the least each side of a signing
+ * takes at a point of the season. Each expects what the ranking gives it, the
+ * n-th best-reputed driver unsigned for next season the n-th most prestigious
+ * seat still open, and asks a premium on top that shrinks as the season runs,
+ * along p^k / (p^k + (1 - p)^k) over the share p of the races run, from its
+ * start to its end. An end below 0 means that, late on, either side takes
+ * less than it expected. Starting values for the author to judge by watching
+ * the market; none is fitted.
+ */
+export interface ReservationConstants {
+  /** How S-shaped the premium's fall is: 1 is a straight line, more holds it high early and drops it late. */
+  readonly steepness: number;
+  /** A driver's premium in prestige points, 1-100, at the first race and after the last. */
+  readonly driverStart: number;
+  readonly driverEnd: number;
+  /** A team's premium in reputation points, 1-100, at the first race and after the last. */
+  readonly teamStart: number;
+  readonly teamEnd: number;
+  /**
+   * How far a driver's patience runs his own clock fast or slow, 0-1: with 0.5
+   * an impatient one is where p × 1.5 would put him, a patient one p × 0.5.
+   * One draw a driver a season.
+   */
+  readonly patienceSpread: number;
+  /**
+   * The share of the season run, 0-1, at which drivers who will not race next
+   * season announce it: the first market tick at or past it.
+   */
+  readonly retirementShare: number;
+}
+
 export interface MarketConstants {
   /**
    * How long a contract the market hands out runs, at the start and at every
@@ -236,6 +268,7 @@ export interface MarketConstants {
    */
   readonly contractLengthWeights: readonly number[];
   readonly signing: SigningConstants;
+  readonly reservation: ReservationConstants;
   /** A driver's reputation, from results, titles and team-mates. */
   readonly reputation: StandingConstants;
   readonly duels: DuelConstants;
@@ -254,6 +287,15 @@ export const MARKET_CONSTANTS: MarketConstants = {
     renewalBonus: 10,
     renewalLeanPerPlace: 0.25,
     renewalMinLean: 0.5,
+  },
+  reservation: {
+    steepness: 2,
+    driverStart: 8,
+    driverEnd: -4,
+    teamStart: 8,
+    teamEnd: -4,
+    patienceSpread: 0.5,
+    retirementShare: 0.5,
   },
   reputation: {
     unknown: 22,

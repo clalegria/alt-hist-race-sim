@@ -145,7 +145,7 @@ function marketYear(world: World): MarketYear {
     seats: world.field.map(({ driverId, teamId }) => ({ driverId, teamId })),
     market: world.market,
     unemployed: unemployedPool(world),
-    end: year?.end ?? null,
+    turns: year?.turns ?? null,
     disappointment: year?.disappointment ?? null,
     soFar: soFarOf(world),
   };

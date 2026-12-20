@@ -114,8 +114,6 @@ What follows is only what stays advanced.
   feature.
 - **DECIDED** — No car adjustment in reputation or prestige: success in a great car
   counts in full.
-- **PROPOSED** — **Team prestige** is what drivers rank teams by. It already orders the
-  signing cascade (built, `.claude/rules/market.md`).
 
 ## 5. Contracts
 
@@ -141,25 +139,19 @@ What follows is only what stays advanced.
 | **Mid-late season** | The frenzy. Dominant teams pick first; freed seats cascade down the grid. Power sits with teams; drivers rarely accept less than the best available (long-tenured drivers wanting a new challenge are the exception). |
 | **End of season** | Late twists — surprise sackings, retirements, folds — then **everything resolves**. Game mode: several negotiation turns; a player still short of a driver when everyone else is done signs from the unemployed pool. |
 
-- **PROPOSED** — Two mechanisms drive the timeline rather than a script per phase:
-  1. **Pecking order.** Whenever seats are filled, teams act in prestige order, nudged at
-     random. That *is* the domino effect. Built for the end of season (`market.md`).
-  2. **Reservation value.** Each driver's running estimate of the best seat they can
-     expect; they accept only offers that clear it. It **decays** as the season goes on
-     and seats fill — early, drivers gamble; late, they cave. The decay curve is the main
-     dial on silly-season chaos.
-
-  Early, the bars are high and nobody signs; rumours show *candidate* open seats. Mid,
-  only the tails move: clear keepers renew, clear underperformers go. Mid-late, holdouts
-  collapse and the cascade runs. At the end a **forced-resolution backstop** drops every
-  bar to the floor and fills each remaining seat, the unemployed pool last, so no seat is
-  empty at the start of a season. A great driver can occasionally be buried — signed
-  early by a mid team, then locked in while top seats open later; reputation corrects it
-  over seasons, and a slower decay makes it rarer.
-- **OPEN** — The decay curve's shape and inputs: **prototype and eyeball this first**,
-  everything else keys off it. How market ticks map to rounds, with calendars from about
-  seven rounds to twenty-four. Rumour generation and resolution, and how many late shocks.
-  The odds of a "new challenge" move.
+- **DECIDED** — Built (`.claude/rules/market.md`): no script per phase, only the pecking
+  order and a **reservation value** on both sides. A driver expects the seat his rank among
+  the unsigned gives him, a team the driver its rank among the open seats gives it; each asks
+  a premium on top that falls along an S-curve over the share of the season run, below 0
+  late on; each driver's patience, one draw a season, runs his clock fast or slow. The
+  market ticks after every race, so short and long calendars follow one curve.
+  Retirements are announced mid-season, so their seats join the cascade; folds stay a
+  late twist. Its numbers are starting values for the author to judge in the report.
+- **DECIDED** — Sackings stay after the last race while drivers never change mid-season:
+  dropping a driver with years left on his contract, then letting him race on, makes no
+  sense. Revisit if mid-season driver changes come.
+- **OPEN** — Rumour generation and resolution, how many late shocks, and the odds of a "new
+  challenge" move (step 9).
 
 ## 7. Unemployment and talent supply
 
@@ -247,7 +239,7 @@ What follows is only what stays advanced.
    that proves the cascade. Built.
 5. Form from season results: reputation so far, disappointment, end-of-season sackings.
    Built.
-6. Reservation value and its decay; signings spread across the season's phases.
+6. Reservation value and its decay; signings spread across the season's phases. Built.
 7. The retirement setting and involuntary retirement.
 8. The careers setting and `adaptability`.
 9. Rumours and late-season shocks.

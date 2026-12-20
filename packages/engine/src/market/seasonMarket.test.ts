@@ -5,15 +5,18 @@ import {
   type DisappointmentConstants,
   MARKET_CONSTANTS,
   type MarketConstants,
+  type ReservationConstants,
   type SigningConstants,
 } from "./constants.js";
-import {
-  type EndOfSeasonInputs,
-  endOfSeason,
-  type MarketTeam,
-  renewalBonus,
-} from "./endOfSeason.js";
 import { contractOf } from "./market.js";
+import {
+  type MarketTeam,
+  patienceOf,
+  premium,
+  renewalBonus,
+  type SeasonMarketInputs,
+  seasonMarket,
+} from "./seasonMarket.js";
 import type { Contract, MarketState } from "./types.js";
 
 /** A generator that returns `value` on every draw. */
@@ -74,8 +77,8 @@ function state(contracts: readonly Contract[] = []): MarketState {
 function inputs(
   teams: readonly MarketTeam[],
   drivers: Record<string, number>,
-  owners: EndOfSeasonInputs["owners"] = [],
-): EndOfSeasonInputs {
+  owners: SeasonMarketInputs["owners"] = [],
+): SeasonMarketInputs {
   return { year: YEAR, afterRace: 7, teams, drivers, owners };
 }
 
@@ -90,9 +93,9 @@ function kinds(market: MarketState, driverId: string): string[] {
   return market.events.filter((e) => e.driverId === driverId).map((e) => e.kind);
 }
 
-describe("endOfSeason: retirement", () => {
+describe("seasonMarket: retirement", () => {
   it("cuts a retiree's contract into next season to end this year and logs it", () => {
-    const { market } = endOfSeason(
+    const { market } = seasonMarket(
       state([deal("senna", "mclaren", 1999, 2003)]),
       inputs([team("mclaren", 1)], { prost: 50 }),
       fixed(0.5),
@@ -112,7 +115,7 @@ describe("endOfSeason: retirement", () => {
   });
 
   it("removes a retiree's contract that starts next year", () => {
-    const { market } = endOfSeason(
+    const { market } = seasonMarket(
       state([deal("senna", "mclaren", NEXT, NEXT + 1)]),
       inputs([team("mclaren", 1)], { prost: 50 }),
       fixed(0.5),
@@ -123,7 +126,7 @@ describe("endOfSeason: retirement", () => {
   });
 
   it("retires a missing driver whose contract just ends", () => {
-    const { market } = endOfSeason(
+    const { market } = seasonMarket(
       state([deal("senna", "mclaren", 1998, YEAR)]),
       inputs([team("mclaren", 1)], { prost: 50 }),
       fixed(0.5),
@@ -133,7 +136,7 @@ describe("endOfSeason: retirement", () => {
   });
 
   it("does not retire anyone who is still available", () => {
-    const { market } = endOfSeason(
+    const { market } = seasonMarket(
       state([deal("senna", "mclaren", 1998, YEAR)]),
       inputs([team("mclaren", 1)], { senna: 50 }),
       fixed(0.5),
@@ -143,13 +146,13 @@ describe("endOfSeason: retirement", () => {
   });
 });
 
-describe("endOfSeason: owner-drivers", () => {
+describe("seasonMarket: owner-drivers", () => {
   const teams = [team("ferrari", 1), team("mclaren", 1)];
   const drivers = { enzo: 10, prost: 90 };
   const owners = [{ driverId: "enzo", teamId: "ferrari" }];
 
   it("releases an owner from his other team and signs him for one season, as signed", () => {
-    const { market } = endOfSeason(
+    const { market } = seasonMarket(
       state([deal("enzo", "mclaren", 1999, 2003)]),
       inputs(teams, drivers, owners),
       fixed(0.5),
@@ -174,7 +177,7 @@ describe("endOfSeason: owner-drivers", () => {
   });
 
   it("renews an owner whose contract this year was with his own team", () => {
-    const { market } = endOfSeason(
+    const { market } = seasonMarket(
       state([deal("enzo", "ferrari", 1999, YEAR)]),
       inputs(teams, drivers, owners),
       fixed(0.5),
@@ -188,7 +191,7 @@ describe("endOfSeason: owner-drivers", () => {
   });
 
   it("ignores an owner who is not in the drivers", () => {
-    const { market } = endOfSeason(
+    const { market } = seasonMarket(
       state(),
       inputs(teams, { prost: 90 }, owners),
       fixed(0.5),
@@ -198,7 +201,7 @@ describe("endOfSeason: owner-drivers", () => {
   });
 
   it("ignores an owner whose team is not racing", () => {
-    const { market } = endOfSeason(
+    const { market } = seasonMarket(
       state(),
       inputs([team("mclaren", 1)], drivers, owners),
       fixed(0.5),
@@ -210,9 +213,9 @@ describe("endOfSeason: owner-drivers", () => {
   });
 });
 
-describe("endOfSeason: folding and shrinking", () => {
+describe("seasonMarket: folding and shrinking", () => {
   it("releases every driver of a team that is not racing next season", () => {
-    const { market } = endOfSeason(
+    const { market } = seasonMarket(
       state([deal("senna", "lotus", 1999, 2003), deal("prost", "lotus", NEXT, NEXT + 1)]),
       inputs([team("ferrari", 2)], { senna: 50, prost: 60 }),
       fixed(0.5),
@@ -229,7 +232,7 @@ describe("endOfSeason: folding and shrinking", () => {
 
   it("keeps the owner first, then the best reputed, when a team has too many contracts", () => {
     const contracts = ["owner", "high", "mid", "low"].map((id) => deal(id, "ferrari", 1999, 2003));
-    const { market, unfilled } = endOfSeason(
+    const { market, unfilled } = seasonMarket(
       state(contracts),
       inputs([team("ferrari", 2)], { owner: 5, high: 90, mid: 60, low: 20 }, [
         { driverId: "owner", teamId: "ferrari" },
@@ -247,11 +250,11 @@ describe("endOfSeason: folding and shrinking", () => {
   });
 });
 
-describe("endOfSeason: pecking order", () => {
+describe("seasonMarket: pecking order", () => {
   const drivers = { a1: 90, a2: 80, a3: 70, a4: 60 };
 
   it("lets the higher prestige sign first, and a team fill all its seats before the next", () => {
-    const { order, picks } = endOfSeason(
+    const { order, picks } = seasonMarket(
       state(),
       inputs([team("low", 2, 30), team("high", 2, 80)], drivers),
       fixed(0.5),
@@ -266,7 +269,7 @@ describe("endOfSeason: pecking order", () => {
 
   it("can put a lower-prestige team first when the noise is large enough", () => {
     // Draws go in team id order: "a" gets the lowest nudge, "b" the highest.
-    const { order } = endOfSeason(
+    const { order } = seasonMarket(
       state(),
       inputs([team("a", 1, 50), team("b", 1, 49)], { x: 10, y: 20 }),
       sequence([0, 1]),
@@ -278,13 +281,13 @@ describe("endOfSeason: pecking order", () => {
   });
 });
 
-describe("endOfSeason: renewal bonus", () => {
+describe("seasonMarket: renewal bonus", () => {
   const contracts = [deal("inc", "ferrari", 1999, YEAR)];
   const drivers = { inc: 50, ext: 55 };
   const teams = [team("ferrari", 1)];
 
   it("lets a team's own expiring driver beat a better-reputed free one when the bonus is large", () => {
-    const { market, picks } = endOfSeason(
+    const { market, picks } = seasonMarket(
       state(contracts),
       inputs(teams, drivers),
       fixed(0.999_999),
@@ -298,7 +301,7 @@ describe("endOfSeason: renewal bonus", () => {
   });
 
   it("signs the better-reputed driver when there is no bonus to overcome the gap", () => {
-    const { market, picks } = endOfSeason(
+    const { market, picks } = seasonMarket(
       state(contracts),
       inputs(teams, drivers),
       fixed(0.999_999),
@@ -309,7 +312,7 @@ describe("endOfSeason: renewal bonus", () => {
   });
 
   it("gives a bonus of 0 to anyone who is not the team's own driver", () => {
-    const { picks } = endOfSeason(
+    const { picks } = seasonMarket(
       state([deal("inc", "mclaren", 1999, YEAR)]),
       inputs([team("ferrari", 1), team("mclaren", 0)], drivers),
       fixed(0.999_999),
@@ -343,11 +346,11 @@ describe("renewalBonus", () => {
   });
 });
 
-describe("endOfSeason: forced resolution and contract lengths", () => {
+describe("seasonMarket: forced resolution and contract lengths", () => {
   it("fills every seat while anyone is free", () => {
     const teams = [team("a", 2, 60), team("b", 3, 40)];
     const drivers = { d1: 10, d2: 20, d3: 30, d4: 40, d5: 50, d6: 60, d7: 70 };
-    const { market, unfilled, picks } = endOfSeason(
+    const { market, unfilled, picks } = seasonMarket(
       state(),
       inputs(teams, drivers),
       createRng(11),
@@ -365,7 +368,7 @@ describe("endOfSeason: forced resolution and contract lengths", () => {
   it("counts the seats left over when fewer drivers are free than seats", () => {
     const teams = [team("a", 2, 60), team("b", 2, 40)];
     const drivers = { d1: 10, d2: 20, d3: 30 };
-    const { market, unfilled } = endOfSeason(
+    const { market, unfilled } = seasonMarket(
       state(),
       inputs(teams, drivers),
       createRng(11),
@@ -379,7 +382,7 @@ describe("endOfSeason: forced resolution and contract lengths", () => {
 
   it("gives every signing a length the weights allow", () => {
     const weights = [1, 1, 1];
-    const { market, picks } = endOfSeason(
+    const { market, picks } = seasonMarket(
       state(),
       inputs([team("a", 8)], Object.fromEntries(Array.from({ length: 8 }, (_, i) => [`d${i}`, i]))),
       createRng(5),
@@ -394,7 +397,7 @@ describe("endOfSeason: forced resolution and contract lengths", () => {
   });
 
   it("runs every signing for the one length the weights give", () => {
-    const { market } = endOfSeason(
+    const { market } = seasonMarket(
       state(),
       inputs([team("a", 3)], { d1: 10, d2: 20, d3: 30 }),
       createRng(5),
@@ -407,10 +410,10 @@ describe("endOfSeason: forced resolution and contract lengths", () => {
   });
 });
 
-describe("endOfSeason: contracts already covering next season", () => {
+describe("seasonMarket: contracts already covering next season", () => {
   it("keeps them and signs only the open seats", () => {
     const held = deal("senna", "ferrari", 1999, 2003);
-    const { market, picks } = endOfSeason(
+    const { market, picks } = seasonMarket(
       state([held]),
       inputs([team("ferrari", 2, 80)], { senna: 10, prost: 90, mansell: 50 }),
       fixed(0.5),
@@ -426,7 +429,7 @@ describe("endOfSeason: contracts already covering next season", () => {
   });
 
   it("does not hand a signed driver to a second team", () => {
-    const { market } = endOfSeason(
+    const { market } = seasonMarket(
       state([deal("senna", "ferrari", 1999, 2003)]),
       inputs([team("ferrari", 1, 20), team("mclaren", 1, 90)], { senna: 99, prost: 10 }),
       fixed(0.5),
@@ -437,7 +440,7 @@ describe("endOfSeason: contracts already covering next season", () => {
   });
 });
 
-describe("endOfSeason: determinism", () => {
+describe("seasonMarket: determinism", () => {
   const contracts = [
     deal("d1", "a", 1999, YEAR),
     deal("d2", "b", 1999, YEAR),
@@ -450,8 +453,13 @@ describe("endOfSeason: determinism", () => {
   const wide = config({ orderNoise: 20 });
 
   it("gives the same result for the same inputs and seed", () => {
-    const first = endOfSeason(state(contracts), inputs(teams, drivers, owners), createRng(9), wide);
-    const second = endOfSeason(
+    const first = seasonMarket(
+      state(contracts),
+      inputs(teams, drivers, owners),
+      createRng(9),
+      wide,
+    );
+    const second = seasonMarket(
       state(contracts),
       inputs(teams, drivers, owners),
       createRng(9),
@@ -461,8 +469,13 @@ describe("endOfSeason: determinism", () => {
   });
 
   it("does not depend on the order teams or drivers are listed in", () => {
-    const first = endOfSeason(state(contracts), inputs(teams, drivers, owners), createRng(9), wide);
-    const shuffled = endOfSeason(
+    const first = seasonMarket(
+      state(contracts),
+      inputs(teams, drivers, owners),
+      createRng(9),
+      wide,
+    );
+    const shuffled = seasonMarket(
       state(contracts),
       inputs(
         [...teams].reverse(),
@@ -476,7 +489,7 @@ describe("endOfSeason: determinism", () => {
   });
 });
 
-describe("endOfSeason: sackings", () => {
+describe("seasonMarket: sackings", () => {
   const teams = [team("ferrari", 1), team("mclaren", 1)];
   const drivers = { flop: 60, spare: 40 };
   const held = [deal("flop", "ferrari", 1999, 2003)];
@@ -484,7 +497,7 @@ describe("endOfSeason: sackings", () => {
   const bad = { flop: sackFull };
 
   it("sacks a driver under contract whose odds the draw falls under, and logs it", () => {
-    const { market, sackings } = endOfSeason(
+    const { market, sackings } = seasonMarket(
       state(held),
       { ...inputs(teams, drivers), disappointment: bad },
       fixed(0),
@@ -505,7 +518,7 @@ describe("endOfSeason: sackings", () => {
   });
 
   it("never signs him back at the team that sacked him, though another team may", () => {
-    const { market } = endOfSeason(
+    const { market } = seasonMarket(
       state(held),
       { ...inputs(teams, drivers), disappointment: bad },
       fixed(0),
@@ -516,7 +529,7 @@ describe("endOfSeason: sackings", () => {
   });
 
   it("keeps him when the draw clears the odds", () => {
-    const { sackings, market } = endOfSeason(
+    const { sackings, market } = seasonMarket(
       state(held),
       { ...inputs(teams, drivers), disappointment: bad },
       fixed(0.999_999),
@@ -528,7 +541,7 @@ describe("endOfSeason: sackings", () => {
 
   it("draws nothing for a mild disappointment, so the other draws do not move", () => {
     const run = (disappointment: Record<string, number>) =>
-      endOfSeason(
+      seasonMarket(
         state(held),
         { ...inputs(teams, { ...drivers, other: 50 }), disappointment },
         sequence([0.1, 0.7, 0.3, 0.9, 0.2]),
@@ -538,7 +551,7 @@ describe("endOfSeason: sackings", () => {
   });
 
   it("never sacks an owner-driver from his own team", () => {
-    const { sackings } = endOfSeason(
+    const { sackings } = seasonMarket(
       state([deal("enzo", "ferrari", 1999, YEAR)]),
       {
         ...inputs(teams, { enzo: 10, spare: 40 }, [{ driverId: "enzo", teamId: "ferrari" }]),
@@ -551,14 +564,14 @@ describe("endOfSeason: sackings", () => {
   });
 });
 
-describe("endOfSeason: disappointment at renewal", () => {
+describe("seasonMarket: disappointment at renewal", () => {
   const contracts = [deal("inc", "ferrari", 1999, YEAR)];
   const drivers = { inc: 50, ext: 45 };
   const teams = [team("ferrari", 1)];
 
   it("takes it off the team's own expiring driver, who can lose the seat to a lower-reputed one", () => {
     const run = (disappointment: Record<string, number>) =>
-      endOfSeason(
+      seasonMarket(
         state(contracts),
         { ...inputs(teams, drivers), disappointment },
         fixed(0.5),
@@ -570,7 +583,7 @@ describe("endOfSeason: disappointment at renewal", () => {
   });
 
   it("records the penalty a renewal still carried", () => {
-    const { picks } = endOfSeason(
+    const { picks } = seasonMarket(
       state(contracts),
       { ...inputs(teams, drivers), disappointment: { inc: 2 } },
       fixed(0.5),
@@ -581,7 +594,7 @@ describe("endOfSeason: disappointment at renewal", () => {
   });
 
   it("records the reputation each new contract was signed at", () => {
-    const { market } = endOfSeason(
+    const { market } = seasonMarket(
       state(contracts),
       inputs(teams, drivers),
       fixed(0.5),
@@ -589,5 +602,205 @@ describe("endOfSeason: disappointment at renewal", () => {
     );
     const signed = contractOf(market.contracts, "inc", NEXT);
     expect(signed?.signedAt).toBe(drivers.inc);
+  });
+});
+
+/** Our own reservation values: bars at exactly what each side expects. */
+const RESERVATION: ReservationConstants = {
+  steepness: 2,
+  driverStart: 0,
+  driverEnd: 0,
+  teamStart: 0,
+  teamEnd: 0,
+  patienceSpread: 0.5,
+  retirementShare: 0.5,
+};
+
+function withBars(
+  reservation: Partial<ReservationConstants> = {},
+  signing: Partial<SigningConstants> = {},
+): MarketConstants {
+  return { ...config(signing), reservation: { ...RESERVATION, ...reservation } };
+}
+
+/** The season's inputs with a tick after every race but the last, each seeing the end's figures. */
+function ticking(base: SeasonMarketInputs): SeasonMarketInputs {
+  const ticks = Array.from({ length: base.afterRace - 1 }, (_, index) => ({
+    afterRace: index + 1,
+    teams: base.teams,
+    drivers: base.drivers,
+    ...(base.disappointment === undefined ? {} : { disappointment: base.disappointment }),
+  }));
+  return { ...base, ticks };
+}
+
+describe("premium and patience", () => {
+  it("falls from its start to its end, never turning back", () => {
+    const shares = Array.from({ length: 11 }, (_, index) => index / 10);
+    const values = shares.map((share) => premium(share, 8, -4, RESERVATION));
+    expect(values[0]).toBe(8);
+    expect(values.at(-1)).toBe(-4);
+    for (let index = 1; index < values.length; index += 1) {
+      expect(values[index]).toBeLessThanOrEqual(values[index - 1] ?? 0);
+    }
+    // The S-curve is symmetric: half-way is half-way.
+    expect(premium(0.5, 8, -4, RESERVATION)).toBeCloseTo(2);
+  });
+
+  it("holds high early and drops late, more so the steeper it is", () => {
+    const gentle = premium(0.2, 10, 0, { ...RESERVATION, steepness: 1 });
+    const steep = premium(0.2, 10, 0, { ...RESERVATION, steepness: 3 });
+    expect(steep).toBeGreaterThan(gentle);
+  });
+
+  it("runs a driver's clock between 1 - spread and 1 + spread", () => {
+    expect(patienceOf(0, RESERVATION)).toBeCloseTo(1 - RESERVATION.patienceSpread);
+    expect(patienceOf(0.5, RESERVATION)).toBe(1);
+    expect(patienceOf(1, RESERVATION)).toBeCloseTo(1 + RESERVATION.patienceSpread);
+  });
+});
+
+describe("seasonMarket: during the season", () => {
+  const teams = [team("big", 1, 80), team("mid", 1, 60), team("small", 1, 40)];
+  const drivers = { ace: 90, good: 70, fair: 50, slow: 30 };
+
+  it("signs nobody while both sides ask more than anyone can give", () => {
+    const { picks, ticks } = seasonMarket(
+      state(),
+      ticking(inputs(teams, drivers)),
+      fixed(0.5),
+      withBars({ driverStart: 50, driverEnd: 50, teamStart: 50, teamEnd: 50 }),
+    );
+    expect(ticks.length).toBe(6);
+    expect(picks.every((pick) => pick.afterRace === 7)).toBe(true);
+    expect(picks.length).toBe(teams.length);
+  });
+
+  it("signs by rank at the first tick when each side asks exactly what it expects", () => {
+    const { picks, market } = seasonMarket(
+      state(),
+      ticking(inputs(teams, drivers)),
+      fixed(0.5),
+      withBars(),
+    );
+    expect(picks.map((pick) => [pick.afterRace, pick.teamId, pick.driverId])).toEqual([
+      [1, "big", "ace"],
+      [1, "mid", "good"],
+      [1, "small", "fair"],
+    ]);
+    const stamps = market.events.filter((e) => e.kind === "signed").map((e) => e.afterRace);
+    expect(stamps).toEqual([1, 1, 1]);
+  });
+
+  it("only signs where the team rates the driver at its bar and the seat clears his", () => {
+    const { picks } = seasonMarket(
+      state([deal("good", "mid", 1999, YEAR)]),
+      ticking(inputs(teams, drivers)),
+      fixed(0.3),
+      withBars({ driverStart: 6, driverEnd: -6, teamStart: 6, teamEnd: -6 }),
+    );
+    const during = picks.filter((pick) => pick.afterRace < 7);
+    expect(during.length).toBeGreaterThan(0);
+    for (const pick of during) {
+      expect(pick.reputation + pick.bonus - pick.penalty).toBeGreaterThanOrEqual(
+        pick.teamBar ?? Number.NEGATIVE_INFINITY,
+      );
+      expect(pick.prestige).toBeGreaterThanOrEqual(pick.driverBar ?? Number.NEGATIVE_INFINITY);
+    }
+  });
+
+  it("lets a driver hold out for the seat he expects, turning a lesser one down", () => {
+    // The nudges, drawn in team id order, send small first.
+    const { picks, ticks } = seasonMarket(
+      state(),
+      ticking(inputs([team("big", 1, 80), team("small", 1, 40)], { ace: 90, slow: 30 })),
+      sequence([0, 1]),
+      withBars({}, { orderNoise: 50 }),
+    );
+    expect(ticks[0]?.refusals).toEqual([
+      { driverId: "ace", teamId: "small", prestige: 40, bar: 80 },
+    ]);
+    expect(picks.map((pick) => [pick.afterRace, pick.teamId, pick.driverId])).toEqual([
+      [1, "small", "slow"],
+      [1, "big", "ace"],
+    ]);
+  });
+
+  it("signs an impatient driver earlier than a patient one", () => {
+    const at = (draw: number) =>
+      seasonMarket(
+        state(),
+        ticking({ ...inputs([team("only", 1, 50)], { solo: 50 }), afterRace: 10 }),
+        fixed(draw),
+        withBars({ driverStart: 10, driverEnd: -10, teamStart: -100, teamEnd: -100 }),
+      ).picks[0]?.afterRace ?? 0;
+    expect(at(0.999)).toBeLessThan(at(0));
+  });
+
+  it("announces a retirement at the first tick past its share of the season, and fills the seat", () => {
+    const { market, picks } = seasonMarket(
+      state([deal("old", "big", 1999, NEXT)]),
+      ticking({ ...inputs([team("big", 1, 80)], { young: 60 }), afterRace: 10 }),
+      fixed(0.5),
+      withBars({ retirementShare: 0.45 }),
+    );
+    const retired = market.events.find((e) => e.kind === "retired");
+    expect(retired?.afterRace).toBe(5);
+    expect(contractOf(market.contracts, "old", NEXT)).toBeUndefined();
+    expect(picks[0]).toMatchObject({ afterRace: 5, teamId: "big", driverId: "young" });
+  });
+
+  it("holds an owner's seat from the first tick, so nobody else is signed to it", () => {
+    const { market, picks } = seasonMarket(
+      state(),
+      ticking(
+        inputs([team("own", 1, 70)], { owner: 20, star: 90 }, [
+          { driverId: "owner", teamId: "own" },
+        ]),
+      ),
+      fixed(0.5),
+      withBars(),
+    );
+    expect(picks).toEqual([]);
+    expect(contractOf(market.contracts, "owner", NEXT)?.teamId).toBe("own");
+    expect(market.events.find((e) => e.driverId === "owner")?.afterRace).toBe(1);
+  });
+
+  it("still sacks only after the last race", () => {
+    const { market } = seasonMarket(
+      state([deal("flop", "big", 1999, NEXT + 1)]),
+      ticking({
+        ...inputs([team("big", 1, 80)], { flop: 50, spare: 40 }),
+        disappointment: { flop: DISAPPOINTMENT.sackFull * 2 },
+      }),
+      fixed(0),
+      withBars(),
+    );
+    const sacked = market.events.find((e) => e.kind === "sacked");
+    expect(sacked?.afterRace).toBe(7);
+  });
+
+  it("does not depend on the order the teams and drivers are listed in", () => {
+    const run = (reversed: boolean) => {
+      const listed = reversed ? [...teams].reverse() : teams;
+      const pool = Object.fromEntries(
+        reversed ? Object.entries(drivers).reverse() : Object.entries(drivers),
+      );
+      return seasonMarket(
+        state([deal("good", "mid", 1999, YEAR)]),
+        ticking(inputs(listed, pool)),
+        createRng(11),
+        withBars({ driverStart: 5, driverEnd: -5, teamStart: 5, teamEnd: -5 }, { orderNoise: 5 }),
+      );
+    };
+    expect(run(true).market).toEqual(run(false).market);
+  });
+
+  it("runs only the end when given no ticks", () => {
+    const base = inputs(teams, drivers);
+    const run = (withTicks: SeasonMarketInputs) =>
+      seasonMarket(state(), withTicks, createRng(3), withBars()).market;
+    expect(run({ ...base, ticks: [] })).toEqual(run(base));
+    expect(run(base).events.every((e) => e.afterRace === 7)).toBe(true);
   });
 });

@@ -7,11 +7,18 @@
 import { FIRST_AUTHORED_SEASON } from "@alt-hist/data";
 import { contractOf, coversSeason } from "@alt-hist/engine";
 import { describe, expect, it } from "vitest";
-import { unemployedPool } from "../lib/market.js";
+import { unemployedPool, yearMarket } from "../lib/market.js";
 import { HISTORICAL_SETTINGS, type RunSettings } from "../lib/run-settings.js";
 import { nextEraYear } from "../lib/seasons.js";
 import { recipeOf, runFromRecipe } from "./recipe.js";
-import { createWorld, ERA_RATING_MODE, nextEraWorld, type Run, type World } from "./season.js";
+import {
+  createWorld,
+  ERA_RATING_MODE,
+  marketInputsOf,
+  nextEraWorld,
+  type Run,
+  type World,
+} from "./season.js";
 
 const YEAR = FIRST_AUTHORED_SEASON;
 const SEED = 11;
@@ -192,18 +199,38 @@ describe("the end-of-season market", () => {
     }
   });
 
-  it("logs its moves after the season's last race, for the year that follows", () => {
+  it("logs its moves during the season, sackings after its last race, for the year that follows", () => {
     for (const world of years) {
+      const rounds = world.season.races.length;
       const late = world.market?.events.filter((event) => event.afterRace > 0) ?? [];
       expect(late.length).toBeGreaterThan(0);
       for (const event of late) {
-        expect(event.afterRace).toBe(world.season.races.length);
+        expect(event.afterRace).toBeLessThanOrEqual(rounds);
+        if (event.kind === "sacked") {
+          expect(event.afterRace).toBe(rounds);
+        }
         if (event.kind === "signed" || event.kind === "renewed") {
           expect(event.lastSeason).toBeGreaterThan(world.year);
         } else {
           expect(event.lastSeason).toBe(world.year);
         }
       }
+    }
+  });
+
+  it("reads the market after every race but the last, and stores what those turns signed", () => {
+    for (const world of years) {
+      if (world.reputations === null || nextEraYear(world.year) === null) {
+        continue;
+      }
+      const { turns, market } = yearMarket(
+        marketInputsOf({ ...world, reputations: world.reputations }),
+      );
+      const rounds = world.season.races.length;
+      expect(turns?.ticks.map((tick) => tick.afterRace)).toEqual(
+        Array.from({ length: rounds - 1 }, (_, index) => index + 1),
+      );
+      expect(market).toEqual(world.market);
     }
   });
 

@@ -31,11 +31,11 @@ import {
   type Disappointment,
   disappointments,
   driversTitleClinchedBy,
-  type EndOfSeason,
-  endOfSeason,
   MARKET_CONSTANTS,
+  type MarketReading,
   type MarketState,
   type MarketTeam,
+  type MarketTick,
   marketRng,
   newcomer,
   type PointsScale,
@@ -46,6 +46,7 @@ import {
   type Reputations,
   reputationsBefore,
   type SeasonFigures,
+  type SeasonMarket,
   type SeasonResult,
   type Seat,
   type SkillOf,
@@ -53,6 +54,7 @@ import {
   type StandingConstants,
   scaledStanding,
   seasonConfidence,
+  seasonMarket,
   seasonReadings,
   seasonReputations,
   signGrid,
@@ -348,14 +350,15 @@ export interface YearMarketInputs {
 /**
  * The year's market: the grid as raced signed into it (`signGrid`, which in
  * any year after the first finds everyone already signed), then, when the
- * run has a next season, its end of season (`endOfSeason`). One function for
- * the world and the report, so the report's log of the turns is the turns
- * the world took.
+ * run has a next season, the season's market (`seasonMarket`): a reading
+ * after each race but the last, from reputation so far, then the end's. One
+ * function for the world and the report, so the report's log of the turns
+ * is the turns the world took.
  */
 export function yearMarket(inputs: YearMarketInputs): {
   readonly market: MarketState;
-  readonly end: EndOfSeason | null;
-  /** Each driver's disappointment with the season run, null with no end of season. */
+  readonly turns: SeasonMarket | null;
+  /** Each driver's disappointment with the season run, null with no next season. */
   readonly disappointment: Readonly<Record<string, Disappointment>> | null;
 } {
   const { year, before, after, nextTeams } = inputs;
@@ -366,61 +369,78 @@ export function yearMarket(inputs: YearMarketInputs): {
   const rng = marketRng(inputs.seed);
   const signed = signGrid(inputs.marketFrom, inputs.seats, year, opening, rng);
   if (nextTeams === null) {
-    return { market: signed, end: null, disappointment: null };
+    return { market: signed, turns: null, disappointment: null };
   }
   const next = year + 1;
-
-  const season = reputationSeason(year, inputs.season, inputs.points);
-  const raced = Object.keys(season.drivers);
-  const disappointment = disappointments({
-    season,
-    opening: Object.fromEntries(raced.map((driverId) => [driverId, opening(driverId)])),
-    readings: seasonReadings(season, after),
-    signedAt: Object.fromEntries(
-      signed.contracts
-        .filter((contract) => coversSeason(contract, year))
-        .map((contract) => [contract.driverId, contract.signedAt]),
-    ),
-    confidence: 1,
-  });
-
-  // The prestige order the season opened with, against where it finished.
-  const finishedOrder = constructorStandings(inputs.season, inputs.points).map((row) => row.teamId);
+  const rounds = inputs.season.races.length;
+  const pool = canRace(next, inputs.pool);
+  const signedAt = Object.fromEntries(
+    signed.contracts
+      .filter((contract) => coversSeason(contract, year))
+      .map((contract) => [contract.driverId, contract.signedAt]),
+  );
   const openedWith = (teamId: string) =>
     standingOf(before.teams[teamId] ?? newcomer(skill.team(teamId, year), prestige));
-  const prestigePlace = new Map(
-    [...finishedOrder]
-      .sort((a, b) => openedWith(b) - openedWith(a) || (a < b ? -1 : 1))
-      .map((teamId, index) => [teamId, index + 1]),
-  );
-  const teamsNext: MarketTeam[] = nextTeams.map(({ teamId, seats }) => {
-    const finished = finishedOrder.indexOf(teamId);
-    return {
-      teamId,
-      seats,
-      prestige: scaled(after.teams[teamId], () => skill.team(teamId, next), prestige),
-      shortfall: finished < 0 ? 0 : finished + 1 - (prestigePlace.get(teamId) ?? finished + 1),
-    };
-  });
-  const driversNext = Object.fromEntries(
-    canRace(next, inputs.pool).map((driverId) => [
-      driverId,
-      scaled(after.drivers[driverId], () => skill.driver(driverId, next), reputation),
-    ]),
-  );
-  const end = endOfSeason(
-    signed,
-    {
-      year,
-      afterRace: inputs.season.races.length,
-      teams: teamsNext,
-      drivers: driversNext,
-      owners: ownerSeats(next),
+
+  /** What the market sees after `racesRun` races: standings so far, and disappointment so far. */
+  const readingAt = (racesRun: number) => {
+    const sofar =
+      racesRun >= rounds
+        ? inputs.season
+        : { ...inputs.season, races: inputs.season.races.slice(0, racesRun) };
+    const season = reputationSeason(year, sofar, inputs.points, rounds);
+    const standings =
+      racesRun >= rounds
+        ? after
+        : reputationSoFar(year, sofar, rounds, inputs.points, before, inputs.mode);
+    const raced = Object.keys(season.drivers);
+    const disappointment = disappointments({
+      season,
+      opening: Object.fromEntries(raced.map((driverId) => [driverId, opening(driverId)])),
+      readings: seasonReadings(season, standings),
+      signedAt,
+      confidence: seasonConfidence(racesRun, rounds),
+    });
+    // The prestige order the season opened with, against where it stands.
+    const standingOrder = constructorStandings(sofar, inputs.points).map((row) => row.teamId);
+    const prestigePlace = new Map(
+      [...standingOrder]
+        .sort((a, b) => openedWith(b) - openedWith(a) || (a < b ? -1 : 1))
+        .map((teamId, index) => [teamId, index + 1]),
+    );
+    const teams: MarketTeam[] = nextTeams.map(({ teamId, seats }) => {
+      const place = standingOrder.indexOf(teamId);
+      return {
+        teamId,
+        seats,
+        prestige: scaled(standings.teams[teamId], () => skill.team(teamId, next), prestige),
+        shortfall: place < 0 ? 0 : place + 1 - (prestigePlace.get(teamId) ?? place + 1),
+      };
+    });
+    const reading: MarketReading = {
+      teams,
+      drivers: Object.fromEntries(
+        pool.map((driverId) => [
+          driverId,
+          scaled(standings.drivers[driverId], () => skill.driver(driverId, next), reputation),
+        ]),
+      ),
       disappointment: Object.fromEntries(
         Object.entries(disappointment).map(([driverId, { total }]) => [driverId, total]),
       ),
-    },
+    };
+    return { reading, disappointment };
+  };
+
+  const ticks: MarketTick[] = Array.from({ length: Math.max(0, rounds - 1) }, (_, index) => ({
+    afterRace: index + 1,
+    ...readingAt(index + 1).reading,
+  }));
+  const end = readingAt(rounds);
+  const turns = seasonMarket(
+    signed,
+    { year, afterRace: rounds, owners: ownerSeats(next), ticks, ...end.reading },
     rng,
   );
-  return { market: end.market, end, disappointment };
+  return { market: turns.market, turns, disappointment: end.disappointment };
 }

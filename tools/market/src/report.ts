@@ -3,9 +3,10 @@
  * real record before the start year as `careerBalance` sums it, the
  * reputation and prestige the market opens with, then each
  * year of the run as the market left it: its contracts, who is without a
- * drive, its events, reputation so far through the season, and its end of
- * season: disappointment and sackings, the pecking order, each pick in turn,
- * and the grid it signed for the next season.
+ * drive, its events, reputation so far through the season, the signings
+ * made during it, tick by tick, and its end of season: disappointment and
+ * sackings, the pecking order, each pick of the forced fill, and the grid
+ * signed for the next season.
  *
  * Pure: the caller passes the balance and the names, `main.ts` writes the file.
  */
@@ -14,9 +15,9 @@ import type { CareerBalance, CareerTally } from "@alt-hist/data";
 import {
   coversSeason,
   type Disappointment,
-  type EndOfSeason,
   type MarketEvent,
   type MarketState,
+  type SeasonMarket,
   type Seat,
   type Standing,
   sackOdds,
@@ -235,8 +236,8 @@ export interface MarketYear {
   readonly market: MarketState;
   /** Who was without a drive, by id (`unemployedPool`). */
   readonly unemployed: readonly string[];
-  /** The end of season's turns, or null when no season follows. */
-  readonly end: EndOfSeason | null;
+  /** The season market's turns, or null when no season follows. */
+  readonly turns: SeasonMarket | null;
   /** Each driver's disappointment with the season, null when no season follows. */
   readonly disappointment: Readonly<Record<string, Disappointment>> | null;
   /** Reputation so far, read at a few points of the season. */
@@ -272,12 +273,79 @@ function figure(value: number, signed = false): string {
   return signed && value >= 0 ? `+${text}` : text;
 }
 
+/** Refusals listed at one tick before the rest are counted. */
+const REFUSALS_SHOWN = 8;
+
+/**
+ * The season's signings, tick by tick: what each side asked on top of what
+ * it expected, who signed at what bars, and the best offers turned down.
+ */
+function duringSeasonReport(year: number, turns: SeasonMarket, names: Names): string[] {
+  const driver = (id: string) => names.driver(id) ?? id;
+  const team = (id: string) => names.team(id, year + 1) ?? id;
+  const bar = (value: number | null) => (value === null ? "any" : figure(value));
+  const lines: string[] = [];
+  let signed = 0;
+  for (const tick of turns.ticks) {
+    const picks = turns.picks.filter((pick) => pick.afterRace === tick.afterRace);
+    signed += picks.length;
+    lines.push(
+      `After race ${tick.afterRace}: teams ask ${figure(tick.teamPremium, true)}, drivers ${figure(tick.driverPremium, true)}; ${tick.unsigned} unsigned`,
+    );
+    if (picks.length > 0) {
+      lines.push(
+        ...columns([
+          [
+            "",
+            "Team",
+            "Signed",
+            "Reputation",
+            "Team asked",
+            "Prestige",
+            "Driver asked",
+            "Bonus",
+            "Penalty",
+          ],
+          ...picks.map((pick) => [
+            "",
+            team(pick.teamId),
+            driver(pick.driverId),
+            figure(pick.reputation),
+            bar(pick.teamBar),
+            figure(pick.prestige),
+            bar(pick.driverBar),
+            pick.bonus === 0 ? "" : figure(pick.bonus, true),
+            pick.penalty === 0 ? "" : figure(-pick.penalty, true),
+          ]),
+        ]),
+      );
+    }
+    if (tick.refusals.length > 0) {
+      const shown = tick.refusals
+        .slice(0, REFUSALS_SHOWN)
+        .map(
+          (refusal) =>
+            `${driver(refusal.driverId)} (asks ${figure(refusal.bar)}) ${team(refusal.teamId)} ${figure(refusal.prestige)}`,
+        );
+      const more = tick.refusals.length - shown.length;
+      const [first = "", ...rest] = wrapped([...shown, ...(more > 0 ? [`and ${more} more`] : [])]);
+      lines.push(`  Turned down: ${first}`, ...rest.map((line) => `    ${line}`));
+    }
+  }
+  return [
+    `During the season: signed (${signed})`,
+    "After each race teams sign in pecking order, but only when the team rates the driver at its bar and the seat's prestige clears his. Each side asks what the ranking gives it plus a premium that falls through the season; a driver's patience runs his clock fast or slow.",
+    ...(lines.length === 0 ? ["None"] : lines),
+  ];
+}
+
 /**
  * The end of season: the pecking order, prestige plus its random nudge; each
- * pick in turn, the bonus a team gave its own driver and the best-reputed one
- * it passed over; then next season's grid, team by team in pecking order.
+ * pick of the forced fill in turn, the bonus a team gave its own driver and
+ * the best-reputed one it passed over; then next season's grid, team by team
+ * in pecking order.
  */
-function endOfSeasonReport(year: number, end: EndOfSeason, names: Names): string[] {
+function endOfSeasonReport(year: number, end: SeasonMarket, names: Names): string[] {
   const driver = (id: string) => names.driver(id) ?? id;
   const next = year + 1;
   const team = (id: string) => names.team(id, next) ?? id;
@@ -288,14 +356,17 @@ function endOfSeasonReport(year: number, end: EndOfSeason, names: Names): string
     figure(turn.nudge, true),
     figure(turn.prestige + turn.nudge),
   ]);
-  const picks = end.picks.map((pick) => [
-    team(pick.teamId),
-    driver(pick.driverId),
-    figure(pick.reputation),
-    pick.bonus === 0 ? "" : figure(pick.bonus, true),
-    pick.penalty === 0 ? "" : figure(-pick.penalty, true),
-    pick.passedOver === null ? "" : driver(pick.passedOver),
-  ]);
+  const lastTick = end.ticks.at(-1)?.afterRace ?? 0;
+  const picks = end.picks
+    .filter((pick) => pick.afterRace > lastTick)
+    .map((pick) => [
+      team(pick.teamId),
+      driver(pick.driverId),
+      figure(pick.reputation),
+      pick.bonus === 0 ? "" : figure(pick.bonus, true),
+      pick.penalty === 0 ? "" : figure(-pick.penalty, true),
+      pick.passedOver === null ? "" : driver(pick.passedOver),
+    ]);
   const sackings = end.sackings.map((sacking) => [
     names.team(sacking.teamId, year) ?? sacking.teamId,
     driver(sacking.driverId),
@@ -320,8 +391,8 @@ function endOfSeasonReport(year: number, end: EndOfSeason, names: Names): string
     "Prestige and reputation are 1-100; the nudge is random, and teams sign in the order it gives.",
     ...columns([["#", "Team", "Prestige", "Nudge", "Order by"], ...order]),
     "",
-    `End of season: picks (${picks.length})`,
-    "Each team fills all its seats before the next signs. Bonus and penalty: what it added for its own driver, and took off for disappointing it.",
+    `End of season: forced fill (${picks.length})`,
+    "Every bar is down: each team fills all its seats left before the next signs. Bonus and penalty: what it added for its own driver, and took off for disappointing it.",
     ...(picks.length === 0
       ? ["None"]
       : columns([["Team", "Signed", "Reputation", "Bonus", "Penalty", "Passed over"], ...picks])),
@@ -495,7 +566,14 @@ export function marketYearReport(entry: MarketYear, names: Names): string[] {
     ...(entry.disappointment === null
       ? []
       : ["", ...disappointmentReport(year, entry.seats, entry.disappointment, names)]),
-    ...(entry.end === null ? [] : ["", ...endOfSeasonReport(year, entry.end, names)]),
+    ...(entry.turns === null
+      ? []
+      : [
+          "",
+          ...duringSeasonReport(year, entry.turns, names),
+          "",
+          ...endOfSeasonReport(year, entry.turns, names),
+        ]),
   ];
 }
 
