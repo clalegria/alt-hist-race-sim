@@ -3,10 +3,10 @@
  * advanced era starting in `year`, written to `tools/market/out/<year>.txt`
  * (gitignored).
  *
- * The opening career balance and the reputation and prestige it gives the
- * market, then each of the run's first K seasons (1 by default) as the
- * market left it, its end of season included: the pecking order, each pick,
- * and the grid it signed for the next. The run is the app's own: its first year
+ * The reputation and prestige the market opens with, then each of the run's
+ * first K seasons (1 by default): its championship, round by round, then the
+ * market as it left the year, its signings through the season and its end
+ * included. The run is the app's own: its first year
  * from `createWorld`, every later one from `nextEraWorld`, the step Continue
  * takes, so the report shows the run the app will show. Run settings are
  * historical until they become flags here.
@@ -17,13 +17,15 @@ import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import {
   authoredSeasons,
-  careerBalance,
   careerYears,
   driversById,
+  seasonSeed,
   teamIdentityIn,
   teamsById,
 } from "@alt-hist/data";
 import {
+  championshipStandings,
+  constructorStandings,
   DEFAULT_RANDOMNESS_LEVEL,
   MARKET_CONSTANTS,
   newcomer,
@@ -45,7 +47,7 @@ import {
   type World,
 } from "@alt-hist/web/src/store/season.js";
 import {
-  balanceReport,
+  type Championship,
   type MarketYear,
   runReport,
   type SoFar,
@@ -131,6 +133,28 @@ function soFarOf(world: World): SoFar {
   };
 }
 
+/** The year's championship: each round's winner, pole and standings after it, then the final standings. */
+function championshipOf(world: World): Championship {
+  const calendar = seasonSeed(world.year).calendar;
+  const { races } = world.season;
+  return {
+    rounds: races.map((race, index) => {
+      const winner = race.entries.find((entry) => entry.driverId === race.winnerDriverId);
+      return {
+        name: calendar[index]?.name ?? `Round ${index + 1}`,
+        winner: winner === undefined ? null : { driverId: winner.driverId, teamId: winner.teamId },
+        pole: race.poleDriverId,
+        standings: championshipStandings(
+          { ...world.season, races: races.slice(0, index + 1) },
+          world.points,
+        ).map((row) => ({ driverId: row.driverId, points: row.points })),
+      };
+    }),
+    drivers: championshipStandings(world.season, world.points),
+    teams: constructorStandings(world.season, world.points),
+  };
+}
+
 function marketYear(world: World): MarketYear {
   if (world.market === null) {
     throw new Error(`${world.year} has no market: the run is not an advanced era`);
@@ -148,6 +172,7 @@ function marketYear(world: World): MarketYear {
     turns: year?.turns ?? null,
     disappointment: year?.disappointment ?? null,
     soFar: soFarOf(world),
+    championship: championshipOf(world),
   };
 }
 
@@ -171,10 +196,6 @@ while (world !== null && years.length < seasons) {
 if (years.length < seasons) {
   console.warn(`The seasons run out after ${years.at(-1)?.year}: ${years.length} reported`);
 }
-
-const balance = balanceReport(year, careerBalance(year), driverName, (id) =>
-  teamName(id, year - 1),
-);
 
 const opening = openingReputations(year, ERA_RATING_MODE);
 const firstYear = years[0];
@@ -202,7 +223,7 @@ const standings = standingsReport(
     seat: () => "",
   }),
 );
-const report = runReport([balance, standings], years, { driver: driverName, team: teamName });
+const report = runReport([standings], years, { driver: driverName, team: teamName });
 
 const folder = fileURLToPath(new URL("../out/", import.meta.url));
 mkdirSync(folder, { recursive: true });

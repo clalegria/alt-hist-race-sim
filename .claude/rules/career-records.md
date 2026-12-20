@@ -39,4 +39,3 @@ Every driver's and team's real figures per season, and the balance a run opens w
 - **The balance is a sum, never a counter**: `careerBalance(startYear)` adds every file
   before the start year, and a display total adds the run's derived figures through
   `addTallies`. Simulated results are never written back into a file.
-- `tools/market`, the era-advanced report (`market.md`), opens with the balance.

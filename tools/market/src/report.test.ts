@@ -1,60 +1,107 @@
-import { type CareerTally, EMPTY_TALLY } from "@alt-hist/data";
 import { describe, expect, it } from "vitest";
 import {
-  balanceReport,
-  compareTallies,
+  type Championship,
+  championshipReport,
   formatPoints,
   type MarketYear,
   marketYearReport,
   type Names,
-  type Ranked,
-  ranked,
   reputationsReport,
   runReport,
   type StandingRow,
+  shortNames,
   standingsReport,
   whenInSeason,
 } from "./report.js";
 
-const tally = (overrides: Partial<CareerTally>): CareerTally => ({ ...EMPTY_TALLY, ...overrides });
-const row = (id: string, overrides: Partial<CareerTally>): Ranked => ({
-  id,
-  name: id,
-  tally: tally(overrides),
+/** A season's totals for a driver or a team: our own figures. */
+const totals = {
+  wins: 0,
+  podiums: 0,
+  poles: 0,
+  starts: 2,
+  retirements: 0,
+  nonQualifications: 0,
+  bestFinish: 1,
+  finishCounts: [1, 1],
+};
+
+/** A two-round season: a wins the first, b the second and the title. */
+const CHAMPIONSHIP: Championship = {
+  rounds: [
+    {
+      name: "First Grand Prix",
+      winner: { driverId: "a", teamId: "t1" },
+      pole: "b",
+      standings: [
+        { driverId: "a", points: 9 },
+        { driverId: "b", points: 6 },
+      ],
+    },
+    {
+      name: "Second Grand Prix",
+      winner: { driverId: "b", teamId: "t2" },
+      pole: "b",
+      standings: [
+        { driverId: "b", points: 15 },
+        { driverId: "a", points: 13.5 },
+      ],
+    },
+  ],
+  drivers: [
+    { ...totals, driverId: "b", teamId: "t2", points: 15, wins: 1, podiums: 2, poles: 2 },
+    { ...totals, driverId: "a", teamId: "t1", points: 13.5, wins: 1, podiums: 2 },
+  ],
+  teams: [
+    { ...totals, teamId: "t2", cars: 1, points: 15, wins: 1, podiums: 2, poles: 2 },
+    { ...totals, teamId: "t1", cars: 1, points: 13.5, wins: 1, podiums: 2 },
+  ],
+};
+
+const NO_CHAMPIONSHIP: Championship = { rounds: [], drivers: [], teams: [] };
+
+describe("shortNames", () => {
+  const full: Record<string, string> = {
+    ayrton: "Ayrton Senna",
+    michael: "Michael Schumacher",
+    ralf: "Ralf Schumacher",
+  };
+  const short = shortNames(Object.keys(full), (id) => full[id] ?? id);
+
+  it("gives a surname, or the full name where two drivers share it", () => {
+    expect(short("ayrton")).toBe("Senna");
+    expect(short("michael")).toBe("Michael Schumacher");
+    expect(short("ralf")).toBe("Ralf Schumacher");
+  });
 });
 
-describe("compareTallies", () => {
-  it("ranks titles before wins, wins before podiums, and so on down to points", () => {
-    const order = [
-      row("a", { titles: 1 }),
-      row("b", { wins: 9 }),
-      row("c", { podiums: 9 }),
-      row("d", { poles: 9 }),
-      row("e", { starts: 9 }),
-      row("f", { seasons: 9 }),
-      row("g", { points: 9 }),
-      row("h", {}),
-    ];
-    const shuffled = [...order].reverse();
-    expect(shuffled.sort(compareTallies).map((r) => r.id)).toEqual(order.map((r) => r.id));
+describe("championshipReport", () => {
+  const names: Names = {
+    driver: (id) => `Driver ${id}`,
+    team: (id, year) => `Team ${id} ${year}`,
+  };
+  const text = championshipReport(1990, CHAMPIONSHIP, names).join("\n");
+
+  it("names each round's winner, his team and the pole-sitter", () => {
+    expect(text).toContain(`race by race (${CHAMPIONSHIP.rounds.length})`);
+    expect(text).toMatch(/1\s+First Grand Prix\s+Driver a\s+Team t1 1990\s+Driver b/);
+    expect(text).toMatch(/2\s+Second Grand Prix\s+Driver b\s+Team t2 1990\s+Driver b/);
   });
 
-  it("breaks a full tie on the id", () => {
-    const sorted = [row("z", { wins: 1 }), row("m", { wins: 1 })].sort(compareTallies);
-    expect(sorted.map((r) => r.id)).toEqual(["m", "z"]);
+  it("shows the standings after each round, leader first", () => {
+    expect(text).toMatch(/1\s+a 9\s+b 6\n2\s+b 15\s+a 13\.5/);
   });
-});
 
-describe("ranked", () => {
-  it("names each id and falls back to the id for an unknown one", () => {
-    const rows = ranked(
-      new Map([
-        ["known", tally({ wins: 2 })],
-        ["unknown", tally({ wins: 1 })],
-      ]),
-      (id) => (id === "known" ? "A Name" : undefined),
+  it("ends with both final standings in order", () => {
+    expect(text).toMatch(
+      /drivers' standings \(2\)\n#.*\n1\s+Driver b\s+Team t2 1990\s+15\s+1\s+2\s+2\n2\s+Driver a/,
     );
-    expect(rows.map((r) => r.name)).toEqual(["A Name", "unknown"]);
+    expect(text).toMatch(/constructors' standings \(2\)\n#.*\n1\s+Team t2 1990\s+15/);
+  });
+
+  it("says None for a season with no rounds", () => {
+    const empty = championshipReport(1990, NO_CHAMPIONSHIP, names).join("\n");
+    expect(empty).toMatch(/race by race \(0\)\nNone/);
   });
 });
 
@@ -63,38 +110,6 @@ describe("formatPoints", () => {
     expect(formatPoints(12)).toBe("12");
     expect(formatPoints(10.5)).toBe("10.5");
     expect(formatPoints(1 / 7)).toBe("0.14");
-  });
-});
-
-describe("balanceReport", () => {
-  it("lists every competitor once, under the right heading, in rank order", () => {
-    const drivers = new Map([
-      ["d1", tally({ wins: 1 })],
-      ["d2", tally({ titles: 1 })],
-    ]);
-    const teams = new Map([["t1", tally({ starts: 3 })]]);
-    const text = balanceReport(
-      2001,
-      { drivers, teams },
-      (id) => `Driver ${id}`,
-      (id) => `Team ${id}`,
-    );
-    expect(text).toContain("2001");
-    expect(text).toContain(`Drivers (${drivers.size})`);
-    expect(text).toContain(`Teams (${teams.size})`);
-    expect(text.indexOf("Driver d2")).toBeLessThan(text.indexOf("Driver d1"));
-    expect(text.indexOf("Teams (")).toBeLessThan(text.indexOf("Team t1"));
-  });
-
-  it("still writes both headings when the balance is empty", () => {
-    const text = balanceReport(
-      2001,
-      { drivers: new Map(), teams: new Map() },
-      () => "",
-      () => "",
-    );
-    expect(text).toContain("Drivers (0)");
-    expect(text).toContain("Teams (0)");
   });
 });
 
@@ -144,11 +159,16 @@ describe("marketYearReport", () => {
         { driverId: "b", teamId: "t2", opened: 60, readings: [58, 44] },
       ],
     },
+    championship: CHAMPIONSHIP,
   };
   const text = marketYearReport(year, names).join("\n");
 
   it("heads the year with its seed", () => {
-    expect(text.startsWith("1990 (seed 5)")).toBe(true);
+    expect(text.startsWith("==== 1990 (seed 5) ====")).toBe(true);
+  });
+
+  it("opens with the championship, before the market", () => {
+    expect(text.indexOf("Championship: race by race")).toBeLessThan(text.indexOf("Contracts ("));
   });
 
   it("says where a contracted driver raced instead, or that they did not race", () => {
@@ -279,11 +299,22 @@ describe("marketYearReport", () => {
       order: [{ teamId: "t1", prestige: 40, nudge: 0 }],
       picks: [{ ...pick, teamId: "t1", driverId: "a", reputation: 30, bonus: 4, penalty: 6 }],
       ticks: [],
-      sackings: [{ teamId: "t1", driverId: "b", disappointment: 33, odds: 0.4 }],
+      sackings: [
+        {
+          teamId: "t1",
+          driverId: "b",
+          disappointment: 33,
+          replacement: "c",
+          fedUp: true,
+          odds: 0.4,
+        },
+      ],
       unfilled: 0,
     };
     const text = marketYearReport({ ...year, turns: end }, names).join("\n");
-    expect(text).toMatch(/sacked \(1\)[\s\S]*Team t1 1990\s+Driver b\s+33\.0\s+40%/);
+    expect(text).toMatch(
+      /sacked \(1\)[\s\S]*Team t1 1990\s+Driver b\s+33\.0\s+Driver c\s+fed up\s+40%/,
+    );
     expect(text).toMatch(/Team t1 1991\s+Driver a\s+30\.0\s+\+4\.0\s+-6\.0/);
   });
 });
@@ -298,6 +329,7 @@ describe("runReport", () => {
       turns: null,
       disappointment: null,
       soFar: { marks: [], rows: [] },
+      championship: NO_CHAMPIONSHIP,
     };
     const text = runReport(
       ["BALANCE", "STANDINGS"],

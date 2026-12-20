@@ -1,20 +1,20 @@
 /**
- * The market report as text: the opening balance, every driver's and team's
- * real record before the start year as `careerBalance` sums it, the
- * reputation and prestige the market opens with, then each
- * year of the run as the market left it: its contracts, who is without a
- * drive, its events, reputation so far through the season, the signings
+ * The market report as text: the reputation and prestige the market opens
+ * with, then each year of the run: its championship, round by round and as it
+ * finished, then the market as it left the year: its contracts, who is
+ * without a drive, its events, reputation so far through the season, the signings
  * made during it, tick by tick, and its end of season: disappointment and
  * sackings, the pecking order, each pick of the forced fill, and the grid
  * signed for the next season.
  *
- * Pure: the caller passes the balance and the names, `main.ts` writes the file.
+ * Pure: the caller passes the figures and the names, `main.ts` writes the file.
  */
 
-import type { CareerBalance, CareerTally } from "@alt-hist/data";
 import {
+  type ConstructorStanding,
   coversSeason,
   type Disappointment,
+  type DriverStanding,
   type MarketEvent,
   type MarketState,
   type SeasonMarket,
@@ -24,86 +24,9 @@ import {
   standingOf,
 } from "@alt-hist/engine";
 
-/** One competitor's line: who, and their record so far. */
-export interface Ranked {
-  readonly id: string;
-  readonly name: string;
-  readonly tally: CareerTally;
-}
-
-/**
- * The records screen's order: titles, wins, podiums, poles. Then starts,
- * seasons and points, so the long careers without a win still sort, and the
- * id last, so two runs of the report give one list.
- */
-const ORDER = ["titles", "wins", "podiums", "poles", "starts", "seasons", "points"] as const;
-
-export function compareTallies(a: Ranked, b: Ranked): number {
-  for (const field of ORDER) {
-    const difference = b.tally[field] - a.tally[field];
-    if (difference !== 0) {
-      return difference;
-    }
-  }
-  return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
-}
-
-/** Everyone in a balance map, named and ranked. An unknown id keeps its id as a name. */
-export function ranked(
-  tallies: ReadonlyMap<string, CareerTally>,
-  nameOf: (id: string) => string | undefined,
-): Ranked[] {
-  return [...tallies]
-    .map(([id, tally]) => ({ id, name: nameOf(id) ?? id, tally }))
-    .sort(compareTallies);
-}
-
 /** Points to two places at most, without trailing zeros: 245, 185.64, 0.14. */
 export function formatPoints(points: number): string {
   return String(Math.round(points * 100) / 100);
-}
-
-const COLUMNS = ["Titles", "Wins", "Podiums", "Poles", "Starts", "Seasons", "Points"] as const;
-
-function table(title: string, rows: readonly Ranked[]): string[] {
-  const cells = rows.map((row, index) => [
-    String(index + 1),
-    row.name,
-    ...ORDER.map((field) =>
-      field === "points" ? formatPoints(row.tally[field]) : String(row.tally[field]),
-    ),
-  ]);
-  const header = ["#", title, ...COLUMNS];
-  const widths = header.map((cell, column) =>
-    Math.max(cell.length, ...cells.map((row) => (row[column] ?? "").length)),
-  );
-  // Text columns (the name) are left-aligned, figures right-aligned.
-  const line = (row: readonly string[]) =>
-    row
-      .map((cell, column) =>
-        column === 1 ? cell.padEnd(widths[column] ?? 0) : cell.padStart(widths[column] ?? 0),
-      )
-      .join("  ")
-      .trimEnd();
-  return [`${title}s (${rows.length})`, "", line(header), ...cells.map(line)];
-}
-
-/** The whole report for a run starting in `startYear`. */
-export function balanceReport(
-  startYear: number,
-  balance: CareerBalance,
-  driverName: (id: string) => string | undefined,
-  teamName: (id: string) => string | undefined,
-): string {
-  const lines = [
-    `Opening career balance for a run starting in ${startYear}`,
-    "The real record of every season before it; team names as of the year before.",
-    "",
-    ...table("Driver", ranked(balance.drivers, driverName)),
-    "",
-    ...table("Team", ranked(balance.teams, teamName)),
-  ];
-  return `${lines.join("\n")}\n`;
 }
 
 /** One competitor's opening standing, and the head start it grew from. */
@@ -242,6 +165,115 @@ export interface MarketYear {
   readonly disappointment: Readonly<Record<string, Disappointment>> | null;
   /** Reputation so far, read at a few points of the season. */
   readonly soFar: SoFar;
+  /** The season's championship, round by round and as it finished. */
+  readonly championship: Championship;
+}
+
+/** One round: its name, who won it, who took pole, and the drivers' standings after it. */
+export interface ChampionshipRound {
+  readonly name: string;
+  /** Null only when every starter retired. */
+  readonly winner: { readonly driverId: string; readonly teamId: string } | null;
+  readonly pole: string;
+  /** Best first. */
+  readonly standings: readonly { readonly driverId: string; readonly points: number }[];
+}
+
+/** A season's championship: each round in order, and the standings after the last. */
+export interface Championship {
+  readonly rounds: readonly ChampionshipRound[];
+  readonly drivers: readonly DriverStanding[];
+  readonly teams: readonly ConstructorStanding[];
+}
+
+/** How many drivers each round's standings line shows. */
+const STANDINGS_SHOWN = 8;
+
+/**
+ * Short names for a crowded table: each driver's surname, the last word of
+ * his name, unless two drivers in `ids` share it, then the full name.
+ */
+export function shortNames(
+  ids: readonly string[],
+  name: (id: string) => string,
+): (id: string) => string {
+  const surname = (id: string) => name(id).split(" ").at(-1) ?? id;
+  const counts = new Map<string, number>();
+  for (const id of new Set(ids)) {
+    counts.set(surname(id), (counts.get(surname(id)) ?? 0) + 1);
+  }
+  return (id) => ((counts.get(surname(id)) ?? 0) > 1 ? name(id) : surname(id));
+}
+
+/**
+ * The championship: who won each round for whom and who took pole, the top
+ * of the drivers' standings after each round, then both final standings.
+ */
+export function championshipReport(
+  year: number,
+  championship: Championship,
+  names: Names,
+): string[] {
+  const driver = (id: string) => names.driver(id) ?? id;
+  const team = (id: string) => names.team(id, year) ?? id;
+  const short = shortNames(
+    championship.drivers.map((row) => row.driverId),
+    driver,
+  );
+  const races = championship.rounds.map((round, index) => [
+    String(index + 1),
+    round.name,
+    round.winner === null ? "(nobody finished)" : driver(round.winner.driverId),
+    round.winner === null ? "" : team(round.winner.teamId),
+    driver(round.pole),
+  ]);
+  const shown = Math.min(
+    STANDINGS_SHOWN,
+    Math.max(0, ...championship.rounds.map((round) => round.standings.length)),
+  );
+  const after = championship.rounds.map((round, index) => [
+    String(index + 1),
+    ...round.standings
+      .slice(0, STANDINGS_SHOWN)
+      .map((row) => `${short(row.driverId)} ${formatPoints(row.points)}`),
+  ]);
+  const drivers = championship.drivers.map((row, index) => [
+    String(index + 1),
+    driver(row.driverId),
+    team(row.teamId),
+    formatPoints(row.points),
+    String(row.wins),
+    String(row.podiums),
+    String(row.poles),
+  ]);
+  const teams = championship.teams.map((row, index) => [
+    String(index + 1),
+    team(row.teamId),
+    formatPoints(row.points),
+    String(row.wins),
+    String(row.podiums),
+    String(row.poles),
+  ]);
+  return [
+    `Championship: race by race (${races.length})`,
+    ...(races.length === 0
+      ? ["None"]
+      : columns([["Rnd", "Grand Prix", "Winner", "Team", "Pole"], ...races])),
+    "",
+    `Championship: the top ${shown} after each round`,
+    ...(after.length === 0
+      ? ["None"]
+      : columns([
+          ["Rnd", ...Array.from({ length: shown }, (_, place) => String(place + 1))],
+          ...after,
+        ])),
+    "",
+    `Championship: final drivers' standings (${drivers.length})`,
+    ...columns([["#", "Driver", "Team", "Points", "Wins", "Podiums", "Poles"], ...drivers]),
+    "",
+    `Championship: final constructors' standings (${teams.length})`,
+    ...columns([["#", "Team", "Points", "Wins", "Podiums", "Poles"], ...teams]),
+  ];
 }
 
 /** Reputation so far: the races run at each reading, and every driver's line. */
@@ -371,6 +403,8 @@ function endOfSeasonReport(year: number, end: SeasonMarket, names: Names): strin
     names.team(sacking.teamId, year) ?? sacking.teamId,
     driver(sacking.driverId),
     figure(sacking.disappointment),
+    sacking.replacement === null ? "nobody" : driver(sacking.replacement),
+    sacking.fedUp ? "fed up" : "",
     `${Math.round(sacking.odds * 100)}%`,
   ]);
   const grid = end.order.map((turn) => [
@@ -382,10 +416,10 @@ function endOfSeasonReport(year: number, end: SeasonMarket, names: Names): strin
   ]);
   return [
     `End of season: sacked (${sackings.length})`,
-    "A driver under contract a team he badly disappointed let go, at the odds his disappointment gave.",
+    "A driver under contract a team he badly disappointed let go, at the odds his disappointment gave. Instead: whom the team expected to sign in his place; when nobody better, only a fed-up team sacks him, at a share of the odds.",
     ...(sackings.length === 0
       ? ["None"]
-      : columns([["Team", "Driver", "Disappointment", "Odds"], ...sackings])),
+      : columns([["Team", "Driver", "Disappointment", "Instead", "", "Odds"], ...sackings])),
     "",
     `End of season: pecking order (${order.length})`,
     "Prestige and reputation are 1-100; the nudge is random, and teams sign in the order it gives.",
@@ -465,7 +499,10 @@ function disappointmentReport(
     "In reputation points: losing to the team-mate by more than their reputations said, and a season below the one he was signed at.",
     ...(rows.length === 0
       ? ["None"]
-      : columns([["Driver", "Team", "Team-mate", "Hire", "Total", "Sack odds"], ...rows])),
+      : columns([
+          ["Driver", "Team", "Team-mate", "Hire", "Total", "Sack odds if upgrading"],
+          ...rows,
+        ])),
   ];
 }
 
@@ -551,7 +588,9 @@ export function marketYearReport(entry: MarketYear, names: Names): string[] {
   const unemployed = entry.unemployed.map(driver).sort((a, b) => a.localeCompare(b));
 
   return [
-    `${year} (seed ${entry.seed})`,
+    `==== ${year} (seed ${entry.seed}) ====`,
+    "",
+    ...championshipReport(year, entry.championship, names),
     "",
     `Contracts (${contracts.length})`,
     ...columns([["Driver", "Team", "Until", ""], ...contracts]),
