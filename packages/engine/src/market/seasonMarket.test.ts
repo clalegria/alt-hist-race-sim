@@ -8,7 +8,7 @@ import {
   type ReservationConstants,
   type SigningConstants,
 } from "./constants.js";
-import { contractOf } from "./market.js";
+import { contractOf, emptyMarket } from "./market.js";
 import {
   type MarketTeam,
   patienceOf,
@@ -17,7 +17,7 @@ import {
   type SeasonMarketInputs,
   seasonMarket,
 } from "./seasonMarket.js";
-import type { Contract, MarketState } from "./types.js";
+import type { Contract, MarketState, RetirementReason } from "./types.js";
 
 /** A generator that returns `value` on every draw. */
 function fixed(value: number): Rng {
@@ -72,7 +72,7 @@ function team(teamId: string, seats: number, prestige = 50, shortfall = 0): Mark
 }
 
 function state(contracts: readonly Contract[] = []): MarketState {
-  return { contracts, events: [] };
+  return { ...emptyMarket(1988), contracts };
 }
 
 function inputs(
@@ -144,6 +144,67 @@ describe("seasonMarket: retirement", () => {
       config(),
     );
     expect(kinds(market, "senna")).not.toContain("retired");
+  });
+});
+
+describe("seasonMarket: retirement of drivers without a drive", () => {
+  const withRetiring = (
+    base: MarketState,
+    retiring: Record<string, RetirementReason>,
+    drivers: Record<string, number> = { prost: 50 },
+  ) =>
+    seasonMarket(base, { ...inputs([team("mclaren", 1)], drivers), retiring }, fixed(0.5), config())
+      .market;
+
+  it("retires a free driver in retiring who has raced, with the reason and his last team", () => {
+    const base = { ...state(), lastTeams: { senna: "ferrari" } };
+    const market = withRetiring(base, { senna: "age" });
+    expect(market.events).toContainEqual({
+      year: YEAR,
+      afterRace: 7,
+      kind: "retired",
+      driverId: "senna",
+      teamId: "ferrari",
+      lastSeason: YEAR,
+      reason: "age",
+    });
+    expect(market.retired.senna).toBe(YEAR);
+  });
+
+  it("ignores one in retiring who never raced in the run", () => {
+    const market = withRetiring(state(), { senna: "age" });
+    expect(kinds(market, "senna")).toEqual([]);
+    expect("senna" in market.retired).toBe(false);
+  });
+
+  it("gives a contracted driver missing from drivers and retiring the reason limit", () => {
+    const market = withRetiring(state([deal("senna", "mclaren", 1998, 2003)]), {});
+    const event = market.events.find((e) => e.kind === "retired");
+    expect(event?.reason).toBe("limit");
+    expect(market.retired.senna).toBe(YEAR);
+  });
+
+  it("takes the reason from retiring for a contracted driver", () => {
+    const market = withRetiring(state([deal("senna", "mclaren", 1998, 2003)]), { senna: "career" });
+    expect(market.events.find((e) => e.kind === "retired")?.reason).toBe("career");
+  });
+
+  it("skips a driver already retired", () => {
+    const base = {
+      ...state([deal("senna", "mclaren", 1998, 2003)]),
+      lastTeams: { senna: "mclaren" },
+      retired: { senna: 1999 },
+    };
+    const market = withRetiring(base, { senna: "age" });
+    expect(kinds(market, "senna")).toEqual([]);
+    expect(market.retired.senna).toBe(1999);
+  });
+
+  it("skips a driver in retiring who is still in drivers", () => {
+    const base = { ...state(), lastTeams: { prost: "mclaren" } };
+    const market = withRetiring(base, { prost: "age" });
+    expect(kinds(market, "prost")).not.toContain("retired");
+    expect("prost" in market.retired).toBe(false);
   });
 });
 

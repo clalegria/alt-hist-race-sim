@@ -22,7 +22,7 @@ import {
 } from "./constants.js";
 import { sackOdds } from "./disappointment.js";
 import { contractLength, contractOf, coversSeason } from "./market.js";
-import type { Contract, MarketEvent, MarketState, Seat } from "./types.js";
+import type { Contract, MarketEvent, MarketState, RetirementReason, Seat } from "./types.js";
 
 /** A team racing next season, as the market sees it at some point of this one. */
 export interface MarketTeam {
@@ -73,6 +73,13 @@ export interface SeasonMarketInputs extends MarketReading {
   readonly owners: readonly Seat[];
   /** A reading after each race before the last, in race order; none runs the end alone. */
   readonly ticks?: readonly MarketTick[];
+  /**
+   * Who stops after this season, and why: each one under contract, and each
+   * one without a drive who has raced in the run, retires with it. A
+   * contracted driver missing from `drivers` and from here retires past the
+   * limit.
+   */
+  readonly retiring?: Readonly<Record<string, RetirementReason>>;
 }
 
 /** One team's turn in the pecking order: its prestige and the random nudge to it. */
@@ -200,7 +207,7 @@ function barOrNull(bar: number): number | null {
  *    contract elsewhere cut, for one season at a time.
  * 2. At the first tick at or past `retirementShare` of the season, a
  *    contracted driver who cannot race next season retires: the contract is
- *    cut to end this season.
+ *    cut to end this season. So does one without a drive in `retiring`.
  * 3. At every tick, teams take turns in pecking order. A team offers its
  *    open seats to the drivers it scores at or above its bar, best first
  *    (its own expiring driver gaining the renewal bonus and losing his
@@ -397,19 +404,28 @@ export function seasonMarket(
     }
   };
 
-  // Retirements: anyone holding a contract this season or later who cannot race next.
+  // Retirements: anyone holding a contract this season or later who cannot
+  // race next, and anyone without a drive the run retires.
+  const retiring = inputs.retiring ?? {};
+  const retired: Record<string, number> = { ...state.retired };
   let retirementsAnnounced = false;
   const announceRetirements = (afterRace: number) => {
     retirementsAnnounced = true;
-    const contracted = [...new Set(contracts.map((c) => c.driverId))].sort(byId);
-    for (const driverId of contracted) {
-      if (driverId in drivers) {
+    const leaving = [
+      ...new Set([...contracts.map((c) => c.driverId), ...Object.keys(retiring)]),
+    ].sort(byId);
+    for (const driverId of leaving) {
+      if (driverId in drivers || driverId in retired) {
         continue;
       }
       const left = cut(driverId) ?? contractOf(contracts, driverId, year);
-      if (left !== undefined) {
-        log(afterRace, "retired", driverId, left.teamId, year);
+      const teamId = left?.teamId ?? state.lastTeams[driverId];
+      if (teamId === undefined) {
+        continue;
       }
+      const reason = retiring[driverId] ?? "limit";
+      events.push({ year, afterRace, kind: "retired", driverId, teamId, lastSeason: year, reason });
+      retired[driverId] = year;
     }
   };
 
@@ -575,5 +591,12 @@ export function seasonMarket(
     }
   }
 
-  return { market: { contracts, events }, ticks: tickLogs, sackings, order, picks, unfilled };
+  return {
+    market: { ...state, contracts, events, retired },
+    ticks: tickLogs,
+    sackings,
+    order,
+    picks,
+    unfilled,
+  };
 }

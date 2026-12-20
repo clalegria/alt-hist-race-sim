@@ -2,7 +2,14 @@ import { describe, expect, it } from "vitest";
 import { createRng, createRngFromSource } from "../rng/index.js";
 import type { Rng } from "../rng/types.js";
 import { MARKET_CONSTANTS, type MarketConstants } from "./constants.js";
-import { contractLength, contractOf, marketRng, signGrid, unsigned } from "./market.js";
+import {
+  contractLength,
+  contractOf,
+  emptyMarket,
+  marketRng,
+  signGrid,
+  unsigned,
+} from "./market.js";
 import type { Contract, MarketState, Seat } from "./types.js";
 
 /** A generator that returns `value` on every draw. */
@@ -104,6 +111,7 @@ describe("signGrid", () => {
 
   it("keeps a running contract, even when history moved the driver", () => {
     const previous: MarketState = {
+      ...emptyMarket(1988),
       contracts: [
         { driverId: "prost", teamId: "mclaren", firstSeason: 1988, lastSeason: 1990, signedAt: 50 },
       ],
@@ -117,6 +125,7 @@ describe("signGrid", () => {
 
   it("drops a contract that has run out, and renews with the same team", () => {
     const previous: MarketState = {
+      ...emptyMarket(1988),
       contracts: [
         { driverId: "senna", teamId: "mclaren", firstSeason: 1988, lastSeason: 1988, signedAt: 50 },
       ],
@@ -130,6 +139,7 @@ describe("signGrid", () => {
 
   it("calls a contract with another team a signing", () => {
     const previous: MarketState = {
+      ...emptyMarket(1988),
       contracts: [
         {
           driverId: "mansell",
@@ -145,6 +155,34 @@ describe("signGrid", () => {
     expect(state.events).toEqual([
       expect.objectContaining({ kind: "signed", driverId: "mansell", teamId: "williams" }),
     ]);
+  });
+
+  it("opens a run at the year it starts in, and carries it on", () => {
+    const first = signGrid(null, GRID, 1988, REPUTATION, createRng(1));
+    expect(first.since).toBe(1988);
+    expect(signGrid(first, GRID, 1990, REPUTATION, createRng(1)).since).toBe(1988);
+  });
+
+  it("records the team every seated driver last raced for, keeping those not seated", () => {
+    const first = signGrid(null, GRID, 1988, REPUTATION, createRng(1));
+    for (const seat of GRID) {
+      expect(first.lastTeams[seat.driverId]).toBe(seat.teamId);
+    }
+    const moved: Seat[] = [{ driverId: "senna", teamId: "ferrari" }];
+    const second = signGrid(first, moved, 1989, REPUTATION, createRng(1));
+    expect(second.lastTeams.senna).toBe("ferrari");
+    expect(second.lastTeams.mansell).toBe("williams");
+  });
+
+  it("carries the retirement records on", () => {
+    const previous: MarketState = {
+      ...emptyMarket(1988),
+      retirementAges: { senna: 38 },
+      retired: { prost: 1988 },
+    };
+    const state = signGrid(previous, [], 1989, REPUTATION, createRng(1));
+    expect(state.retirementAges).toEqual(previous.retirementAges);
+    expect(state.retired).toEqual(previous.retired);
   });
 
   it("starts each year's events afresh", () => {

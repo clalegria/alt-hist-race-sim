@@ -17,6 +17,7 @@ import {
   type DriverStanding,
   type MarketEvent,
   type MarketState,
+  type RetirementReason,
   type SeasonMarket,
   type Seat,
   type Standing,
@@ -299,6 +300,14 @@ const EVENT_LABELS: Readonly<Record<MarketEvent["kind"], string>> = {
   sacked: "Sacked",
 };
 
+/** Why a driver retired, in the report's words. */
+const RETIREMENT_LABELS: Readonly<Record<RetirementReason, string>> = {
+  age: "at his retirement age",
+  career: "in his real final season",
+  limit: "past the age limit",
+  gaveUp: "gave up without a drive",
+};
+
 /** A 1-100 figure to one decimal; a nudge or bonus signed. */
 function figure(value: number, signed = false): string {
   const text = value.toFixed(1);
@@ -433,7 +442,7 @@ function endOfSeasonReport(year: number, end: SeasonMarket, names: Names): strin
     ...(end.unfilled === 0
       ? []
       : [
-          `Seats left empty: ${end.unfilled}. Nobody was free to sign, so ${next} races the grid it was entered with.`,
+          `Seats left empty: ${end.unfilled}. Nobody was free to sign, so ${next} races those cars short.`,
         ]),
     "",
     `${next} grid`,
@@ -582,7 +591,7 @@ export function marketYearReport(entry: MarketYear, names: Names): string[] {
       EVENT_LABELS[event.kind],
       driver(event.driverId),
       team(event.teamId),
-      `until ${event.lastSeason}`,
+      event.reason === undefined ? `until ${event.lastSeason}` : RETIREMENT_LABELS[event.reason],
     ]);
 
   const unemployed = entry.unemployed.map(driver).sort((a, b) => a.localeCompare(b));

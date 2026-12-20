@@ -83,10 +83,9 @@ What follows is only what stays advanced.
   (`.claude/rules/progression.md`); the historical path stays deterministic.
 - **OPEN** — How random careers vary (the curve's speeds, the peak, events travelling with
   age rather than year?), and how `adaptability` turns into a first-season penalty.
-- **DECIDED** — **Retirement**: *random* — a random retirement age; or *historical* —
-  each driver retires in their real retirement year.
-- **PROPOSED** — The random retirement age depends on the era: fifties drivers raced into
-  their forties, modern ones mostly stop in their late thirties.
+- **DECIDED** — **Retirement** is built (`.claude/rules/market.md`): *random*, the answer
+  the dialog opens on (step 15), or *historical*. Its numbers are starting values for the
+  author to judge in the report.
 - **DECIDED** — **Teams**: *Historical*, *The first season's teams* (both built,
   `.claude/rules/teams-and-seats.md`), or an *intermediate* hybrid. Built on team lineage
   (`.claude/rules/team-eras.md`): a team's id is permanent across its names.
@@ -155,18 +154,13 @@ What follows is only what stays advanced.
 
 ## 7. Unemployment and talent supply
 
-- **PROPOSED** — Involuntary retirement: a driver unsigned for N seasons, or unsigned past
-  some age, retires, which keeps the unemployed pool bounded.
 - **PROPOSED** — **Rookie supply is its own subsystem**; the market only consumes a list of
   available drivers. Heavy divergence, or a run past 2026, drains the real pool, so
   generated rookies with hidden potential will be needed.
 - **OPEN** — Where rookies come from (real debutants at their real debut season,
-  generated drivers, or both) and how generated ones get ratings and career shapes.
-  Historical retirement's edge cases: a driver at peak in their real retirement year, or
-  whose real team no longer exists. Whether the signing pool's age limit should retire a
-  driver who really raced on (Laffite at 43 in 1986, Fangio, the owner-drivers), or only
-  stop one without a drive being signed. Whether form, reputation or
-  unemployment shift a random retirement.
+  generated drivers, or both) and how generated ones get ratings and career shapes. Under
+  historical retirement the pool near 2026 is little more than the real grid, so a team
+  can race a car short. Whether form or reputation shift a random retirement.
 
 ## 8. Teams and engines
 
@@ -240,7 +234,7 @@ What follows is only what stays advanced.
 5. Form from season results: reputation so far, disappointment, end-of-season sackings.
    Built.
 6. Reservation value and its decay; signings spread across the season's phases. Built.
-7. The retirement setting and involuntary retirement.
+7. The retirement setting and involuntary retirement. Built.
 8. The careers setting and `adaptability`.
 9. Rumours and late-season shocks.
 10. Pre-season testing, its clues in the report.

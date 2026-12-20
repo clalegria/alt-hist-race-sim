@@ -35,10 +35,24 @@ export interface MarketEvent {
    */
   readonly kind: "signed" | "renewed" | "released" | "retired" | "sacked";
   readonly driverId: string;
+  /** For a driver without a drive who retires, the team he last raced for in the run. */
   readonly teamId: string;
-  /** The contract's last season: for a cut one, the season it now ends with. */
+  /**
+   * The contract's last season: for a cut one, the season it now ends with;
+   * for a driver without a drive who retires, the year he retires in.
+   */
   readonly lastSeason: number;
+  /** Why a `retired` driver stopped; absent on every other kind. */
+  readonly reason?: RetirementReason;
 }
+
+/**
+ * Why a driver retires: `age`, the retirement age rolled for him (random
+ * retirement); `career`, his real final season (historical retirement);
+ * `limit`, past the signing pool's ages; `gaveUp`, an older driver without a
+ * drive who chose to stop.
+ */
+export type RetirementReason = "age" | "career" | "limit" | "gaveUp";
 
 /**
  * The market as one year left it.
@@ -50,8 +64,20 @@ export interface MarketEvent {
  * contract.
  */
 export interface MarketState {
+  /** The run's first season: a driver whose real career ended before it stays retired. */
+  readonly since: number;
   readonly contracts: readonly Contract[];
   readonly events: readonly MarketEvent[];
+  /** Everyone who has raced in the run, by id: the team he last raced for. */
+  readonly lastTeams: Readonly<Record<string, string>>;
+  /**
+   * Under random retirement, each driver's retirement age, by id: the age of
+   * the last season he may race. Rolled once, the first year he can be signed
+   * (`retirementAge`), never re-rolled.
+   */
+  readonly retirementAges: Readonly<Record<string, number>>;
+  /** Everyone the run has retired, by id: the year he retired in. Never signed again. */
+  readonly retired: Readonly<Record<string, number>>;
 }
 
 /** One seat on a grid as raced: who drove for whom. */

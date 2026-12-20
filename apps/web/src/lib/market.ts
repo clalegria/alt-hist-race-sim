@@ -8,19 +8,19 @@
 import {
   careerYears,
   carOverall,
+  type Driver,
   driverOverall,
   driverRatingsFor,
   drivers,
   driversById,
   engineSpecOf,
   FIRST_CONSTRUCTORS_TITLE,
-  matchesFilters,
+  type LineupDraft,
   type RatingMode,
-  type SeasonLineup,
+  ratedAge,
   type SeasonSeed,
   type SigningPool,
   seasonSeed,
-  signingFilters,
   teams,
 } from "@alt-hist/data";
 import {
@@ -31,6 +31,7 @@ import {
   type Disappointment,
   disappointments,
   driversTitleClinchedBy,
+  giveUps,
   MARKET_CONSTANTS,
   type MarketReading,
   type MarketState,
@@ -44,7 +45,10 @@ import {
   type RaceEntryResult,
   type ReputationSeason,
   type Reputations,
+  type RetirementReason,
   reputationsBefore,
+  retirementRng,
+  rollRetirementAges,
   type SeasonFigures,
   type SeasonMarket,
   type SeasonResult,
@@ -63,8 +67,17 @@ import {
   unsigned,
 } from "@alt-hist/engine";
 import type { World } from "../store/season.js";
+import type { RunSettings } from "./run-settings.js";
 
 const byId = driversById();
+
+function driverOf(id: string): Driver {
+  const driver = byId.get(id);
+  if (driver === undefined) {
+    throw new Error(`No driver ${id}`);
+  }
+  return driver;
+}
 
 /**
  * A newcomer's skill, as the market reads it once: a driver's overall on
@@ -250,17 +263,80 @@ export function reputationSoFar(
   );
 }
 
+/** What decides who can race in a year of an advanced era. */
+export interface Eligibility {
+  /** *Drivers who can be signed*: only its ages count under the market (`settingsUnderMarket`). */
+  readonly pool: SigningPool;
+  readonly retirement: RunSettings["retirement"];
+  /** The market so far: the run's first year, its retirements and rolled ages. */
+  readonly market: MarketState;
+}
+
 /**
- * The drivers who can race in `year`, by id, in the order the data lists
- * them: everyone in the run's signing pool (*Drivers who can be signed*, on
- * their real age that year). A driver past the end of their real career, or
- * outside the pool's ages, cannot: under contract, they retire.
+ * Why `driver` cannot race in `year`, or null when he can: `gone`, retired
+ * by the run or in real life before it began; `young`, under the pool's ages;
+ * or the reason he retires (`RetirementReason`). Anyone in the pool's ages
+ * can race, in real life that year or not, until he retires: under
+ * Historical in his real final season, past the oldest age only while his
+ * real career runs; under random at his rolled age, or past the oldest.
  */
-export function canRace(year: number, pool: SigningPool): string[] {
-  const filters = signingFilters(pool);
+function whyOut(
+  driver: Driver,
+  year: number,
+  { pool, retirement, market }: Eligibility,
+): RetirementReason | "gone" | "young" | null {
+  if (driver.id in market.retired || driver.finalSeason < market.since) {
+    return "gone";
+  }
+  const age = ratedAge(driver, year, "aged");
+  if (age < pool.minAge) {
+    return "young";
+  }
+  if (retirement === null) {
+    if (year > driver.finalSeason) {
+      return "career";
+    }
+    return age > pool.maxAge && driver.debutSeason > year ? "limit" : null;
+  }
+  const at = market.retirementAges[driver.id];
+  if (at !== undefined && age > at && at < pool.maxAge) {
+    return "age";
+  }
+  return age > pool.maxAge ? "limit" : null;
+}
+
+/** The drivers who can race in `year`, by id, in the order the data lists them (`whyOut`). */
+export function canRace(year: number, eligibility: Eligibility): string[] {
   return drivers
-    .filter((driver) => matchesFilters(driver, year, filters, "aged"))
+    .filter((driver) => whyOut(driver, year, eligibility) === null)
     .map((driver) => driver.id);
+}
+
+/**
+ * Who stops after `year`, and why: everyone who cannot race the year after
+ * for a reason to retire. The market retires those under contract and those
+ * without a drive who have raced in the run.
+ */
+function retiringAfter(year: number, eligibility: Eligibility): Record<string, RetirementReason> {
+  const retiring: Record<string, RetirementReason> = {};
+  for (const driver of drivers) {
+    const why = whyOut(driver, year + 1, eligibility);
+    if (why !== null && why !== "gone" && why !== "young") {
+      retiring[driver.id] = why;
+    }
+  }
+  return retiring;
+}
+
+/** A world's eligibility: its settings and the market it left. Null outside an advanced era. */
+export function eligibilityOf(world: World): Eligibility | null {
+  return world.market === null
+    ? null
+    : {
+        pool: world.settings.driverPool,
+        retirement: world.settings.retirement,
+        market: world.market,
+      };
 }
 
 /**
@@ -269,14 +345,11 @@ export function canRace(year: number, pool: SigningPool): string[] {
  * force. Empty outside an advanced era, which has no market.
  */
 export function unemployedPool(world: World): string[] {
-  if (world.market === null) {
+  const eligibility = eligibilityOf(world);
+  if (eligibility === null) {
     return [];
   }
-  return unsigned(
-    canRace(world.year, world.settings.driverPool),
-    world.market.contracts,
-    world.year,
-  );
+  return unsigned(canRace(world.year, eligibility), eligibility.market.contracts, world.year);
 }
 
 /** A standing, or a newcomer's for someone not seen yet, on 1-100. */
@@ -291,30 +364,31 @@ function scaled(
 /**
  * The grid the market's contracts give `season`: each team's drivers holding a
  * contract with it that year, best-reputed first (`standings`, ties by id).
- * Null when any team's contracts do not fill its seats exactly, which the
- * market's forced resolution only leaves when nobody was free to sign: the
- * year then races the grid it was entered with.
+ * A seat nobody was free to sign is `null`: the team races a car short, or
+ * sits the year out with none (`seatedSeason`).
  */
 export function contractedLineup(
   season: SeasonSeed,
   market: MarketState,
   standings: Reputations,
-): SeasonLineup | null {
+): LineupDraft {
   const year = season.year;
   const raw = (driverId: string) => {
     const standing = standings.drivers[driverId];
     return standing === undefined ? Number.NEGATIVE_INFINITY : standingOf(standing);
   };
-  const lineup: Record<string, readonly string[]> = {};
+  const lineup: Record<string, readonly (string | null)[]> = {};
   for (const entry of season.entries) {
     const signed = market.contracts
       .filter((contract) => contract.teamId === entry.teamId && coversSeason(contract, year))
       .map((contract) => contract.driverId)
       .sort((a, b) => raw(b) - raw(a) || (a < b ? -1 : 1));
-    if (signed.length !== entry.drivers.length) {
-      return null;
+    if (signed.length > entry.drivers.length) {
+      throw new Error(
+        `${entry.teamId} holds ${signed.length} contracts for ${year}'s ${entry.drivers.length} cars`,
+      );
     }
-    lineup[entry.teamId] = signed;
+    lineup[entry.teamId] = entry.drivers.map((_, seat) => signed[seat] ?? null);
   }
   return lineup;
 }
@@ -334,6 +408,7 @@ export interface YearMarketInputs {
   readonly year: number;
   readonly mode: RatingMode;
   readonly pool: SigningPool;
+  readonly retirement: RunSettings["retirement"];
   /** The grid as raced. */
   readonly seats: readonly Seat[];
   readonly season: SeasonResult;
@@ -351,7 +426,11 @@ export interface YearMarketInputs {
  * The year's market: the grid as raced signed into it (`signGrid`, which in
  * any year after the first finds everyone already signed), then, when the
  * run has a next season, the season's market (`seasonMarket`): a reading
- * after each race but the last, from reputation so far, then the end's. One
+ * after each race but the last, from reputation so far, then the end's, with
+ * the year's retirements; then those without a drive who give up (`giveUps`).
+ * Under random retirement, a driver gets his retirement age the first year he
+ * can be signed (`rollRetirementAges`). Retirement draws come from their own
+ * stream (`retirementRng`). One
  * function for the world and the report, so the report's log of the turns
  * is the turns the world took.
  */
@@ -373,7 +452,27 @@ export function yearMarket(inputs: YearMarketInputs): {
   }
   const next = year + 1;
   const rounds = inputs.season.races.length;
-  const pool = canRace(next, inputs.pool);
+  const retireRng = retirementRng(inputs.seed);
+  const rolled =
+    inputs.retirement === null ? signed : rollRetirementAges(signed, newcomers(), retireRng);
+  const eligibility: Eligibility = {
+    pool: inputs.pool,
+    retirement: inputs.retirement,
+    market: rolled,
+  };
+  const pool = canRace(next, eligibility);
+  /** Everyone who can be signed this year or next, as `rollRetirementAges` reads them. */
+  function newcomers() {
+    const base: Eligibility = { pool: inputs.pool, retirement: inputs.retirement, market: signed };
+    const ids = new Set([...canRace(year, base), ...canRace(next, base)]);
+    return drivers
+      .filter((driver) => ids.has(driver.id))
+      .map((driver) => ({
+        driverId: driver.id,
+        birthYear: driver.birthYear,
+        age: ratedAge(driver, year, "aged"),
+      }));
+  }
   const signedAt = Object.fromEntries(
     signed.contracts
       .filter((contract) => coversSeason(contract, year))
@@ -438,9 +537,28 @@ export function yearMarket(inputs: YearMarketInputs): {
   }));
   const end = readingAt(rounds);
   const turns = seasonMarket(
-    signed,
-    { year, afterRace: rounds, owners: ownerSeats(next), ticks, ...end.reading },
+    rolled,
+    {
+      year,
+      afterRace: rounds,
+      owners: ownerSeats(next),
+      ticks,
+      ...end.reading,
+      retiring: retiringAfter(year, eligibility),
+    },
     rng,
   );
-  return { market: turns.market, turns, disappointment: end.disappointment };
+  const free = unsigned(pool, turns.market.contracts, next);
+  const market = giveUps(
+    turns.market,
+    {
+      year,
+      afterRace: rounds,
+      free: Object.fromEntries(
+        free.map((driverId) => [driverId, ratedAge(driverOf(driverId), next, "aged")]),
+      ),
+    },
+    retireRng,
+  );
+  return { market, turns, disappointment: end.disappointment };
 }

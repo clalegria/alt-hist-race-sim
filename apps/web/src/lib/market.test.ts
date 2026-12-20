@@ -5,12 +5,22 @@
  * seed produced.
  */
 
-import { FIRST_AUTHORED_SEASON, FIRST_CONSTRUCTORS_TITLE, teams } from "@alt-hist/data";
-import { championshipStandings, type MarketState } from "@alt-hist/engine";
-import { describe, expect, it } from "vitest";
-import { createWorld, ERA_RATING_MODE } from "../store/season.js";
 import {
+  type Driver,
+  drivers,
+  FIRST_AUTHORED_SEASON,
+  FIRST_CONSTRUCTORS_TITLE,
+  ratedAge,
+  type SigningPool,
+  teams,
+} from "@alt-hist/data";
+import { championshipStandings, emptyMarket, type MarketState } from "@alt-hist/engine";
+import { describe, expect, it } from "vitest";
+import { createWorld, ERA_RATING_MODE, nextEraWorld, type World } from "../store/season.js";
+import {
+  canRace,
   contractedLineup,
+  type Eligibility,
   openingReputations,
   ownerSeats,
   reputationSeason,
@@ -168,6 +178,7 @@ describe("contractedLineup", () => {
   const season = seasonSeed(FIRST_AUTHORED_SEASON);
   const standings = openingReputations(FIRST_AUTHORED_SEASON, ERA_RATING_MODE);
   const signed: MarketState = {
+    ...emptyMarket(season.year),
     contracts: season.entries.flatMap((entry) =>
       entry.drivers.map((driverId) => ({
         driverId,
@@ -177,7 +188,6 @@ describe("contractedLineup", () => {
         signedAt: 50,
       })),
     ),
-    events: [],
   };
 
   it("seats each team's contracted drivers", () => {
@@ -187,14 +197,26 @@ describe("contractedLineup", () => {
     }
   });
 
-  it("gives up when a team's contracts do not fill its seats", () => {
+  it("leaves a seat nobody signed empty, and keeps every other team's", () => {
+    const [missing] = signed.contracts;
     const short = { ...signed, contracts: signed.contracts.slice(1) };
-    expect(contractedLineup(season, short, standings)).toBeNull();
+    const lineup = contractedLineup(season, short, standings);
+    for (const entry of season.entries) {
+      const seats = lineup[entry.teamId] ?? [];
+      expect(seats).toHaveLength(entry.drivers.length);
+      const empty = seats.filter((seat) => seat === null).length;
+      expect(empty).toBe(entry.teamId === missing?.teamId ? 1 : 0);
+    }
     const ended = {
       ...signed,
       contracts: signed.contracts.map((c) => ({ ...c, lastSeason: season.year - 1 })),
     };
-    expect(contractedLineup(season, ended, standings)).toBeNull();
+    const none = contractedLineup(season, ended, standings);
+    expect(
+      Object.values(none)
+        .flat()
+        .every((seat) => seat === null),
+    ).toBe(true);
   });
 });
 
@@ -210,4 +232,140 @@ describe("ownerSeats", () => {
       }
     }
   });
+});
+
+describe("canRace", () => {
+  const pool: SigningPool = { minAge: 18, maxAge: 42, activeOnly: true };
+  const since = FIRST_AUTHORED_SEASON;
+  const years = Array.from({ length: 2026 - since + 1 }, (_, i) => since + i);
+  const ageIn = (driver: Driver, year: number) => ratedAge(driver, year, "aged");
+  const eligibility = (
+    retirement: Eligibility["retirement"],
+    market: Partial<MarketState> = {},
+  ): Eligibility => ({ pool, retirement, market: { ...emptyMarket(since), ...market } });
+  const raceable = (year: number, e: Eligibility) => new Set(canRace(year, e));
+
+  /** A driver and year satisfying `ok`, found in the data rather than named. */
+  function find(ok: (driver: Driver, year: number) => boolean) {
+    for (const year of years) {
+      const driver = drivers.find((d) => ok(d, year));
+      if (driver !== undefined) {
+        return { driver, year };
+      }
+    }
+    throw new Error("no such driver in the data");
+  }
+  const inAges = (d: Driver, y: number) => ageIn(d, y) >= pool.minAge && ageIn(d, y) <= pool.maxAge;
+
+  it("never lets anyone under the pool's youngest age race, under either retirement", () => {
+    for (const retirement of [null, "random"] as const) {
+      const { driver, year } = find((d, y) => ageIn(d, y) < pool.minAge);
+      expect(raceable(year, eligibility(retirement)).has(driver.id)).toBe(false);
+    }
+  });
+
+  it("keeps out anyone the run has retired, and anyone whose real career ended before it began", () => {
+    const { driver, year } = find(
+      (d, y) => inAges(d, y) && y >= d.debutSeason && y <= d.finalSeason,
+    );
+    for (const retirement of [null, "random"] as const) {
+      expect(raceable(year, eligibility(retirement)).has(driver.id)).toBe(true);
+      const retired = eligibility(retirement, { retired: { [driver.id]: year - 1 } });
+      expect(raceable(year, retired).has(driver.id)).toBe(false);
+    }
+    const ended = find((d, y) => inAges(d, y) && d.finalSeason < y && d.finalSeason >= since);
+    const later = eligibility("random", { since: ended.driver.finalSeason + 1 });
+    expect(raceable(ended.year, later).has(ended.driver.id)).toBe(false);
+  });
+
+  it("opens the pool to a driver not in F1 that year under random, but not after his real career under historical", () => {
+    const { driver, year } = find(
+      (d, y) => inAges(d, y) && d.finalSeason < y && d.finalSeason >= since,
+    );
+    expect(raceable(year, eligibility("random")).has(driver.id)).toBe(true);
+    expect(raceable(year, eligibility(null)).has(driver.id)).toBe(false);
+    const early = find((d, y) => inAges(d, y) && d.debutSeason > y);
+    expect(raceable(early.year, eligibility("random")).has(early.driver.id)).toBe(true);
+  });
+
+  it("lets a historical driver race past the oldest age while his real career runs, and a random one not", () => {
+    const { driver, year } = find(
+      (d, y) => ageIn(d, y) > pool.maxAge && d.debutSeason <= y && y <= d.finalSeason,
+    );
+    expect(raceable(year, eligibility(null)).has(driver.id)).toBe(true);
+    expect(raceable(year, eligibility("random")).has(driver.id)).toBe(false);
+  });
+
+  it("stops a random driver after his rolled age, and never before it", () => {
+    const { driver, year } = find((d, y) => inAges(d, y) && ageIn(d, y) > pool.minAge);
+    const age = ageIn(driver, year);
+    const at = (rolled: number) =>
+      raceable(year, eligibility("random", { retirementAges: { [driver.id]: rolled } }));
+    expect(at(age).has(driver.id)).toBe(true);
+    expect(at(age - 1).has(driver.id)).toBe(false);
+  });
+
+  it("reads a rolled age at or past the oldest as no stop before the oldest", () => {
+    const { driver, year } = find((d, y) => inAges(d, y));
+    const market = { retirementAges: { [driver.id]: pool.maxAge + 5 } };
+    expect(raceable(year, eligibility("random", market)).has(driver.id)).toBe(true);
+  });
+});
+
+describe("an advanced era across several years", () => {
+  const YEARS = 4;
+
+  /** The drivers in a world's field, by id. */
+  const fieldOf = (w: World) =>
+    new Set(w.season.races.flatMap((race) => race.entries.map((entry) => entry.driverId)));
+
+  function run(retirement: "random" | null): World[] {
+    const settings = { ...HISTORICAL_SETTINGS, retirement };
+    let current = createWorld(
+      11,
+      FIRST_AUTHORED_SEASON,
+      ERA_RATING_MODE,
+      null,
+      null,
+      undefined,
+      null,
+      settings,
+      { advanced: true },
+    );
+    const worlds = [current];
+    for (let i = 1; i < YEARS; i++) {
+      current = nextEraWorld(current, current.year + 1);
+      worlds.push(current);
+    }
+    return worlds;
+  }
+
+  for (const retirement of [null, "random"] as const) {
+    describe(retirement ?? "historical", () => {
+      const worlds = run(retirement);
+
+      it("never races a driver the market had retired, in any later year", () => {
+        worlds.forEach((earlier, i) => {
+          for (const id of Object.keys(earlier.market?.retired ?? {})) {
+            for (const later of worlds.slice(i + 1)) {
+              expect(fieldOf(later).has(id), `${id} in ${later.year}`).toBe(false);
+            }
+          }
+        });
+      });
+
+      it("races each later year on the market's contracts, not history's grid", () => {
+        for (const w of worlds.slice(1)) {
+          const contracted = new Set(
+            (w.market?.contracts ?? [])
+              .filter((c) => c.firstSeason <= w.year && w.year <= c.lastSeason)
+              .map((c) => c.driverId),
+          );
+          for (const id of fieldOf(w)) {
+            expect(contracted.has(id), `${id} in ${w.year}`).toBe(true);
+          }
+        }
+      });
+    });
+  }
 });

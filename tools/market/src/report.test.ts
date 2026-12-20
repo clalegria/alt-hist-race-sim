@@ -1,3 +1,4 @@
+import { emptyMarket } from "@alt-hist/engine";
 import { describe, expect, it } from "vitest";
 import {
   type Championship,
@@ -133,6 +134,7 @@ describe("marketYearReport", () => {
       { driverId: "b", teamId: "t2" },
     ],
     market: {
+      ...emptyMarket(1990),
       contracts: [
         { driverId: "a", teamId: "t1", firstSeason: 1990, lastSeason: 1991, signedAt: 50 },
         { driverId: "b", teamId: "t1", firstSeason: 1989, lastSeason: 1990, signedAt: 50 },
@@ -252,6 +254,7 @@ describe("marketYearReport", () => {
   it("lays out the end of season: the order, each pick, and next season's grid", () => {
     const end = {
       market: {
+        ...emptyMarket(1990),
         contracts: [
           ...year.market.contracts,
           { driverId: "d", teamId: "t2", firstSeason: 1991, lastSeason: 1992, signedAt: 50 },
@@ -295,7 +298,7 @@ describe("marketYearReport", () => {
 
   it("names each driver sacked and shows a renewal penalty beside the pick", () => {
     const end = {
-      market: { contracts: [], events: [] },
+      market: emptyMarket(1990),
       order: [{ teamId: "t1", prestige: 40, nudge: 0 }],
       picks: [{ ...pick, teamId: "t1", driverId: "a", reputation: 30, bonus: 4, penalty: 6 }],
       ticks: [],
@@ -324,7 +327,7 @@ describe("runReport", () => {
     const names: Names = { driver: () => undefined, team: () => undefined };
     const empty = {
       seats: [],
-      market: { contracts: [], events: [] },
+      market: emptyMarket(1990),
       unemployed: [],
       turns: null,
       disappointment: null,

@@ -44,6 +44,7 @@ import {
   seasonSettings,
   seatingArrangement,
   settingsInForce,
+  settingsUnderMarket,
   trendsOf,
   walksFromLastYear,
   whatIfsOf,
@@ -416,6 +417,7 @@ describe("restoring the defaults", () => {
     teamNames: "first",
     liveries: "first",
     engineSuppliers: "first",
+    retirement: "random",
     teams: OPENING_TEAMS,
     seating: { kind: "random", includeUnemployed: true },
     driverPool: { minAge: 20, maxAge: 30, activeOnly: false },
@@ -432,6 +434,7 @@ describe("restoring the defaults", () => {
       teamNames: "first",
       liveries: "first",
       engineSuppliers: "first",
+      retirement: "random",
       teams: OPENING_TEAMS,
       driverPool: whatIfs.driverPool,
     });
@@ -728,6 +731,7 @@ describe("remembering a standalone season's settings", () => {
     teamNames: "first",
     liveries: "first",
     engineSuppliers: "first",
+    retirement: "random",
     teams: OPENING_TEAMS,
   } as const;
 
@@ -750,5 +754,40 @@ describe("remembering a standalone season's settings", () => {
   it("takes the season's car answer once the reader changed it", () => {
     const random = { ...seasonSettings(stored), carPerformance: { kind: "random" } } as const;
     expect(rememberedAfterSeason(stored, random).carPerformance).toEqual({ kind: "random" });
+  });
+});
+
+describe("Retirement", () => {
+  it("reads a missing answer as Historical, as settings from before it have", () => {
+    const { retirement: _dropped, ...before } = HISTORICAL_SETTINGS;
+    expect(parseRunSettings(before)).toEqual(HISTORICAL_SETTINGS);
+  });
+
+  it("accepts Random and refuses any other answer", () => {
+    const random = { ...HISTORICAL_SETTINGS, retirement: "random" };
+    expect(parseRunSettings(random)).toEqual(random);
+    for (const retirement of ["historical", "off", true, 1, {}, undefined]) {
+      expect(
+        parseRunSettings({ ...HISTORICAL_SETTINGS, retirement }),
+        String(retirement),
+      ).toBeNull();
+    }
+  });
+
+  it("is in force as Historical outside the market, whatever was chosen", () => {
+    const chosen = { ...HISTORICAL_SETTINGS, retirement: "random" } as const;
+    expect(settingsInForce(chosen).retirement).toBeNull();
+  });
+
+  it("is kept under the market, which also opens the pool to drivers not racing that year", () => {
+    const chosen = {
+      ...HISTORICAL_SETTINGS,
+      retirement: "random",
+      driverPool: { minAge: 20, maxAge: 36, activeOnly: true },
+    } as const;
+    const under = settingsUnderMarket(chosen);
+    expect(under.retirement).toBe("random");
+    expect(under.driverPool).toEqual({ ...chosen.driverPool, activeOnly: false });
+    expect(settingsUnderMarket({ ...chosen, retirement: null }).retirement).toBeNull();
   });
 });

@@ -267,6 +267,33 @@ export interface ReservationConstants {
   readonly retirementShare: number;
 }
 
+/** One era's retirement ages, for the drivers who turn `eraAge` from `from` on. */
+export interface RetirementEra {
+  readonly from: number;
+  /** The youngest and oldest a driver of the era retires at, both counted: an even draw between. */
+  readonly youngest: number;
+  readonly oldest: number;
+}
+
+/**
+ * When drivers stop (`retirement.ts`): the random retirement age, and an
+ * older driver without a drive giving up. Starting values for the author to
+ * judge in the report; none is fitted.
+ */
+export interface RetirementConstants {
+  /**
+   * The age whose season picks a driver's era: one born in 1930 who turns 36
+   * in 1966 retires on the 1960s' ages.
+   */
+  readonly eraAge: number;
+  /** The eras, earliest first; a year before the first reads the first. */
+  readonly eras: readonly RetirementEra[];
+  /** The age next season from which a driver who lost his drive may give up. */
+  readonly giveUpFrom: number;
+  /** The chance he gives up, 0-1, each season he ends without a drive. */
+  readonly giveUpOdds: number;
+}
+
 export interface MarketConstants {
   /**
    * How long a contract the market hands out runs, at the start and at every
@@ -285,6 +312,7 @@ export interface MarketConstants {
   readonly disappointment: DisappointmentConstants;
   /** A team's prestige, from results and titles; its skill is its car's overall. */
   readonly prestige: StandingConstants;
+  readonly retirement: RetirementConstants;
 }
 
 export const MARKET_CONSTANTS: MarketConstants = {
@@ -361,5 +389,19 @@ export const MARKET_CONSTANTS: MarketConstants = {
     titleStep: 0.75,
     titleKeep: 0.94,
     scale: { offset: 26.5, slope: 0.4, topKnee: 75, bottomKnee: 15 },
+  },
+  retirement: {
+    eraAge: 36,
+    eras: [
+      { from: 1950, youngest: 36, oldest: 46 },
+      { from: 1960, youngest: 34, oldest: 42 },
+      { from: 1970, youngest: 33, oldest: 40 },
+      { from: 1980, youngest: 32, oldest: 39 },
+      { from: 1990, youngest: 32, oldest: 38 },
+      { from: 2000, youngest: 33, oldest: 39 },
+      { from: 2010, youngest: 33, oldest: 40 },
+    ],
+    giveUpFrom: 35,
+    giveUpOdds: 0.4,
   },
 };

@@ -180,6 +180,7 @@ describe("a run rebuilt from its recipe", () => {
       teamNames: "first",
       liveries: "first",
       engineSuppliers: "first",
+      retirement: "random",
       teams: OPENING_TEAMS,
       seating: { kind: "random", includeUnemployed: true },
       driverPool: OPENING_DRIVER_POOL,

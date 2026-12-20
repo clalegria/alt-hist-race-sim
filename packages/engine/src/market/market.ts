@@ -21,6 +21,11 @@ export function marketRng(seed: number): Rng {
   return createRng(deriveSeed(seed, MARKET_STREAM));
 }
 
+/** A market with nothing in it yet, for a run starting in `since`. */
+export function emptyMarket(since: number): MarketState {
+  return { since, contracts: [], events: [], lastTeams: {}, retirementAges: {}, retired: {} };
+}
+
 /** A contract's length in seasons, drawn on `contractLengthWeights`. */
 export function contractLength(rng: Rng, constants: MarketConstants = MARKET_CONSTANTS): number {
   const weights = constants.contractLengthWeights;
@@ -119,5 +124,15 @@ export function signGrid(
       lastSeason,
     });
   }
-  return { contracts, events };
+  const from = previous ?? emptyMarket(year);
+  const lastTeams: Record<string, string> = { ...from.lastTeams };
+  for (const { driverId, teamId } of ordered) {
+    lastTeams[driverId] = teamId;
+  }
+  return {
+    ...from,
+    contracts,
+    events,
+    lastTeams,
+  };
 }

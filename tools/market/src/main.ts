@@ -1,5 +1,6 @@
 /**
- * `pnpm market <year> [--seed N] [--seasons K]`: the market report for an
+ * `pnpm market <year> [--seed N] [--seasons K] [--retirement random|historical]`:
+ * the market report for an
  * advanced era starting in `year`, written to `tools/market/out/<year>.txt`
  * (gitignored).
  *
@@ -9,7 +10,8 @@
  * included. The run is the app's own: its first year
  * from `createWorld`, every later one from `nextEraWorld`, the step Continue
  * takes, so the report shows the run the app will show. Run settings are
- * historical until they become flags here.
+ * historical until they become flags here, except *Retirement*: random
+ * unless `--retirement historical`.
  */
 
 import { mkdirSync, writeFileSync } from "node:fs";
@@ -37,7 +39,7 @@ import {
   unemployedPool,
   yearMarket,
 } from "@alt-hist/web/src/lib/market.js";
-import { HISTORICAL_SETTINGS } from "@alt-hist/web/src/lib/run-settings.js";
+import { DEFAULT_RETIREMENT, HISTORICAL_SETTINGS } from "@alt-hist/web/src/lib/run-settings.js";
 import { nextEraYear } from "@alt-hist/web/src/lib/seasons.js";
 import {
   createWorld,
@@ -63,15 +65,27 @@ if (first === undefined || last === undefined) {
 
 function usage(): never {
   console.error(
-    "Usage: pnpm market <year> [--seed N] [--seasons K], a start year with a season and career figures",
+    "Usage: pnpm market <year> [--seed N] [--seasons K] [--retirement random|historical], a start year with a season and career figures",
   );
   process.exit(1);
 }
 
 const { values, positionals } = parseArgs({
   allowPositionals: true,
-  options: { seed: { type: "string", default: "1" }, seasons: { type: "string", default: "1" } },
+  options: {
+    seed: { type: "string", default: "1" },
+    seasons: { type: "string", default: "1" },
+    retirement: { type: "string" },
+  },
 });
+const retirement =
+  values.retirement === undefined
+    ? DEFAULT_RETIREMENT
+    : values.retirement === "historical"
+      ? null
+      : values.retirement === "random"
+        ? "random"
+        : usage();
 const year = Number(positionals[0]);
 const seed = Number(values.seed);
 const seasons = Number(values.seasons);
@@ -185,7 +199,7 @@ let world: World | null = createWorld(
   null,
   DEFAULT_RANDOMNESS_LEVEL,
   null,
-  HISTORICAL_SETTINGS,
+  { ...HISTORICAL_SETTINGS, retirement },
   { advanced: true },
 );
 while (world !== null && years.length < seasons) {

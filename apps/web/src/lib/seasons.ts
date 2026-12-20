@@ -172,7 +172,7 @@ export function enteredSeason(world: EnteredInputs): SeasonSeed {
       ? withRunCars(seasonSeed(world.year), world)
       : seatedSeason(withRunCars(world.kept.season, world), world.keptSeats);
   const reseated = world.reseated === null ? seated : applyLineup(seated, world.reseated);
-  const season = world.marketSeats === null ? reseated : applyLineup(reseated, world.marketSeats);
+  const season = world.marketSeats === null ? reseated : seatedSeason(reseated, world.marketSeats);
   enteredSeasons.set(world, season);
   return season;
 }

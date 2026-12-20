@@ -154,6 +154,13 @@ export interface RunSettings {
    */
   readonly engineSuppliers: "first" | null;
   /**
+   * When drivers stop, in an advanced era: each in their real final season
+   * (null, *Historical*), or at a retirement age rolled for each (`random`).
+   * Either way a driver without a drive may give up. Read only by the market
+   * (`canRace` in `lib/market.ts`); outside it in force as null. **Era only**.
+   */
+  readonly retirement: "random" | null;
+  /**
    * Whether every year has the teams history gave it, or the run's first year's
    * teams at their first-year seat counts, and who takes the seats that leaves
    * empty (`keptGrid.ts` in `@alt-hist/data`). **Era only**, like
@@ -187,10 +194,14 @@ export const HISTORICAL_SETTINGS: RunSettings = {
   teamNames: null,
   liveries: null,
   engineSuppliers: null,
+  retirement: null,
   teams: null,
   seating: null,
   driverPool: OPENING_DRIVER_POOL,
 };
+
+/** The retirement an advanced era opens on, and the report's: random, the author's call. */
+export const DEFAULT_RETIREMENT: RunSettings["retirement"] = "random";
 
 /** Whether a run signs drivers from the pool: kept teams' empty seats, or a reseat that may. */
 export function signsDrivers(settings: RunSettings): boolean {
@@ -207,7 +218,8 @@ export function samePool(a: SigningPool, b: SigningPool): boolean {
  * cars break down, so under *Mechanical failures: None* it is dropped. Under a
  * reseat the kept teams' empty seats go to the best available, since the
  * reseat moves everyone anyway. While nothing signs drivers the pool is on its
- * opening answer. The setup screen keeps the reader's choices so switching back
+ * opening answer, and *Retirement*, which only the market reads, is
+ * Historical. The setup screen keeps the reader's choices so switching back
  * restores them; a world records only what is in force.
  */
 export function settingsInForce(settings: RunSettings): RunSettings {
@@ -221,17 +233,25 @@ export function settingsInForce(settings: RunSettings): RunSettings {
   if (!signsDrivers(inForce) && !samePool(inForce.driverPool, OPENING_DRIVER_POOL)) {
     inForce = { ...inForce, driverPool: OPENING_DRIVER_POOL };
   }
+  if (inForce.retirement !== null) {
+    inForce = { ...inForce, retirement: null };
+  }
   return inForce;
 }
 
 /**
  * The settings in force in an advanced era, where the market decides who
- * drives where: *Who drives where* does not apply, and the signing pool is
- * always in force, since the market always signs drivers. Otherwise as
- * `settingsInForce`.
+ * drives where: *Who drives where* does not apply; the signing pool is
+ * always in force, since the market always signs drivers, and open to anyone
+ * in its ages, racing in real life that year or not; and so is *Retirement*.
+ * Otherwise as `settingsInForce`.
  */
 export function settingsUnderMarket(settings: RunSettings): RunSettings {
-  return { ...settingsInForce({ ...settings, seating: null }), driverPool: settings.driverPool };
+  return {
+    ...settingsInForce({ ...settings, seating: null }),
+    driverPool: { ...settings.driverPool, activeOnly: false },
+    retirement: settings.retirement,
+  };
 }
 
 /**
@@ -275,7 +295,14 @@ export function sameSettings(a: RunSettings, b: RunSettings): boolean {
 }
 
 /** The era-only settings, which a standalone season never shows and never runs. */
-const ERA_ONLY = ["careerEvents", "teamNames", "liveries", "engineSuppliers", "teams"] as const;
+const ERA_ONLY = [
+  "careerEvents",
+  "teamNames",
+  "liveries",
+  "engineSuppliers",
+  "retirement",
+  "teams",
+] as const;
 
 /** Whether a roll walks from the previous year's: the one answer that reads the year before. */
 function walks(roll: CarPerformance | null): boolean {
@@ -310,6 +337,7 @@ export function seasonSettings(settings: RunSettings): RunSettings {
     teamNames: null,
     liveries: null,
     engineSuppliers: null,
+    retirement: null,
     teams: null,
   };
 }
@@ -329,6 +357,7 @@ export function historicalSettings(settings: RunSettings, eraSettings: boolean):
     teamNames: settings.teamNames,
     liveries: settings.liveries,
     engineSuppliers: settings.engineSuppliers,
+    retirement: settings.retirement,
     teams: settings.teams,
     // The era's kept teams still sign from it.
     driverPool: settings.teams === null ? HISTORICAL_SETTINGS.driverPool : settings.driverPool,
@@ -354,6 +383,7 @@ export function rememberedAfterSeason(stored: RunSettings, season: RunSettings):
     teamNames: stored.teamNames,
     liveries: stored.liveries,
     engineSuppliers: stored.engineSuppliers,
+    retirement: stored.retirement,
     teams: stored.teams,
   };
 }
@@ -620,6 +650,8 @@ export function parseRunSettings(raw: unknown): RunSettings | null {
   const reliability = parseReliability(raw.reliability);
   const grid = parseGridSettings(raw);
   const { careerEvents, teamNames, liveries, engineSuppliers, development } = raw;
+  // Read when present: a setting newer than the remembered or saved shape.
+  const retirement = "retirement" in raw ? raw.retirement : null;
   if (
     carPerformance === undefined ||
     enginePerformance === undefined ||
@@ -631,6 +663,7 @@ export function parseRunSettings(raw: unknown): RunSettings | null {
     (teamNames !== null && teamNames !== "first") ||
     (liveries !== null && liveries !== "first") ||
     (engineSuppliers !== null && engineSuppliers !== "first") ||
+    (retirement !== null && retirement !== "random") ||
     (development !== null && development !== "random" && development !== "none")
   ) {
     return null;
@@ -646,6 +679,7 @@ export function parseRunSettings(raw: unknown): RunSettings | null {
     teamNames,
     liveries,
     engineSuppliers,
+    retirement,
     ...grid,
   };
 }

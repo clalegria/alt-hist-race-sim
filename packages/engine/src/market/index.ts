@@ -6,6 +6,8 @@ export {
   MARKET_CONSTANTS,
   type MarketConstants,
   type ReservationConstants,
+  type RetirementConstants,
+  type RetirementEra,
   type RookieConstants,
   type ScaleConstants,
   type SigningConstants,
@@ -22,6 +24,7 @@ export {
   contractLength,
   contractOf,
   coversSeason,
+  emptyMarket,
   marketRng,
   signGrid,
   unsigned,
@@ -47,6 +50,14 @@ export {
   type TeammateFigures,
 } from "./reputation.js";
 export {
+  type GiveUpInputs,
+  giveUps,
+  type RetirementCandidate,
+  retirementAge,
+  retirementRng,
+  rollRetirementAges,
+} from "./retirement.js";
+export {
   type MarketReading,
   type MarketTeam,
   type MarketTick,
@@ -62,4 +73,10 @@ export {
   type TeamTurn,
   type TickLog,
 } from "./seasonMarket.js";
-export type { Contract, MarketEvent, MarketState, Seat } from "./types.js";
+export type {
+  Contract,
+  MarketEvent,
+  MarketState,
+  RetirementReason,
+  Seat,
+} from "./types.js";

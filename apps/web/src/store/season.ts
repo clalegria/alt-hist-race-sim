@@ -314,9 +314,10 @@ export interface World {
   /**
    * In an advanced era, the grid the market signed for this year, by team,
    * best-reputed first: **the year's baseline, not an edit**, as `reseated` is.
+   * A seat nobody was free to sign is null, and the team races a car short.
    * Null in the run's first year, which races history's grid, and outside one.
    */
-  readonly marketSeats: SeasonLineup | null;
+  readonly marketSeats: LineupDraft | null;
   /**
    * In an advanced era, everyone's reputation and prestige after this season:
    * those it opened with plus its results (`seasonReputations`). Derived on
@@ -392,7 +393,7 @@ function baselineSeason(
   baselineTrends: SeasonTrends | null;
   keptSeats: LineupDraft | null;
   reseated: SeasonLineup | null;
-  marketSeats: SeasonLineup | null;
+  marketSeats: LineupDraft | null;
 } {
   const rules = emptySeatRules(settings);
   const kept = rules === null ? null : inputs.kept;
@@ -427,7 +428,7 @@ function baselineSeason(
       : contractedLineup(arranged, inputs.market.state, inputs.market.standings);
   return {
     ...rolls,
-    season: marketSeats === null ? arranged : applyLineup(arranged, marketSeats),
+    season: marketSeats === null ? arranged : seatedSeason(arranged, marketSeats),
     keptSeats,
     reseated,
     marketSeats,
@@ -773,6 +774,7 @@ export function marketInputsOf(
     year: world.year,
     mode: ERA_RATING_MODE,
     pool: world.settings.driverPool,
+    retirement: world.settings.retirement,
     seats: world.field.map(({ driverId, teamId }) => ({ driverId, teamId })),
     season: world.season,
     points: world.points,

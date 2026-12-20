@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { MarketConstants, StandingConstants } from "./constants.js";
+import { MARKET_CONSTANTS, type MarketConstants, type StandingConstants } from "./constants.js";
 import {
   NO_REPUTATIONS,
   newcomer,
@@ -73,6 +73,7 @@ const C: MarketConstants = {
     fedUpShare: 0.2,
   },
   prestige: STANDING,
+  retirement: MARKET_CONSTANTS.retirement,
 };
 
 const SKILL: SkillOf = { driver: () => 70, team: () => 70 };
