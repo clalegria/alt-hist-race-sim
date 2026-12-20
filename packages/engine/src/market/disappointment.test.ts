@@ -20,6 +20,7 @@ const D: DisappointmentConstants = {
   sackFull: 30,
   sackOdds: 0.6,
   renewalPenalty: 1,
+  fedUpShare: 0.2,
 };
 const C: MarketConstants = {
   ...MARKET_CONSTANTS,

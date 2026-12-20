@@ -49,6 +49,7 @@ const DISAPPOINTMENT: DisappointmentConstants = {
   sackFull: 30,
   sackOdds: 0.6,
   renewalPenalty: 1,
+  fedUpShare: 1,
 };
 
 function config(
@@ -486,6 +487,65 @@ describe("seasonMarket: determinism", () => {
       wide,
     );
     expect(shuffled).toEqual(first);
+  });
+});
+
+describe("seasonMarket: sacking only for someone better, unless fed up", () => {
+  const teams = [team("ferrari", 1, 80), team("minardi", 1, 30)];
+  const held = [deal("flop", "ferrari", 1999, 2003)];
+  const bad = { flop: DISAPPOINTMENT.sackFull };
+  const fedUp = (share: number): MarketConstants => ({
+    ...config(),
+    disappointment: { ...DISAPPOINTMENT, fedUpShare: share },
+  });
+  /** The odds the team sacked at, or null if it kept him; every draw just under `draw`. */
+  const sackedAt = (drivers: Record<string, number>, share: number, draw = 0) =>
+    seasonMarket(
+      state(held),
+      { ...inputs(teams, drivers), disappointment: bad },
+      fixed(draw),
+      fedUp(share),
+    ).sackings[0] ?? null;
+
+  it("sacks at the full odds when the ranking gives the team a better-reputed driver", () => {
+    const sacking = sackedAt({ flop: 60, star: 70, back: 20 }, 0);
+    expect(sacking).toMatchObject({
+      replacement: "star",
+      fedUp: false,
+      odds: DISAPPOINTMENT.sackOdds,
+    });
+  });
+
+  it("sacks only fed up, at a share of the odds, when nobody better is free", () => {
+    expect(sackedAt({ flop: 60, worse: 50, back: 20 }, 0)).toBeNull();
+    const sacking = sackedAt({ flop: 60, worse: 50, back: 20 }, 0.5);
+    expect(sacking).toMatchObject({ replacement: "worse", fedUp: true });
+    expect(sacking?.odds).toBeCloseTo(DISAPPOINTMENT.sackOdds * 0.5);
+  });
+
+  it("reads the replacement from the seat's rank, not the best driver free", () => {
+    // A better team with a seat open ranks first: the star is its, not Ferrari's.
+    const sacking = seasonMarket(
+      state(held),
+      {
+        ...inputs([...teams, team("williams", 1, 90)], { flop: 60, star: 70, worse: 50 }),
+        disappointment: bad,
+      },
+      fixed(0),
+      fedUp(0.5),
+    ).sackings[0];
+    expect(sacking).toMatchObject({ replacement: "worse", fedUp: true });
+  });
+
+  it("draws nothing when fed-up sackings are off and nobody better is free", () => {
+    const run = (disappointment: Record<string, number>) =>
+      seasonMarket(
+        state(held),
+        { ...inputs(teams, { flop: 60, worse: 50, back: 20 }), disappointment },
+        sequence([0.1, 0.7, 0.3, 0.9, 0.2]),
+        fedUp(0),
+      ).market;
+    expect(run(bad)).toEqual(run({}));
   });
 });
 

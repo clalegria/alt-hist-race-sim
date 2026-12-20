@@ -226,6 +226,13 @@ export interface DisappointmentConstants {
   readonly sackOdds: number;
   /** How much a team takes off its own expiring driver's score per point of disappointment. */
   readonly renewalPenalty: number;
+  /**
+   * The share of a sacking's odds left, 0-1, when the team expects nobody
+   * better for the seat (the ranking's driver for it is no better reputed):
+   * only a team fed up with him sacks him then. A starting value for the
+   * author to judge; not fitted.
+   */
+  readonly fedUpShare: number;
 }
 
 /**
@@ -338,6 +345,7 @@ export const MARKET_CONSTANTS: MarketConstants = {
     sackFull: 40,
     sackOdds: 0.75,
     renewalPenalty: 1,
+    fedUpShare: 0.2,
   },
   prestige: {
     unknown: 30,

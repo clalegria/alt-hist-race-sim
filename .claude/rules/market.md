@@ -48,12 +48,12 @@ is `docs/design/era-advanced.md`.
   parts (results, titles, duels) stay apart in raw points, each fading at its own speed;
   only their total goes on 1-100 (`scaledStanding`). A rookie is read from
   `Standing.seasons`, never a stored flag; his lift scales results and duels, never titles.
-- **Reputation so far** (`reputationSoFar`) is a preview, never a checkpoint, until the last round.
-- **Disappointment** (`disappointments`, built in `yearMarket` at each reading) is 1-100
-  points: a duel under what the opening reputations predicted, plus `Contract.signedAt`
-  (recorded at signing, never rebuilt) over the season's `seasonReadings`.
-- **A sacking is drawn only when its odds are above 0**, so mild disappointment moves no draw;
-  the team never re-signs whom it sacked, and never sacks an owner from his own.
+- **Disappointment** (`disappointments`, read off `reputationSoFar`, a preview, never a
+  checkpoint, until the last round) is 1-100 points: a duel under what the opening reputations
+  predicted, plus `Contract.signedAt` (recorded at signing) over its `seasonReadings`.
+- **A sacking's odds are full only for an upgrade**, the ranking giving the team a better-reputed
+  driver for the seat (`replacementFor`), else `fedUpShare` of them. Drawn only above 0; the
+  team never re-signs whom it sacked, and never sacks an owner from his own.
 - **Skill is read once, for the head start** (`marketSkill`), the year a driver or team
   first appears. Never read a rating elsewhere in the market: teams judge what they see.
 - **`tools/market` runs the app's own era** (`createWorld`, then `nextEraWorld`), never a

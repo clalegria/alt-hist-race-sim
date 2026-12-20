@@ -130,6 +130,14 @@ export interface Sacking {
   readonly teamId: string;
   readonly driverId: string;
   readonly disappointment: number;
+  /**
+   * Whom the team expected to sign in his place: the driver the ranking gives
+   * it with his seat open, null if nobody. When that driver is no better
+   * reputed, the team sacked him only for being fed up, at the odds'
+   * `fedUpShare`.
+   */
+  readonly replacement: string | null;
+  readonly fedUp: boolean;
   readonly odds: number;
 }
 
@@ -201,7 +209,9 @@ function barOrNull(bar: number): number | null {
  *    folds releases its drivers, one with more contracts than cars keeps its
  *    owner, then its best-reputed; a team may sack a driver under contract
  *    into next season who disappointed it badly (`sackOdds`), never an owner
- *    at his own team, and does not sign him back; then teams sign in pecking
+ *    at his own team, and does not sign him back. Unless the ranking gives it
+ *    a better-reputed driver for the seat, only a team fed up with him does,
+ *    at a share of the odds (`fedUpShare`); then teams sign in pecking
  *    order with no bars, each filling all its seats.
  *
  * The draws are made up front: the teams' nudges, kept all season, then each
@@ -257,6 +267,19 @@ export function seasonMarket(
   const openSeats = (teamId: string) =>
     Math.max(0, (racing.get(teamId)?.seats ?? 0) - holders(teamId).length);
   const isFree = (driverId: string) => !heldNext.has(driverId);
+  /**
+   * Every open seat, best first, and one more at `extra` if given: the n-th
+   * best-reputed free driver expects the n-th, and a team the driver at its first.
+   */
+  const ladderOf = (prestige: (teamId: string) => number, extra: string | null = null) =>
+    [...racing.keys()]
+      .flatMap((id) =>
+        Array.from({ length: openSeats(id) + (id === extra ? 1 : 0) }, () => ({
+          teamId: id,
+          prestige: prestige(id),
+        })),
+      )
+      .sort((a, b) => b.prestige - a.prestige || byId(a.teamId, b.teamId));
   // Who drives for whom this season: no step changes it, only next season's contracts.
   const racedFor = new Map(
     contracts.filter((c) => coversSeason(c, year)).map((c) => [c.driverId, c.teamId]),
@@ -421,15 +444,7 @@ export function seasonMarket(
       const score = (driverId: string) => scores.get(driverId) ?? 0;
       while (openSeats(teamId) > 0) {
         const free = ranked.filter(isFree);
-        // Every open seat, best first: the n-th best-reputed free driver expects the n-th.
-        const ladder = [...racing.keys()]
-          .flatMap((id) =>
-            Array.from({ length: openSeats(id) }, () => ({
-              teamId: id,
-              prestige: prestigeOf.get(id) ?? 0,
-            })),
-          )
-          .sort((a, b) => b.prestige - a.prestige || byId(a.teamId, b.teamId));
+        const ladder = ladderOf((id) => prestigeOf.get(id) ?? 0);
         const expected = free[ladder.findIndex((seat) => seat.teamId === teamId)];
         const teamBar =
           expected === undefined ? Number.NEGATIVE_INFINITY : reputation(expected) + teamPremium;
@@ -495,6 +510,15 @@ export function seasonMarket(
   // Sackings: a driver held into next season by the team he raced for this one.
   const sackings: Sacking[] = [];
   const sacked = new Map<string, string>();
+  const endPrestige = new Map(inputs.teams.map((team) => [team.teamId, team.prestige]));
+  /** Whom a team would expect in a driver's seat if it let him go: never him, nor anyone it sacked. */
+  const replacementFor = (teamId: string, driverId: string): string | null => {
+    const free = poolIds
+      .filter((id) => isFree(id) && id !== driverId && sacked.get(id) !== teamId)
+      .sort((a, b) => reputation(b) - reputation(a) || byId(a, b));
+    const ladder = ladderOf((id) => endPrestige.get(id) ?? 0, teamId);
+    return free[ladder.findIndex((seat) => seat.teamId === teamId)] ?? null;
+  };
   for (const driverId of [...new Set(contracts.map((c) => c.driverId))].sort(byId)) {
     const held = contractOf(contracts, driverId, next);
     const raced = contractOf(contracts, driverId, year);
@@ -506,7 +530,11 @@ export function seasonMarket(
     ) {
       continue;
     }
-    const odds = sackOdds(disappointment(driverId), constants.disappointment);
+    const replacement = replacementFor(held.teamId, driverId);
+    const fedUp = replacement === null || reputation(replacement) <= reputation(driverId);
+    const odds =
+      sackOdds(disappointment(driverId), constants.disappointment) *
+      (fedUp ? constants.disappointment.fedUpShare : 1);
     if (odds <= 0 || rng.next() >= odds) {
       continue;
     }
@@ -517,6 +545,8 @@ export function seasonMarket(
       teamId: held.teamId,
       driverId,
       disappointment: disappointment(driverId),
+      replacement,
+      fedUp,
       odds,
     });
   }

@@ -70,6 +70,7 @@ const C: MarketConstants = {
     sackFull: 30,
     sackOdds: 0.5,
     renewalPenalty: 1,
+    fedUpShare: 0.2,
   },
   prestige: STANDING,
 };
