@@ -9,6 +9,7 @@ import {
   type Names,
   reputationsReport,
   runReport,
+  runSummary,
   type StandingRow,
   shortNames,
   standingsReport,
@@ -80,6 +81,7 @@ describe("championshipReport", () => {
   const names: Names = {
     driver: (id) => `Driver ${id}`,
     team: (id, year) => `Team ${id} ${year}`,
+    born: () => 1960,
   };
   const text = championshipReport(1990, CHAMPIONSHIP, names).join("\n");
 
@@ -125,6 +127,7 @@ describe("marketYearReport", () => {
   const names: Names = {
     driver: (id) => `Driver ${id}`,
     team: (id, year) => `Team ${id} ${year}`,
+    born: () => 1960,
   };
   const year: MarketYear = {
     year: 1990,
@@ -212,12 +215,11 @@ describe("marketYearReport", () => {
     passedOver: null,
   };
 
-  it("lays out each tick of the season: what each side asks, who signed and who turned an offer down", () => {
+  it("leaves out the season's negotiations, its signings being events", () => {
     const turns = {
       market: year.market,
       order: [{ teamId: "t1", prestige: 42, nudge: 0 }],
       ticks: [
-        { afterRace: 1, teamPremium: 7.5, driverPremium: 7.5, unsigned: 3, refusals: [] },
         {
           afterRace: 3,
           teamPremium: -2,
@@ -227,28 +229,34 @@ describe("marketYearReport", () => {
         },
       ],
       picks: [
-        {
-          ...pick,
-          afterRace: 3,
-          reputation: 44,
-          prestige: 42,
-          teamBar: 41,
-          driverBar: 40.5,
-          bonus: 2,
-        },
+        { ...pick, afterRace: 3 },
         { ...pick, driverId: "b" },
       ],
       sackings: [],
       unfilled: 0,
     };
     const text = marketYearReport({ ...year, turns }, names).join("\n");
-    expect(text).toContain("During the season: signed (1)");
-    expect(text).toContain("After race 1: teams ask +7.5, drivers +7.5; 3 unsigned");
-    expect(text).toContain("After race 3: teams ask -2.0, drivers -1.5; 2 unsigned");
-    expect(text).toMatch(/Team t1 1991\s+Driver a\s+44\.0\s+41\.0\s+42\.0\s+40\.5\s+\+2\.0/);
-    expect(text).toMatch(/Turned down: Driver c \(asks 38\.5\) Team t2 1991 35\.0/);
+    expect(text).not.toContain("During the season");
+    expect(text).not.toContain("Turned down");
     // The tick's pick is not the forced fill's.
     expect(text).toMatch(/forced fill \(1\)[\s\S]*Team t1 1991\s+Driver b/);
+  });
+
+  it("leaves out the first year's grid, signed before race 1", () => {
+    const signed = {
+      year: 1990,
+      afterRace: 0,
+      kind: "signed" as const,
+      driverId: "b",
+      teamId: "t2",
+      lastSeason: 1991,
+    };
+    const text = marketYearReport(
+      { ...year, market: { ...year.market, events: [...year.market.events, signed] } },
+      names,
+    ).join("\n");
+    expect(text).toContain("Events (1)");
+    expect(text).not.toMatch(/Signed\s+Driver b/);
   });
 
   it("lays out the end of season: the order, each pick, and next season's grid", () => {
@@ -275,7 +283,9 @@ describe("marketYearReport", () => {
     expect(text).toMatch(/2\s+Team t1 1991\s+42\.0\s+-2\.5\s+39\.5/);
     expect(text).toMatch(/Team t2 1991\s+Driver d\s+30\.0\s+Driver c/);
     expect(text).toContain("Seats left empty: 1.");
-    expect(text).toMatch(/1991 grid\nTeam t2 1991\s+Driver d\nTeam t1 1991\s+Driver a/);
+    expect(text).toMatch(
+      /1991 grid\n.*\nTeam t2 1991\s+Driver d 31 \(ROOKIE\)\nTeam t1 1991\s+Driver a 31$/m,
+    );
     expect(marketYearReport(year, names).join("\n")).not.toContain("End of season");
   });
 
@@ -324,7 +334,7 @@ describe("marketYearReport", () => {
 
 describe("runReport", () => {
   it("puts the opening parts first, in order, then the years in order", () => {
-    const names: Names = { driver: () => undefined, team: () => undefined };
+    const names: Names = { driver: () => undefined, team: () => undefined, born: () => undefined };
     const empty = {
       seats: [],
       market: emptyMarket(1990),
@@ -345,6 +355,138 @@ describe("runReport", () => {
     expect(text.indexOf("BALANCE")).toBe(0);
     expect(text.indexOf("STANDINGS")).toBeLessThan(text.indexOf("1990 (seed 1)"));
     expect(text.indexOf("1990 (seed 1)")).toBeLessThan(text.indexOf("1991 (seed 2)"));
+  });
+});
+
+describe("the next season's grid", () => {
+  const names: Names = {
+    driver: (id) => `Driver ${id}`,
+    team: (id, year) => `Team ${id} ${year}`,
+    born: (id) => (id === "x" ? undefined : 1960),
+  };
+  const contract = (driverId: string, teamId: string) => ({
+    driverId,
+    teamId,
+    firstSeason: 1991,
+    lastSeason: 1992,
+    signedAt: 50,
+  });
+  const entry = (
+    year: number,
+    seats: MarketYear["seats"],
+    contracts = [] as ReturnType<typeof contract>[],
+  ): MarketYear => ({
+    year,
+    seed: 1,
+    seats,
+    market: { ...emptyMarket(year), contracts, events: [] },
+    unemployed: [],
+    turns: {
+      market: { ...emptyMarket(year), contracts, events: [] },
+      order: [{ teamId: "t1", prestige: 40, nudge: 0 }],
+      picks: [],
+      ticks: [],
+      sackings: [],
+      unfilled: 0,
+    },
+    disappointment: null,
+    soFar: { marks: [], rows: [] },
+    championship: NO_CHAMPIONSHIP,
+  });
+  const gridLine = (text: string, year: number) =>
+    text.split("\n")[text.split("\n").indexOf(`${year} grid`) + 2] ?? "";
+
+  it("marks a driver new to the team, a rookie new to F1, and leaves out an unknown age", () => {
+    const seats = [
+      { driverId: "a", teamId: "t1" },
+      { driverId: "b", teamId: "t2" },
+    ];
+    const contracts = [
+      contract("a", "t1"),
+      contract("b", "t1"),
+      contract("c", "t1"),
+      contract("x", "t1"),
+    ];
+    const text = marketYearReport(entry(1990, seats, contracts), names).join("\n");
+    expect(gridLine(text, 1991)).toBe(
+      "Team t1 1991  Driver a 31, Driver b 31 (NEW), Driver c 31 (ROOKIE), Driver x (ROOKIE)",
+    );
+  });
+
+  it("counts a veteran, or a driver who raced earlier in the run, as no rookie", () => {
+    const text = runReport(
+      [],
+      [
+        entry(1990, [{ driverId: "c", teamId: "t2" }]),
+        entry(
+          1991,
+          [{ driverId: "a", teamId: "t1" }],
+          [
+            { ...contract("c", "t1"), firstSeason: 1992 },
+            { ...contract("v", "t1"), firstSeason: 1992 },
+            { ...contract("r", "t1"), firstSeason: 1992 },
+          ].map((c) => ({ ...c, lastSeason: 1993 })),
+        ),
+      ],
+      names,
+      new Set(["v"]),
+    );
+    expect(gridLine(text, 1992)).toBe(
+      "Team t1 1992  Driver c 32 (NEW), Driver v 32 (NEW), Driver r 32 (ROOKIE)",
+    );
+  });
+});
+
+describe("runSummary", () => {
+  const names: Names = {
+    driver: (id) => `Driver ${id}`,
+    team: (id, year) => `Team ${id} ${year}`,
+    born: () => 1960,
+  };
+  const row = (driverId: string, teamId: string, wins: number) => ({
+    ...totals,
+    driverId,
+    teamId,
+    points: wins * 9,
+    wins,
+  });
+  const season = (year: number, drivers: ReturnType<typeof row>[]): MarketYear => ({
+    year,
+    seed: 1,
+    seats: [],
+    market: emptyMarket(year),
+    unemployed: [],
+    turns: null,
+    disappointment: null,
+    soFar: { marks: [], rows: [] },
+    championship: {
+      rounds: [],
+      drivers,
+      teams: [{ ...totals, teamId: drivers[0]?.teamId ?? "", cars: 1, points: 1 }],
+    },
+  });
+  const text = runSummary(
+    [
+      season(1991, [row("b", "t2", 4), row("a", "t1", 5)]),
+      season(1990, [row("a", "t1", 3), row("b", "t1", 1), row("c", "t3", 0)]),
+      season(1992, [row("a", "t2", 6), row("b", "t2", 2)]),
+    ],
+    names,
+  ).join("\n");
+
+  it("names each year's champions, in year order", () => {
+    expect(text).toMatch(/1990\s+Driver a\s+Team t1 1990\s+27\s+3\s+Team t1 1990\n1991\s+Driver b/);
+  });
+
+  it("ranks winners by titles, then wins, leaving out drivers who never won", () => {
+    expect(text).toContain("Most successful drivers (2)");
+    expect(text).toMatch(/1\s+Driver a\s+2\s+14\s+[\s\S]*\n2\s+Driver b\s+1\s+7\s/);
+    expect(text).not.toMatch(/Driver c\s+0/);
+  });
+
+  it("lists each spell at a team, unbroken years run together", () => {
+    expect(text).toMatch(/Driver a .*Team t1 1990 1990-1991, Team t2 1992 1992$/m);
+    expect(text).toMatch(/Driver b .*Team t1 1990 1990, Team t2 1991 1991-1992$/m);
   });
 });
 

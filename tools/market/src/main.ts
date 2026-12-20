@@ -6,8 +6,8 @@
  *
  * The reputation and prestige the market opens with, then each of the run's
  * first K seasons (by default every one to the last authored season): its championship, round by round, then the
- * market as it left the year, its signings through the season and its end
- * included. The run is the app's own: its first year
+ * market as it left the year, its end included, and last the run's champions
+ * and most successful drivers. The run is the app's own: its first year
  * from `createWorld`, every later one from `nextEraWorld`, the step Continue
  * takes, so the report shows the run the app will show. Run settings are
  * historical until they become flags here, except *Retirement*: random
@@ -238,7 +238,18 @@ const standings = standingsReport(
     seat: () => "",
   }),
 );
-const report = runReport([standings], years, { driver: driverName, team: teamName });
+// A rookie has no real season before the run, and has not yet raced in it.
+const veterans = new Set(
+  careerYears
+    .filter((career) => career.year < year)
+    .flatMap((career) => Object.keys(career.drivers)),
+);
+const report = runReport(
+  [standings],
+  years,
+  { driver: driverName, team: teamName, born: (id) => drivers.get(id)?.birthYear },
+  veterans,
+);
 
 const folder = fileURLToPath(new URL("../out/", import.meta.url));
 mkdirSync(folder, { recursive: true });

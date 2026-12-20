@@ -2,10 +2,11 @@
  * The market report as text: the reputation and prestige the market opens
  * with, then each year of the run: its championship, round by round and as it
  * finished, then the market as it left the year: its contracts, who is
- * without a drive, its events, reputation so far through the season, the signings
- * made during it, tick by tick, and its end of season: disappointment and
- * sackings, the pecking order, each pick of the forced fill, and the grid
- * signed for the next season.
+ * without a drive, its events (the signings made during the season among them),
+ * reputation so far through the season, and its end of season: disappointment
+ * and sackings, the pecking order, each pick of the forced fill, and the grid
+ * signed for the next season, with ages and who is new. Last, the run's
+ * summary: its champions and its most successful drivers.
  *
  * Pure: the caller passes the figures and the names, `main.ts` writes the file.
  */
@@ -314,81 +315,33 @@ function figure(value: number, signed = false): string {
   return signed && value >= 0 ? `+${text}` : text;
 }
 
-/** Refusals listed at one tick before the rest are counted. */
-const REFUSALS_SHOWN = 8;
-
-/**
- * The season's signings, tick by tick: what each side asked on top of what
- * it expected, who signed at what bars, and the best offers turned down.
- */
-function duringSeasonReport(year: number, turns: SeasonMarket, names: Names): string[] {
-  const driver = (id: string) => names.driver(id) ?? id;
-  const team = (id: string) => names.team(id, year + 1) ?? id;
-  const bar = (value: number | null) => (value === null ? "any" : figure(value));
-  const lines: string[] = [];
-  let signed = 0;
-  for (const tick of turns.ticks) {
-    const picks = turns.picks.filter((pick) => pick.afterRace === tick.afterRace);
-    signed += picks.length;
-    lines.push(
-      `After race ${tick.afterRace}: teams ask ${figure(tick.teamPremium, true)}, drivers ${figure(tick.driverPremium, true)}; ${tick.unsigned} unsigned`,
-    );
-    if (picks.length > 0) {
-      lines.push(
-        ...columns([
-          [
-            "",
-            "Team",
-            "Signed",
-            "Reputation",
-            "Team asked",
-            "Prestige",
-            "Driver asked",
-            "Bonus",
-            "Penalty",
-          ],
-          ...picks.map((pick) => [
-            "",
-            team(pick.teamId),
-            driver(pick.driverId),
-            figure(pick.reputation),
-            bar(pick.teamBar),
-            figure(pick.prestige),
-            bar(pick.driverBar),
-            pick.bonus === 0 ? "" : figure(pick.bonus, true),
-            pick.penalty === 0 ? "" : figure(-pick.penalty, true),
-          ]),
-        ]),
-      );
-    }
-    if (tick.refusals.length > 0) {
-      const shown = tick.refusals
-        .slice(0, REFUSALS_SHOWN)
-        .map(
-          (refusal) =>
-            `${driver(refusal.driverId)} (asks ${figure(refusal.bar)}) ${team(refusal.teamId)} ${figure(refusal.prestige)}`,
-        );
-      const more = tick.refusals.length - shown.length;
-      const [first = "", ...rest] = wrapped([...shown, ...(more > 0 ? [`and ${more} more`] : [])]);
-      lines.push(`  Turned down: ${first}`, ...rest.map((line) => `    ${line}`));
-    }
-  }
-  return [
-    `During the season: signed (${signed})`,
-    "After each race teams sign in pecking order, but only when the team rates the driver at its bar and the seat's prestige clears his. Each side asks what the ranking gives it plus a premium that falls through the season; a driver's patience runs his clock fast or slow.",
-    ...(lines.length === 0 ? ["None"] : lines),
-  ];
-}
-
 /**
  * The end of season: the pecking order, prestige plus its random nudge; each
  * pick of the forced fill in turn, the bonus a team gave its own driver and
  * the best-reputed one it passed over; then next season's grid, team by team
  * in pecking order.
  */
-function endOfSeasonReport(year: number, end: SeasonMarket, names: Names): string[] {
+function endOfSeasonReport(
+  year: number,
+  entry: MarketYear,
+  end: SeasonMarket,
+  names: Names,
+  experienced: ReadonlySet<string>,
+): string[] {
   const driver = (id: string) => names.driver(id) ?? id;
   const next = year + 1;
+  const racedFor = new Map(entry.seats.map((seat) => [seat.driverId, seat.teamId]));
+  /** A grid driver with his age next season, and whether he is new to the team or to F1. */
+  const gridDriver = (driverId: string, teamId: string) => {
+    const born = names.born(driverId);
+    const age = born === undefined ? "" : ` ${next - born}`;
+    const mark = !experienced.has(driverId)
+      ? " (ROOKIE)"
+      : racedFor.get(driverId) !== teamId
+        ? " (NEW)"
+        : "";
+    return `${driver(driverId)}${age}${mark}`;
+  };
   const team = (id: string) => names.team(id, next) ?? id;
   const order = end.order.map((turn, index) => [
     String(index + 1),
@@ -420,7 +373,7 @@ function endOfSeasonReport(year: number, end: SeasonMarket, names: Names): strin
     team(turn.teamId),
     end.market.contracts
       .filter((contract) => contract.teamId === turn.teamId && coversSeason(contract, next))
-      .map((contract) => driver(contract.driverId))
+      .map((contract) => gridDriver(contract.driverId, turn.teamId))
       .join(", "),
   ]);
   return [
@@ -446,6 +399,7 @@ function endOfSeasonReport(year: number, end: SeasonMarket, names: Names): strin
         ]),
     "",
     `${next} grid`,
+    `Each driver's age in ${next}; NEW: not with the team in ${year}; ROOKIE: never in F1 before.`,
     ...columns(grid),
   ];
 }
@@ -515,10 +469,11 @@ function disappointmentReport(
   ];
 }
 
-/** Names for a year: a driver's, and a team's as it was called that year. */
+/** Names for a year: a driver's, and a team's as it was called that year; a driver's birth year. */
 export interface Names {
   readonly driver: (id: string) => string | undefined;
   readonly team: (id: string, year: number) => string | undefined;
+  readonly born: (id: string) => number | undefined;
 }
 
 /** Left-aligned columns, two spaces apart, trailing space trimmed. */
@@ -561,7 +516,11 @@ function wrapped(names: readonly string[], width = 96): string[] {
  * elsewhere, or not at all, says so: until the market chooses the grid,
  * history does, and the two can disagree.
  */
-export function marketYearReport(entry: MarketYear, names: Names): string[] {
+export function marketYearReport(
+  entry: MarketYear,
+  names: Names,
+  experienced: ReadonlySet<string> = new Set(entry.seats.map((seat) => seat.driverId)),
+): string[] {
   const { year, market } = entry;
   const driver = (id: string) => names.driver(id) ?? id;
   const team = (id: string) => names.team(id, year) ?? id;
@@ -584,7 +543,9 @@ export function marketYearReport(entry: MarketYear, names: Names): string[] {
       (a, b) => (a[1] ?? "").localeCompare(b[1] ?? "") || (a[0] ?? "").localeCompare(b[0] ?? ""),
     );
 
-  const events = [...market.events]
+  // The first year's grid, signed before race 1, is the grid already shown.
+  const events = market.events
+    .filter((event) => event.kind !== "signed" || event.afterRace > 0)
     .sort((a, b) => a.afterRace - b.afterRace)
     .map((event) => [
       whenInSeason(event.afterRace),
@@ -616,21 +577,138 @@ export function marketYearReport(entry: MarketYear, names: Names): string[] {
       : ["", ...disappointmentReport(year, entry.seats, entry.disappointment, names)]),
     ...(entry.turns === null
       ? []
-      : [
-          "",
-          ...duringSeasonReport(year, entry.turns, names),
-          "",
-          ...endOfSeasonReport(year, entry.turns, names),
-        ]),
+      : ["", ...endOfSeasonReport(year, entry, entry.turns, names, experienced)]),
   ];
 }
 
-/** The whole report: the opening balance and standings, then each year of the run. */
+/** How many drivers the summary's most successful list shows at most. */
+const SUCCESSFUL_SHOWN = 30;
+
+/** A run of years: "1990", or "1990-1993". */
+const span = (from: number, to: number) => (from === to ? String(from) : `${from}-${to}`);
+
+/**
+ * The run as a whole: each year's champions, then the most successful drivers
+ * of the run, by titles, then wins, podiums and poles, with every team they
+ * drove for and when.
+ */
+export function runSummary(years: readonly MarketYear[], names: Names): string[] {
+  const driver = (id: string) => names.driver(id) ?? id;
+  const sorted = [...years].sort((a, b) => a.year - b.year);
+  const champions = sorted.map(({ year, championship }) => {
+    const [title] = championship.drivers;
+    const [constructors] = championship.teams;
+    return [
+      String(year),
+      title === undefined ? "" : driver(title.driverId),
+      title === undefined ? "" : (names.team(title.teamId, year) ?? title.teamId),
+      title === undefined ? "" : formatPoints(title.points),
+      title === undefined ? "" : String(title.wins),
+      constructors === undefined
+        ? ""
+        : (names.team(constructors.teamId, year) ?? constructors.teamId),
+    ];
+  });
+
+  interface Career {
+    titles: number;
+    wins: number;
+    podiums: number;
+    poles: number;
+    seasons: { year: number; teamId: string }[];
+  }
+  const careers = new Map<string, Career>();
+  for (const { year, championship } of sorted) {
+    for (const [place, row] of championship.drivers.entries()) {
+      const career = careers.get(row.driverId) ?? {
+        titles: 0,
+        wins: 0,
+        podiums: 0,
+        poles: 0,
+        seasons: [],
+      };
+      career.titles += place === 0 ? 1 : 0;
+      career.wins += row.wins;
+      career.podiums += row.podiums;
+      career.poles += row.poles;
+      career.seasons.push({ year, teamId: row.teamId });
+      careers.set(row.driverId, career);
+    }
+  }
+  /** Each spell at a team, unbroken years in a row, named as the team was when it began. */
+  const teamsOf = (seasons: readonly { year: number; teamId: string }[]) => {
+    const spells: { teamId: string; from: number; to: number }[] = [];
+    for (const { year, teamId } of seasons) {
+      const last = spells.at(-1);
+      if (last !== undefined && last.teamId === teamId && last.to === year - 1) {
+        last.to = year;
+      } else {
+        spells.push({ teamId, from: year, to: year });
+      }
+    }
+    return spells
+      .map(({ teamId, from, to }) => `${names.team(teamId, from) ?? teamId} ${span(from, to)}`)
+      .join(", ");
+  };
+  const successful = [...careers.entries()]
+    .filter(([, career]) => career.wins > 0)
+    .sort(
+      ([a, x], [b, y]) =>
+        y.titles - x.titles ||
+        y.wins - x.wins ||
+        y.podiums - x.podiums ||
+        y.poles - x.poles ||
+        driver(a).localeCompare(driver(b)),
+    )
+    .slice(0, SUCCESSFUL_SHOWN)
+    .map(([id, career], index) => [
+      String(index + 1),
+      driver(id),
+      String(career.titles),
+      String(career.wins),
+      String(career.podiums),
+      String(career.poles),
+      String(career.seasons.length),
+      teamsOf(career.seasons),
+    ]);
+
+  const first = sorted[0]?.year;
+  const last = sorted.at(-1)?.year;
+  return [
+    `==== The run${first === undefined || last === undefined ? "" : `, ${span(first, last)}`} ====`,
+    "",
+    `Champions (${champions.length})`,
+    ...(champions.length === 0
+      ? ["None"]
+      : columns([["Year", "Driver", "Team", "Points", "Wins", "Constructors"], ...champions])),
+    "",
+    `Most successful drivers (${successful.length})`,
+    `Every winner of the run, up to ${SUCCESSFUL_SHOWN}: by titles, then wins, podiums and poles. Seasons and teams are the run's alone.`,
+    ...(successful.length === 0
+      ? ["None"]
+      : columns([
+          ["#", "Driver", "Titles", "Wins", "Podiums", "Poles", "Seasons", "Teams"],
+          ...successful,
+        ])),
+  ];
+}
+
+/**
+ * The whole report: the opening balance and standings, each year of the run,
+ * then the run's summary. `veterans` are the drivers with a real season before
+ * the run: anyone else is a rookie until he first races in it.
+ */
 export function runReport(
   opening: readonly string[],
   years: readonly MarketYear[],
   names: Names,
+  veterans: ReadonlySet<string> = new Set(),
 ): string {
-  const sections = years.map((entry) => marketYearReport(entry, names).join("\n"));
-  return `${[...opening.map((part) => part.trimEnd()), ...sections].join("\n\n\n")}\n`;
+  const experienced = new Set(veterans);
+  const sections = years.map((entry) => {
+    for (const seat of entry.seats) experienced.add(seat.driverId);
+    return marketYearReport(entry, names, new Set(experienced)).join("\n");
+  });
+  const summary = runSummary(years, names).join("\n");
+  return `${[...opening.map((part) => part.trimEnd()), ...sections, summary].join("\n\n\n")}\n`;
 }
