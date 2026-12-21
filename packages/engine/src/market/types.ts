@@ -34,9 +34,10 @@ export interface MarketEvent {
    * A contract cut short: `released` by a team that folds, shrinks or loses
    * its owner-driver's seat to him, `retired` when the driver stops racing,
    * `sacked` by a team he disappointed, `poached` by a bigger team buying
-   * him out (`teamId` the team he leaves; his `signed` follows).
+   * him out (`teamId` the team he leaves; his `signed` follows), `promoted`
+   * by a senior team calling him up out of its full junior's, the same way.
    */
-  readonly kind: "signed" | "renewed" | "released" | "retired" | "sacked" | "poached";
+  readonly kind: "signed" | "renewed" | "released" | "retired" | "sacked" | "poached" | "promoted";
   readonly driverId: string;
   /** For a driver without a drive who retires, the team he last raced for in the run. */
   readonly teamId: string;

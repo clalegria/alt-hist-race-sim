@@ -5,13 +5,17 @@ import {
   type DisappointmentConstants,
   MARKET_CONSTANTS,
   type MarketConstants,
+  type PartnershipConstants,
   type ReservationConstants,
   type SigningConstants,
 } from "./constants.js";
 import { contractOf, emptyMarket } from "./market.js";
 import {
   buyoutOdds,
+  juniorLengthWeights,
   type MarketTeam,
+  type Partnership,
+  partnershipShare,
   patienceOf,
   premium,
   renewalBonus,
@@ -1907,5 +1911,270 @@ describe("seasonMarket: talk of a fold", () => {
     const { ticks, picks } = run({ mid: 1 });
     expect(aceAtBig(picks)?.afterRace).toBe(1);
     expect(ticks[0]?.refusals.some((r) => r.teamId === "big")).toBe(false);
+  });
+});
+
+/** Our own partnership values. */
+const LEANS: PartnershipConstants = {
+  looseShare: 0.5,
+  youngSeasons: 2,
+  youth: 4,
+  promotion: 6,
+  demotion: 3,
+  away: 5,
+  topTeams: 1,
+  rookieLengthWeights: [0, 0, 1],
+};
+
+/** Our own values with the leans on: `lean` for nationality, `over` on `LEANS`. */
+function leaning(
+  lean = 0,
+  over: Partial<PartnershipConstants> = {},
+  base: MarketConstants = config({}, [1]),
+): MarketConstants {
+  return { ...base, nationality: { lean }, partnerships: { ...LEANS, ...over } };
+}
+
+const full = (seniorId: string, juniorId: string): Partnership => ({
+  seniorId,
+  juniorId,
+  kind: "full",
+});
+const loose = (seniorId: string, juniorId: string): Partnership => ({
+  seniorId,
+  juniorId,
+  kind: "loose",
+});
+
+/** Whom `teamId` signed for next season. */
+const signedBy = (market: MarketState, teamId: string) =>
+  market.contracts
+    .filter((c) => c.teamId === teamId && c.firstSeason === NEXT)
+    .map((c) => c.driverId)
+    .sort();
+
+describe("partnershipShare and juniorLengthWeights", () => {
+  it("gives a full partnership every lean and a loose one its share", () => {
+    expect(partnershipShare("full", LEANS)).toBe(1);
+    expect(partnershipShare("loose", LEANS)).toBe(LEANS.looseShare);
+  });
+
+  it("blends the junior's rookie lengths into the usual ones by the share", () => {
+    expect(juniorLengthWeights(1, [1, 1, 1], LEANS)).toEqual([0, 0, 1]);
+    expect(juniorLengthWeights(0, [2, 2], LEANS)).toEqual([0.5, 0.5, 0]);
+    expect(juniorLengthWeights(0.5, [1, 1], LEANS)).toEqual([0.25, 0.25, 0.5]);
+  });
+});
+
+describe("seasonMarket: the nationality lean", () => {
+  const pool = { ita: 50, brit: 52 };
+  const nationals = (lean: number, bases: Record<string, string> | undefined) =>
+    seasonMarket(
+      state(),
+      {
+        ...inputs([team("fer", 1)], pool),
+        nationalities: { ita: "IT", brit: "GB" },
+        ...(bases === undefined ? {} : { teamBases: bases }),
+      },
+      fixed(0.5),
+      leaning(lean),
+    );
+
+  it("lets a driver of the team's nationality beat a slightly better-reputed one", () => {
+    const { market, picks } = nationals(3, { fer: "IT" });
+    expect(signedBy(market, "fer")).toEqual(["ita"]);
+    expect(picks[0]).toMatchObject({ driverId: "ita", home: 3, partnership: 0 });
+  });
+
+  it("leans nowhere with the lean at 0, or with no base for the team", () => {
+    expect(signedBy(nationals(0, { fer: "IT" }).market, "fer")).toEqual(["brit"]);
+    expect(signedBy(nationals(3, undefined).market, "fer")).toEqual(["brit"]);
+    expect(nationals(3, undefined).picks[0]?.home).toBe(0);
+  });
+
+  it("leans a renewal the same way: its own driver of its nationality", () => {
+    const renewal = (lean: number) =>
+      seasonMarket(
+        state([deal("ita", "fer", 1999, YEAR)]),
+        {
+          ...inputs([team("fer", 1)], { ita: 40, brit: 52 }),
+          nationalities: { ita: "IT", brit: "GB" },
+          teamBases: { fer: "IT" },
+        },
+        // A renewal draw of 0.5 gives part of the renewal bonus, short of the gap.
+        fixed(0.5),
+        leaning(lean),
+      );
+    expect(signedBy(renewal(0).market, "fer")).toEqual(["brit"]);
+    expect(signedBy(renewal(20).market, "fer")).toEqual(["ita"]);
+  });
+});
+
+describe("seasonMarket: a junior team", () => {
+  const vetted = { vet: 6 };
+
+  it("leans toward a driver in his first seasons, a loose junior by its share", () => {
+    const pick = (partnership: Partnership, raced: number) =>
+      signedBy(
+        seasonMarket(
+          state(),
+          {
+            ...inputs([team("tr", 1)], { kid: 50, vet: 53 }),
+            seasonsRaced: { ...vetted, kid: raced },
+            partnerships: [partnership],
+          },
+          fixed(0.5),
+          leaning(),
+        ).market,
+        "tr",
+      );
+    expect(pick(full("rb", "tr"), 0)).toEqual(["kid"]);
+    expect(pick(full("rb", "tr"), 1)).toEqual(["kid"]);
+    expect(pick(full("rb", "tr"), 2)).toEqual(["vet"]);
+    expect(pick(loose("rb", "tr"), 0)).toEqual(["vet"]);
+    expect(pick(full("tr", "other"), 0)).toEqual(["vet"]);
+  });
+
+  it("waives the rookie-age penalty in full, a loose junior its share of it", () => {
+    const rookieAge = { eras: [{ from: 1950, age: 25 }], weight: 1, steepness: 2 };
+    const run = (partnerships: readonly Partnership[]) =>
+      seasonMarket(
+        state(),
+        {
+          ...inputs([team("tr", 1)], { kid: 50, vet: 53 }),
+          seasonsRaced: vetted,
+          rookieAges: { kid: 16 },
+          partnerships,
+        },
+        fixed(0.5),
+        { ...leaning(), rookieAge },
+      );
+    const signedFull = run([full("rb", "tr")]);
+    expect(signedBy(signedFull.market, "tr")).toEqual(["kid"]);
+    expect(signedFull.picks[0]).toMatchObject({ youth: 0, partnership: LEANS.youth });
+    expect(signedBy(run([]).market, "tr")).toEqual(["vet"]);
+    expect(signedBy(run([loose("rb", "tr")]).market, "tr")).toEqual(["vet"]);
+  });
+
+  it("signs a rookie on its own lengths, anyone else on the usual ones", () => {
+    const { market } = seasonMarket(
+      state(),
+      {
+        ...inputs([team("tr", 2)], { kid: 50, vet: 53 }),
+        seasonsRaced: vetted,
+        partnerships: [full("rb", "tr")],
+      },
+      fixed(0.5),
+      leaning(),
+    );
+    expect(contractOf(market.contracts, "kid", NEXT)?.lastSeason).toBe(NEXT + 2);
+    expect(contractOf(market.contracts, "vet", NEXT)?.lastSeason).toBe(NEXT);
+  });
+
+  it("takes back a driver its full senior let go, never a loose one's", () => {
+    const run = (partnership: Partnership) =>
+      signedBy(
+        seasonMarket(
+          state([deal("dropped", "rb", 1999, YEAR)]),
+          {
+            ...inputs([team("tr", 1)], { dropped: 50, other: 52 }),
+            seasonsRaced: { dropped: 5, other: 5 },
+            partnerships: [partnership],
+          },
+          fixed(0.5),
+          leaning(),
+        ).market,
+        "tr",
+      );
+    expect(run(full("rb", "tr"))).toEqual(["dropped"]);
+    expect(run(loose("rb", "tr"))).toEqual(["other"]);
+  });
+});
+
+describe("seasonMarket: a junior team's senior and the other top teams", () => {
+  // The kid raced for the junior this season; his contract is up.
+  const kidAtJunior = [deal("kid", "tr", 1999, YEAR)];
+  const raced = { kid: 5, vet: 5 };
+
+  it("leans the senior toward the junior's driver, a loose one by its share", () => {
+    const run = (partnership: Partnership) =>
+      seasonMarket(
+        state(kidAtJunior),
+        {
+          ...inputs([team("rb", 1, 80)], { kid: 50, vet: 54 }),
+          seasonsRaced: raced,
+          partnerships: [partnership],
+        },
+        fixed(0.5),
+        leaning(),
+      );
+    const signedFull = run(full("rb", "tr"));
+    expect(signedBy(signedFull.market, "rb")).toEqual(["kid"]);
+    expect(signedFull.picks[0]?.partnership).toBe(LEANS.promotion);
+    expect(signedBy(run(loose("rb", "tr")).market, "rb")).toEqual(["vet"]);
+  });
+
+  it("leans another top team away from the junior's driver, and no team outside the top", () => {
+    const run = (prestige: number, partnerships: readonly Partnership[]) =>
+      seasonMarket(
+        state(kidAtJunior),
+        {
+          ...inputs([team("big", 1, prestige), team("mid", 0, 60)], { kid: 50, vet: 48 }),
+          seasonsRaced: raced,
+          partnerships,
+        },
+        fixed(0.5),
+        leaning(),
+      );
+    expect(signedBy(run(90, [full("rb", "tr")]).market, "big")).toEqual(["vet"]);
+    expect(signedBy(run(90, []).market, "big")).toEqual(["kid"]);
+    // Below "mid" in prestige, "big" is outside the top team.
+    expect(signedBy(run(50, [full("rb", "tr")]).market, "big")).toEqual(["kid"]);
+  });
+});
+
+describe("seasonMarket: a call-up from a full junior", () => {
+  // The kid races for the junior this season and is held by it next season too.
+  const held = [deal("kid", "tr", 1999, NEXT + 1)];
+  const run = (partnerships: readonly Partnership[], ticks = true) => {
+    const base: SeasonMarketInputs = {
+      ...inputs([team("rb", 1, 80), team("tr", 1, 50)], { kid: 90, slow: 30 }),
+      seasonsRaced: { kid: 5, slow: 5 },
+      partnerships,
+    };
+    return seasonMarket(
+      state(held),
+      ticks ? ticking(base) : base,
+      fixed(0.5),
+      leaning(0, {}, withBars()),
+    );
+  };
+
+  it("lets the senior sign him out of his contract during the season, for next season", () => {
+    const { market, picks } = run([full("rb", "tr")]);
+    expect(kinds(market, "kid")).toEqual(["promoted", "signed"]);
+    expect(market.events.find((e) => e.kind === "promoted")).toMatchObject({
+      afterRace: 1,
+      driverId: "kid",
+      teamId: "tr",
+      lastSeason: YEAR,
+    });
+    expect(contractOf(market.contracts, "kid", YEAR)?.teamId).toBe("tr");
+    expect(contractOf(market.contracts, "kid", NEXT)?.teamId).toBe("rb");
+    expect(picks.find((pick) => pick.driverId === "kid")).toMatchObject({
+      teamId: "rb",
+      promotedFrom: "tr",
+      poachedFrom: null,
+    });
+    // His seat at the junior is signed by the cascade.
+    expect(signedBy(market, "tr")).toEqual(["slow"]);
+  });
+
+  it("calls nobody up from a loose junior, nor at the end's fill", () => {
+    for (const result of [run([loose("rb", "tr")]), run([full("rb", "tr")], false)]) {
+      expect(kinds(result.market, "kid")).toEqual([]);
+      expect(contractOf(result.market.contracts, "kid", NEXT)?.teamId).toBe("tr");
+      expect(result.picks.every((pick) => pick.promotedFrom === null)).toBe(true);
+    }
   });
 });

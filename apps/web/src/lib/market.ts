@@ -22,6 +22,7 @@ import {
   type SeasonSeed,
   type SigningPool,
   seasonSeed,
+  teamIdentityIn,
   teams,
 } from "@alt-hist/data";
 import {
@@ -43,6 +44,7 @@ import {
   marketRng,
   NO_CAREERS,
   newcomer,
+  type Partnership,
   type PointsScale,
   pointsForPosition,
   provisionalTitle,
@@ -495,6 +497,28 @@ export function ownerSeats(year: number): Seat[] {
   );
 }
 
+/** The junior partnerships in force in `year` (`Team.juniorOf`). */
+export function partnershipsIn(year: number): Partnership[] {
+  return teams.flatMap((team) =>
+    (team.juniorOf ?? [])
+      .filter((span) => span.from <= year && year <= (span.to ?? Number.POSITIVE_INFINITY))
+      .map((span) => ({
+        seniorId: span.teamId,
+        juniorId: team.id,
+        kind: span.loose === true ? ("loose" as const) : ("full" as const),
+      })),
+  );
+}
+
+/** Each team's base in `year`, by id: its nationality to the market. */
+function teamBasesIn(teamIds: readonly string[], year: number): Record<string, string> {
+  return Object.fromEntries(
+    teams
+      .filter((team) => teamIds.includes(team.id))
+      .map((team) => [team.id, teamIdentityIn(team, year).base]),
+  );
+}
+
 /** What the year's market needs that the world it builds cannot tell it. */
 export interface YearMarketInputs {
   readonly seed: number;
@@ -680,6 +704,14 @@ export function yearMarket(inputs: YearMarketInputs): {
       ...end.reading,
       retiring: retiringAfter(year, eligibility),
       rookieAges,
+      seasonsRaced: Object.fromEntries(
+        pool.map((driverId) => [driverId, after.drivers[driverId]?.seasons ?? 0]),
+      ),
+      nationalities: Object.fromEntries(
+        pool.map((driverId) => [driverId, driverOf(driverId).nationality]),
+      ),
+      teamBases: teamBasesIn([...nextIds, ...folding.map((fold) => fold.teamId)], next),
+      partnerships: partnershipsIn(next),
       champion,
       folds: folding,
       foldTalk: Object.fromEntries(

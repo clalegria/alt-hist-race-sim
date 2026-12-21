@@ -479,6 +479,32 @@ describe("validateSeedData", () => {
       validateSeedData(drivers, owning(knownDriver, 1972, 1970), [SEED]);
     }).toThrow("whole years, in order");
   });
+
+  it("rejects a junior team of no other team, or whose years run backwards", () => {
+    const [team, senior] = teams;
+    if (team === undefined || senior === undefined) {
+      throw new Error("expected two seeded teams");
+    }
+    const junior = (teamId: string, from: number, to?: number) => [
+      ...teams.filter((other) => other.id !== team.id),
+      { ...team, juniorOf: [{ teamId, from, ...(to === undefined ? {} : { to }) }] },
+    ];
+    expect(() => {
+      validateSeedData(drivers, junior(senior.id, 2006), [SEED]);
+    }).not.toThrow();
+    expect(() => {
+      validateSeedData(drivers, junior(senior.id, 2006, 2010), [SEED]);
+    }).not.toThrow();
+    expect(() => {
+      validateSeedData(drivers, junior("nobody", 2006), [SEED]);
+    }).toThrow('a junior of "nobody", which is no other team');
+    expect(() => {
+      validateSeedData(drivers, junior(team.id, 2006), [SEED]);
+    }).toThrow("which is no other team");
+    expect(() => {
+      validateSeedData(drivers, junior(senior.id, 2010, 2006), [SEED]);
+    }).toThrow("whole years, in order");
+  });
 });
 
 /**

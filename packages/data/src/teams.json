@@ -353,6 +353,9 @@
   {
     "id": "minardi",
     "foundedYear": 1979,
+    "juniorOf": [
+      { "teamId": "stewart", "from": 2006 }
+    ],
     "identity": [
       { "from": 1979, "name": "Minardi", "base": "IT" },
       { "from": 2006, "name": "Toro Rosso", "base": "IT" },
@@ -672,6 +675,9 @@
   {
     "id": "haas",
     "foundedYear": 2016,
+    "juniorOf": [
+      { "teamId": "ferrari", "from": 2016, "loose": true }
+    ],
     "identity": [
       { "from": 2016, "name": "Haas", "base": "US" }
     ],

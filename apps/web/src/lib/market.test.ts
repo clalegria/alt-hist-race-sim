@@ -28,6 +28,7 @@ import {
   openingReputations,
   openingStints,
   ownerSeats,
+  partnershipsIn,
   reputationSeason,
   reputationSoFar,
 } from "./market.js";
@@ -235,6 +236,26 @@ describe("ownerSeats", () => {
         expect(ownerSeats(owner.to)).toContainEqual(seat);
         expect(ownerSeats(owner.from - 1)).not.toContainEqual(seat);
         expect(ownerSeats(owner.to + 1)).not.toContainEqual(seat);
+      }
+    }
+  });
+});
+
+describe("partnershipsIn", () => {
+  it("pairs each junior team with its senior over its seasons, and only then", () => {
+    for (const team of teams) {
+      for (const span of team.juniorOf ?? []) {
+        const pair = {
+          seniorId: span.teamId,
+          juniorId: team.id,
+          kind: span.loose === true ? "loose" : "full",
+        };
+        expect(partnershipsIn(span.from)).toContainEqual(pair);
+        expect(partnershipsIn(span.from - 1)).not.toContainEqual(pair);
+        if (span.to !== undefined) {
+          expect(partnershipsIn(span.to)).toContainEqual(pair);
+          expect(partnershipsIn(span.to + 1)).not.toContainEqual(pair);
+        }
       }
     }
   });

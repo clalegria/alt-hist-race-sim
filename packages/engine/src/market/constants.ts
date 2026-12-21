@@ -305,6 +305,46 @@ export interface PoachingConstants {
   readonly odds: number;
 }
 
+/**
+ * The nationality lean (`seasonMarket.ts`): a team scores a driver of its own
+ * nationality, its base next season, higher, hiring and renewing alike. A
+ * starting value for the author to judge in the report; not fitted.
+ */
+export interface NationalityConstants {
+  /** Reputation points 1-100 added to a driver of the team's nationality. */
+  readonly lean: number;
+}
+
+/**
+ * Junior partnerships (`seasonMarket.ts`, `Team.juniorOf`), in reputation
+ * points 1-100 on a team's score for a driver. A full partnership leans in
+ * full, a loose one at `looseShare`. Starting values for the author to judge
+ * in the report; none is fitted.
+ */
+export interface PartnershipConstants {
+  /** How much of each lean a loose partnership has, 0-1. */
+  readonly looseShare: number;
+  /**
+   * How many seasons a driver counts as young to the junior team: next season
+   * would be one of his first this many. The junior adds `youth` for him and
+   * waives that share of the rookie-age penalty (`rookiePenalty`).
+   */
+  readonly youngSeasons: number;
+  readonly youth: number;
+  /** What the senior team adds for a driver racing for its junior. */
+  readonly promotion: number;
+  /** Full only: what the junior adds for a driver racing for its senior. */
+  readonly demotion: number;
+  /** What another of the top `topTeams` teams takes off a driver racing for a junior. */
+  readonly away: number;
+  readonly topTeams: number;
+  /**
+   * How long a contract the junior gives a driver who has never started a
+   * race, as `contractLengthWeights`; a loose one blends them with those.
+   */
+  readonly rookieLengthWeights: readonly number[];
+}
+
 /** One era's usual rookie age, for the drivers who would debut from `from` on. */
 export interface RookieAgeEra {
   readonly from: number;
@@ -499,6 +539,8 @@ export interface MarketConstants {
   readonly newChallenge: NewChallengeConstants;
   readonly rookieAge: RookieAgeConstants;
   readonly returns: ReturnConstants;
+  readonly nationality: NationalityConstants;
+  readonly partnerships: PartnershipConstants;
   readonly rumours: RumourConstants;
   readonly folds: FoldConstants;
   /** A driver's reputation, from results, titles and team-mates. */
@@ -549,6 +591,17 @@ export const MARKET_CONSTANTS: MarketConstants = {
     steepness: 2,
   },
   returns: { reluctance: 5, titleReluctance: 5, keep: 0.8 },
+  nationality: { lean: 3 },
+  partnerships: {
+    looseShare: 0.5,
+    youngSeasons: 2,
+    youth: 5,
+    promotion: 5,
+    demotion: 3,
+    away: 5,
+    topTeams: 3,
+    rookieLengthWeights: [0, 1, 2],
+  },
   rumours: {
     talkOdds: 0.5,
     talkRange: 10,

@@ -231,6 +231,11 @@ export interface Team {
    * ends counted. The driver market holds them to their own team's seat.
    */
   readonly owners?: readonly TeamOwner[];
+  /**
+   * The senior teams this one is a junior team of, and in which seasons. The
+   * driver market leans the two towards each other's drivers.
+   */
+  readonly juniorOf?: readonly JuniorSpan[];
 }
 
 /** A driver who owned the team they drove for, over a span of seasons. */
@@ -238,6 +243,18 @@ export interface TeamOwner {
   readonly driverId: string;
   readonly from: number;
   readonly to: number;
+}
+
+/**
+ * A team's span as a senior team's junior, both ends counted; no `to` while it
+ * runs. A full one (Toro Rosso under Red Bull) can have its drivers called
+ * up; a `loose` one (Haas with Ferrari) has the same leanings, each weaker.
+ */
+export interface JuniorSpan {
+  readonly teamId: string;
+  readonly from: number;
+  readonly to?: number;
+  readonly loose?: boolean;
 }
 
 /**

@@ -13,11 +13,13 @@
  * reads no rating: teams judge only what they can see.
  */
 
+import { sameCountry } from "../race/home.js";
 import type { Rng } from "../rng/types.js";
 import {
   MARKET_CONSTANTS,
   type MarketConstants,
   type NewChallengeConstants,
+  type PartnershipConstants,
   type PoachingConstants,
   type ReservationConstants,
   type ReturnConstants,
@@ -97,6 +99,14 @@ export interface SeasonMarketInputs extends MarketReading {
    * further he is under his era's rookie age (`rookiePenalty`).
    */
   readonly rookieAges?: Readonly<Record<string, number>>;
+  /** How many seasons each driver has started a race in, this one counted; missing is none. */
+  readonly seasonsRaced?: Readonly<Record<string, number>>;
+  /** Each driver's nationality, a country code; a team leans toward its own (`nationality`). */
+  readonly nationalities?: Readonly<Record<string, string>>;
+  /** Each team's base next season, a country code: its nationality to the market. */
+  readonly teamBases?: Readonly<Record<string, string>>;
+  /** The junior partnerships in force next season (`Team.juniorOf`). */
+  readonly partnerships?: readonly Partnership[];
   /** The season's drivers' champion, whose title joins his team's record (`formerTeams`). */
   readonly champion?: string | null;
   /**
@@ -111,6 +121,14 @@ export interface SeasonMarketInputs extends MarketReading {
    * From then a driver asks `folds.reluctance` more of it.
    */
   readonly foldTalk?: Readonly<Record<string, number>>;
+}
+
+/** A junior team and the senior team it is junior to, next season. */
+export interface Partnership {
+  readonly seniorId: string;
+  readonly juniorId: string;
+  /** A full one's senior can call a driver up out of his contract; a loose one leans less. */
+  readonly kind: "full" | "loose";
 }
 
 /** A team folding at the end of this season: its cars this season, and when it says so. */
@@ -142,6 +160,10 @@ export interface Pick {
   readonly penalty: number;
   /** What the team took off a rookie for being young for his era (`rookiePenalty`); 0 for anyone else. */
   readonly youth: number;
+  /** What the team added for a driver of its own nationality; 0 for anyone else. */
+  readonly home: number;
+  /** What a junior partnership added or, for another top team, took off; 0 for anyone else. */
+  readonly partnership: number;
   /**
    * The least score the team took and the least prestige the driver took:
    * null when either expected nothing, and at the end, where every bar is down.
@@ -152,6 +174,8 @@ export interface Pick {
   readonly passedOver: string | null;
   /** The team a poached driver was bought out of; null for anyone else. */
   readonly poachedFrom: string | null;
+  /** The junior team a driver was called up from out of his contract; null for anyone else. */
+  readonly promotedFrom: string | null;
 }
 
 /** A top team that wanted a driver under contract it could not buy out this season. */
@@ -217,6 +241,8 @@ export interface SeasonMarket {
   readonly newChallenges: readonly string[];
   /** Drivers who kept their retirement to themselves until after the last race, in id order. */
   readonly lateRetirements: readonly string[];
+  /** The junior partnerships the market leaned on, as given. */
+  readonly partnerships: readonly Partnership[];
 }
 
 /** The chance a driver `seasons` in a row at his team wants a new challenge. */
@@ -256,6 +282,36 @@ export function rookieAgeOf(year: number, constants: RookieAgeConstants): number
 export function rookiePenalty(age: number, year: number, constants: RookieAgeConstants): number {
   const under = rookieAgeOf(year, constants) - age;
   return under > 0 ? constants.weight * under ** constants.steepness : 0;
+}
+
+/** How much of each lean a partnership of `kind` has, 0-1: all of it, or `looseShare`. */
+export function partnershipShare(
+  kind: Partnership["kind"],
+  constants: PartnershipConstants,
+): number {
+  return kind === "full" ? 1 : constants.looseShare;
+}
+
+/**
+ * A junior team's contract lengths for a driver who has never started, at a
+ * partnership's `share`: its `rookieLengthWeights` blended with the usual
+ * `lengths`, each first made a share of its own total.
+ */
+export function juniorLengthWeights(
+  share: number,
+  lengths: readonly number[],
+  constants: PartnershipConstants,
+): number[] {
+  const shares = (weights: readonly number[]) => {
+    const total = weights.reduce((sum, weight) => sum + weight, 0);
+    return weights.map((weight) => (total > 0 ? weight / total : 0));
+  };
+  const usual = shares(lengths);
+  const junior = shares(constants.rookieLengthWeights);
+  return Array.from(
+    { length: Math.max(usual.length, junior.length) },
+    (_, index) => (1 - share) * (usual[index] ?? 0) + share * (junior[index] ?? 0),
+  );
 }
 
 /**
@@ -494,6 +550,15 @@ export function seasonMarket(
       }))
       .sort((a, b) => b.prestige + b.nudge - (a.prestige + a.nudge) || byId(a.teamId, b.teamId));
 
+  // Junior partnerships, and who counts as young to a junior team.
+  const partnerships = inputs.partnerships ?? [];
+  const shareOf = (partnership: Partnership) =>
+    partnershipShare(partnership.kind, constants.partnerships);
+  const asJunior = (teamId: string) =>
+    partnerships.find((partnership) => partnership.juniorId === teamId);
+  const young = (driverId: string) =>
+    (inputs.seasonsRaced?.[driverId] ?? 0) < constants.partnerships.youngSeasons;
+
   /** How a team scores a free driver at a reading, and the bonus and penalty in it. */
   const scorer = (teamId: string, reading: MarketReading) => {
     const shortfall = reading.teams.find((team) => team.teamId === teamId)?.shortfall ?? 0;
@@ -508,18 +573,73 @@ export function seasonMarket(
         ? constants.disappointment.renewalPenalty *
           Math.max(0, reading.disappointment?.[driverId] ?? 0)
         : 0;
+    const junior = asJunior(teamId);
+    const juniorShare = junior === undefined ? 0 : shareOf(junior);
     const youth = (driverId: string) => {
       const age = inputs.rookieAges?.[driverId];
-      return age === undefined ? 0 : rookiePenalty(age, next, constants.rookieAge);
+      return age === undefined
+        ? 0
+        : rookiePenalty(age, next, constants.rookieAge) * (1 - juniorShare);
+    };
+    const base = inputs.teamBases?.[teamId];
+    const home = (driverId: string) =>
+      sameCountry(inputs.nationalities?.[driverId], base) ? constants.nationality.lean : 0;
+    const top = new Set(
+      reading.teams
+        .filter((team) => racing.has(team.teamId))
+        .sort((a, b) => b.prestige - a.prestige || byId(a.teamId, b.teamId))
+        .slice(0, constants.partnerships.topTeams)
+        .map((team) => team.teamId),
+    );
+    const lean = constants.partnerships;
+    const partnership = (driverId: string) => {
+      const from = ownTeam(driverId);
+      let total = 0;
+      if (junior !== undefined) {
+        total += young(driverId) ? lean.youth * juniorShare : 0;
+        total += junior.kind === "full" && from === junior.seniorId ? lean.demotion : 0;
+      }
+      for (const other of partnerships) {
+        if (from !== other.juniorId || teamId === other.juniorId) {
+          continue;
+        }
+        if (other.seniorId === teamId) {
+          total += lean.promotion * shareOf(other);
+        } else if (top.has(teamId)) {
+          total -= lean.away * shareOf(other);
+        }
+      }
+      return total;
     };
     const reputation = (driverId: string) => reading.drivers[driverId] ?? 0;
     return {
       bonus,
       penalty,
       youth,
+      home,
+      partnership,
       score: (driverId: string) =>
-        reputation(driverId) + bonus(driverId) - penalty(driverId) - youth(driverId),
+        reputation(driverId) +
+        bonus(driverId) -
+        penalty(driverId) -
+        youth(driverId) +
+        home(driverId) +
+        partnership(driverId),
     };
+  };
+
+  /** How long a contract a team signs a driver for: a junior's rookie on its own weights. */
+  const lengthOf = (teamId: string, driverId: string) => {
+    const junior = asJunior(teamId);
+    if (junior === undefined || (inputs.seasonsRaced?.[driverId] ?? 0) > 0) {
+      return contractLength(rng, constants);
+    }
+    const weights = juniorLengthWeights(
+      shareOf(junior),
+      constants.contractLengthWeights,
+      constants.partnerships,
+    );
+    return contractLength(rng, { ...constants, contractLengthWeights: weights });
   };
 
   const sign = (
@@ -530,13 +650,14 @@ export function seasonMarket(
     free: readonly string[],
     bars: { teamBar: number; driverBar: number; prestige: number },
     poachedFrom: string | null = null,
+    promotedFrom: string | null = null,
   ) => {
     const reputation = reading.drivers[driverId] ?? 0;
-    const lastSeason = next + contractLength(rng, constants) - 1;
+    const lastSeason = next + lengthOf(teamId, driverId) - 1;
     const renewing = poachedFrom === null && ownTeam(driverId) === teamId;
     add({ driverId, teamId, firstSeason: next, lastSeason, signedAt: reputation });
     log(afterRace, renewing ? "renewed" : "signed", driverId, teamId, lastSeason);
-    const { bonus, penalty, youth } = scorer(teamId, reading);
+    const { bonus, penalty, youth, home, partnership } = scorer(teamId, reading);
     const top = free[0];
     picks.push({
       afterRace,
@@ -547,10 +668,13 @@ export function seasonMarket(
       bonus: bonus(driverId),
       penalty: penalty(driverId),
       youth: youth(driverId),
+      home: home(driverId),
+      partnership: partnership(driverId),
       teamBar: barOrNull(bars.teamBar),
       driverBar: barOrNull(bars.driverBar),
       passedOver: top !== undefined && top !== driverId ? top : null,
       poachedFrom,
+      promotedFrom,
     });
   };
 
@@ -672,6 +796,26 @@ export function seasonMarket(
             );
           })
         : [];
+    /**
+     * The drivers a senior team may call up out of a contract with its full
+     * junior: racing for the junior and held by it next season, never its owner.
+     */
+    const callable = (teamId: string) => {
+      const juniors = new Set(
+        partnerships
+          .filter((partnership) => partnership.seniorId === teamId && partnership.kind === "full")
+          .map((partnership) => partnership.juniorId),
+      );
+      return ranked.filter((driverId) => {
+        const held = contractOf(contracts, driverId, next);
+        return (
+          held !== undefined &&
+          juniors.has(held.teamId) &&
+          ownTeam(driverId) === held.teamId &&
+          owned.get(held.teamId) !== driverId
+        );
+      });
+    };
     const teamPremium = premium(share, reservation.teamStart, reservation.teamEnd, reservation);
     const driverPremium = (driverId: string) =>
       premium(
@@ -704,13 +848,34 @@ export function seasonMarket(
         const bestFree = willing[0];
         const gapOf = (driverId: string) =>
           reputation(driverId) - (bestFree === undefined ? 0 : reputation(bestFree));
-        const targets = new Set(poachable(teamId, prestige, teamBar));
+        const juniors = callable(teamId);
+        const callUps = new Set(juniors.filter((driverId) => score(driverId) >= teamBar));
+        const targets = new Set(
+          poachable(teamId, prestige, teamBar).filter((driverId) => !juniors.includes(driverId)),
+        );
         const candidates = [
           ...free.filter((driverId) => score(driverId) >= teamBar && willJoin(teamId, driverId)),
           ...targets,
+          ...callUps,
         ].sort((a, b) => score(b) - score(a) || byId(a, b));
         let signed = false;
         for (const driverId of candidates) {
+          if (callUps.has(driverId)) {
+            const fromTeam = cut(driverId)?.teamId ?? "";
+            log(afterRace, "promoted", driverId, fromTeam, year);
+            sign(
+              afterRace,
+              teamId,
+              driverId,
+              tick,
+              free,
+              { teamBar, driverBar: Number.NEGATIVE_INFINITY, prestige },
+              null,
+              fromTeam,
+            );
+            signed = true;
+            break;
+          }
           if (targets.has(driverId)) {
             const odds = buyoutOdds(gapOf(driverId), poaching);
             if (!((buyoutDraws.get(driverId) ?? 1) < odds)) {
@@ -892,5 +1057,6 @@ export function seasonMarket(
     unfilled,
     newChallenges: [...wantsOut],
     lateRetirements,
+    partnerships,
   };
 }

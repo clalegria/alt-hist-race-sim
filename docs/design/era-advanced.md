@@ -174,16 +174,16 @@ What follows is only what stays advanced.
 - **PROPOSED** — The engine market uses the same pecking order and cascade; a works team is
   a permanently contracted seat.
 - **OPEN** — Supply capacity (customer teams per engine), manufacturer preferences
-  (prestige, payment), manufacturers entering and leaving across eras. Whether a works team
-  stays inferred from matching names, as today, or gets an authored field.
-- **PROPOSED** — A team leans toward drivers of its own nationality, both when hiring and
-  when renewing.
-- **PROPOSED** — **Junior partnerships.** A junior team (Toro Rosso, AlphaTauri, Racing
-  Bulls under Red Bull) leans toward young drivers and holds its rookies on long contracts;
-  its senior team leans toward promoting from it, and other top teams away from hiring out
-  of it. Haas with Ferrari is a looser case: the same leanings, each weaker.
-- **OPEN** — Which other junior partnerships existed across 1950–2026 (to research; these
-  two are thought to be the main ones), and whether a partnership is authored per season.
+  (prestige, payment, the drivers they back: Honda's Nakajima at Lotus), manufacturers
+  entering and leaving across eras. Whether a works team stays inferred from matching
+  names, as today, or gets an authored field.
+- **DECIDED** — Built (`.claude/rules/market-leans.md`): a team leans toward drivers of
+  its own nationality, its base, hiring and renewing; one lean, every era, teams only.
+  Junior partnerships, authored per span: Toro Rosso under Red Bull (full), Haas under
+  Ferrari (loose, every lean weaker). The junior leans toward drivers in their first two
+  seasons, waives the rookie-age penalty and signs rookies longer; its full senior calls
+  drivers up out of their contracts during the season, for next, and the junior takes back
+  whom it lets go; other top teams lean away. Numbers: starting values.
 
 ## 9. Pre-season testing
 
@@ -251,8 +251,7 @@ What follows is only what stays advanced.
 9. Rumours and late-season shocks. Built.
 10. Market balance: the top seat, buy-outs by quality, rookie ages, returns, prestige
     following the car, rumours from close talks. Built.
-11. Market balance, part two: the nationality lean and junior partnerships (§8), starting
-    with the research into which partnerships existed when.
+11. Market balance, part two: the nationality lean and junior partnerships (§8). Built.
 12. Pre-season testing, its clues in the report.
 13. The engine market and works-team locks.
 14. The intermediate grid mode.

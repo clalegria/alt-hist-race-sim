@@ -182,6 +182,7 @@ export type {
   DriverStepDown,
   EngineManufacturer,
   Era,
+  JuniorSpan,
   Livery,
   LiveryEra,
   SeasonEngine,
@@ -363,7 +364,7 @@ function checkLiveryOverride(where: string, entry: SeasonEntry): void {
 const LIVERY_KEYS = ["primaryColor", "secondaryColor1", "secondaryColor2", "badgeStripes"] as const;
 const IDENTITY_KEYS = ["from", "name", "base"] as const;
 const LIVERY_ERA_KEYS = ["from", ...LIVERY_KEYS] as const;
-const TEAM_KEYS = ["id", "foundedYear", "owners", "identity", "liveries"] as const;
+const TEAM_KEYS = ["id", "foundedYear", "owners", "juniorOf", "identity", "liveries"] as const;
 const CHASSIS_KEYS = ["racing", "qualifying", "consistency", "reliability"] as const;
 const ENGINE_RATING_KEYS = ["racing", "qualifying", "reliability"] as const;
 const ENTRY_KEYS = [
@@ -490,6 +491,19 @@ export function validateSeedData(
       if (!Number.isInteger(owner.from) || !Number.isInteger(owner.to) || owner.to < owner.from) {
         throw new Error(
           `Team "${team.id}" has owner-driver "${owner.driverId}" from ${owner.from} to ${owner.to}; it must be whole years, in order`,
+        );
+      }
+    }
+    for (const span of team.juniorOf ?? []) {
+      if (!knownTeams.has(span.teamId) || span.teamId === team.id) {
+        throw new Error(
+          `Team "${team.id}" is a junior of "${span.teamId}", which is no other team`,
+        );
+      }
+      const to = span.to ?? span.from;
+      if (!Number.isInteger(span.from) || !Number.isInteger(to) || to < span.from) {
+        throw new Error(
+          `Team "${team.id}" is a junior of "${span.teamId}" from ${span.from} to ${span.to}; it must be whole years, in order`,
         );
       }
     }

@@ -379,6 +379,7 @@ const EVENT_LABELS: Readonly<Record<MarketEvent["kind"], string>> = {
   retired: "Retired",
   sacked: "Sacked",
   poached: "Bought out of",
+  promoted: "Called up from",
 };
 
 /**
@@ -432,6 +433,7 @@ function rumoursReport(entry: MarketYear, names: Names): string[] {
 /**
  * The year's shocks: teams folding, when each said so, any talk before and
  * the drivers whose contracts for next season it voided; drivers bought out of a contract during the season,
+ * and called up out of one by a junior team's senior team,
  * drivers long at a team who wanted a new challenge and where they went, and
  * retirements kept quiet until after the last race.
  */
@@ -448,6 +450,13 @@ function shocksReport(entry: MarketYear, names: Names): string[] {
       whenInSeason(pick.afterRace),
       driver(pick.driverId),
       `bought out of ${team(pick.poachedFrom ?? "")} by ${team(pick.teamId)}`,
+    ]);
+  const promoted = turns.picks
+    .filter((pick) => pick.promotedFrom !== null)
+    .map((pick) => [
+      whenInSeason(pick.afterRace),
+      driver(pick.driverId),
+      `called up from ${team(pick.promotedFrom ?? "")} by ${team(pick.teamId)}`,
     ]);
   const challenges = turns.newChallenges.map((driverId) => {
     const stint = market.stints[driverId];
@@ -496,12 +505,52 @@ function shocksReport(entry: MarketYear, names: Names): string[] {
     "A top team buying a driver out of his contract with a clearly smaller one; he races this season out for it.",
     ...(poached.length === 0 ? ["None"] : columns(poached)),
     "",
+    `Called up from a junior team (${promoted.length})`,
+    "A senior team taking a driver out of his contract with its junior team; he races this season out for it.",
+    ...(promoted.length === 0 ? ["None"] : columns(promoted)),
+    "",
     `Wanted a new challenge (${challenges.length})`,
     "Long at one team, he would not renew and took a lesser seat elsewhere if need be.",
     ...(challenges.length === 0 ? ["None"] : columns(challenges)),
     "",
     `Retirement kept quiet until after the last race (${late.length})`,
     ...(late.length === 0 ? ["None"] : wrapped(late)),
+  ];
+}
+
+/**
+ * Every signing the season's market leaned on: a team's lean toward its own
+ * nationality, and a junior partnership's toward or, for another top team,
+ * away from a driver. In the order signed.
+ */
+function leansReport(entry: MarketYear, names: Names): string[] {
+  const { year, turns } = entry;
+  if (turns === null) {
+    return [];
+  }
+  const next = year + 1;
+  const partnerships = turns.partnerships.map(
+    (p) =>
+      `${names.team(p.juniorId, next) ?? p.juniorId} under ${names.team(p.seniorId, next) ?? p.seniorId} (${p.kind})`,
+  );
+  const rows = turns.picks
+    .filter((pick) => pick.home !== 0 || pick.partnership !== 0)
+    .map((pick) => [
+      whenInSeason(pick.afterRace),
+      names.team(pick.teamId, next) ?? pick.teamId,
+      names.driver(pick.driverId) ?? pick.driverId,
+      pick.home === 0 ? "" : figure(pick.home, true),
+      pick.partnership === 0 ? "" : figure(pick.partnership, true),
+    ]);
+  return [
+    `Junior teams next season (${partnerships.length})`,
+    ...(partnerships.length === 0 ? ["None"] : wrapped(partnerships)),
+    "",
+    `Signings leaned on (${rows.length})`,
+    "What a team added for a driver of its own nationality (Home), and what a junior partnership added or took off (Junior), in reputation points.",
+    ...(rows.length === 0
+      ? ["None"]
+      : columns([["When", "Team", "Signed", "Home", "Junior"], ...rows])),
   ];
 }
 
@@ -777,7 +826,14 @@ export function marketYearReport(
     "",
     ...(entry.turns === null
       ? []
-      : [...rumoursReport(entry, names), "", ...shocksReport(entry, names), ""]),
+      : [
+          ...rumoursReport(entry, names),
+          "",
+          ...shocksReport(entry, names),
+          "",
+          ...leansReport(entry, names),
+          "",
+        ]),
     ...careersReport(year, entry.careers, names),
     "",
     ...soFarReport(year, entry.soFar, names),

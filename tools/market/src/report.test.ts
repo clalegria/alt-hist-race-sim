@@ -217,6 +217,9 @@ describe("marketYearReport", () => {
     driverBar: null,
     passedOver: null,
     poachedFrom: null,
+    home: 0,
+    partnership: 0,
+    promotedFrom: null,
   };
 
   it("leaves out the season's negotiations, its signings being events", () => {
@@ -241,6 +244,7 @@ describe("marketYearReport", () => {
       unfilled: 0,
       newChallenges: [],
       lateRetirements: [],
+      partnerships: [],
     };
     const text = marketYearReport({ ...year, turns }, names).join("\n");
     expect(text).not.toContain("During the season");
@@ -286,6 +290,7 @@ describe("marketYearReport", () => {
       unfilled: 1,
       newChallenges: [],
       lateRetirements: [],
+      partnerships: [],
     };
     const text = marketYearReport({ ...year, turns: end }, names).join("\n");
     expect(text).toMatch(/1\s+Team t2 1991\s+40\.0\s+\+3\.0\s+43\.0/);
@@ -334,6 +339,7 @@ describe("marketYearReport", () => {
       unfilled: 0,
       newChallenges: [],
       lateRetirements: [],
+      partnerships: [],
     };
     const text = marketYearReport({ ...year, turns: end }, names).join("\n");
     expect(text).toMatch(
@@ -439,6 +445,7 @@ describe("the next season's grid", () => {
       unfilled: 0,
       newChallenges: [],
       lateRetirements: [],
+      partnerships: [],
     },
     disappointment: null,
     soFar: { marks: [], rows: [] },
@@ -657,6 +664,9 @@ describe("marketYearReport: rumours and shocks", () => {
     driverBar: 30,
     passedOver: null,
     poachedFrom: null,
+    home: 0,
+    partnership: 0,
+    promotedFrom: null,
   };
   const turns = (over: Partial<SeasonMarket> = {}): SeasonMarket => ({
     market: emptyMarket(1990),
@@ -667,6 +677,7 @@ describe("marketYearReport: rumours and shocks", () => {
     unfilled: 0,
     newChallenges: [],
     lateRetirements: [],
+    partnerships: [],
     ...over,
   });
   const base: MarketYear = {
@@ -758,6 +769,31 @@ describe("marketYearReport: rumours and shocks", () => {
       /Retirement kept quiet until after the last race \(2\)\nDriver y1, Driver y2/,
     );
     expect(text).toMatch(/After race 1\s+Bought out of\s+Driver b\s+Team t2 1990/);
+  });
+
+  it("lists call-ups, the junior teams and every signing a lean touched", () => {
+    const market = { ...emptyMarket(1990), events: [event("promoted", "b", "t2", 1)] };
+    const text = report({
+      market,
+      turns: turns({
+        picks: [
+          { ...pick, promotedFrom: "t2", partnership: 6 },
+          { ...pick, driverId: "a", afterRace: 2, home: 3 },
+          { ...pick, driverId: "c", afterRace: 2 },
+        ],
+        partnerships: [{ seniorId: "t1", juniorId: "t2", kind: "full" }],
+      }),
+    });
+    expect(text).toMatch(/Called up from a junior team \(1\)/);
+    expect(text).toMatch(/After race 1\s+Driver b\s+called up from Team t2 1990 by Team t1 1990/);
+    expect(text).toMatch(/After race 1\s+Called up from\s+Driver b\s+Team t2 1990/);
+    expect(text).toMatch(
+      /Junior teams next season \(1\)\nTeam t2 1991 under Team t1 1991 \(full\)/,
+    );
+    expect(text).toMatch(/Signings leaned on \(2\)/);
+    expect(text).toMatch(/After race 1\s+Team t1 1991\s+Driver b\s+\+6\.0/);
+    expect(text).toMatch(/After race 2\s+Team t1 1991\s+Driver a\s+\+3\.0/);
+    expect(text).not.toMatch(/Team t1 1991\s+Driver c\s+\+/);
   });
 
   describe("teams folding", () => {

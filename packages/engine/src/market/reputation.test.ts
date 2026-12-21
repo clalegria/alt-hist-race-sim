@@ -53,6 +53,17 @@ const C: MarketConstants = {
   newChallenge: { from: 5, odds: 0, perSeason: 0, discount: 10 },
   rookieAge: { eras: [{ from: 1950, age: 25 }], weight: 0, steepness: 2 },
   returns: { reluctance: 0, titleReluctance: 0, keep: 1 },
+  nationality: { lean: 0 },
+  partnerships: {
+    looseShare: 0,
+    youngSeasons: 0,
+    youth: 0,
+    promotion: 0,
+    demotion: 0,
+    away: 0,
+    topTeams: 0,
+    rookieLengthWeights: [1],
+  },
   rumours: {
     talkOdds: 0,
     talkRange: 10,

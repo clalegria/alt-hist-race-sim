@@ -38,6 +38,7 @@ export {
   NO_REPUTATIONS,
   newcomer,
   onScale,
+  type Partnership,
   type PeakCandidate,
   type Pick,
   pairingShare,
