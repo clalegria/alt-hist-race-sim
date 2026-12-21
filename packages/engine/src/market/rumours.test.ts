@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { createRng, createRngFromSource } from "../rng/index.js";
 import type { Rng } from "../rng/types.js";
 import { MARKET_CONSTANTS, type MarketConstants, type RumourConstants } from "./constants.js";
+import { emptyMarket } from "./market.js";
 import { type RumourInputs, rumourOutcome, rumourRng, seasonRumours } from "./rumours.js";
 import type { TickLog } from "./seasonMarket.js";
 import type { MarketEvent, Rumour } from "./types.js";
@@ -66,12 +67,19 @@ function tick(
   };
 }
 
+/** A season's turns: its ticks, and the year's market events. */
+const turnsOf = (ticks: readonly TickLog[], events: readonly MarketEvent[] = []) => ({
+  ticks,
+  market: { ...emptyMarket(YEAR), events },
+});
+
 const run = (
   ticks: readonly TickLog[],
   over: Partial<RumourInputs>,
   rng: Rng,
   constants: MarketConstants,
-) => seasonRumours({ ticks }, inputs(over), rng, constants);
+  events: readonly MarketEvent[] = [],
+) => seasonRumours(turnsOf(ticks, events), inputs(over), rng, constants);
 
 describe("rumourRng", () => {
   it("is the same stream for the same seed, and not the race stream", () => {
@@ -137,7 +145,7 @@ describe("seasonRumours: talk", () => {
       drivers: [{ driverId: "old", birthYear: 1950, age: 90 }],
     });
     for (const value of [0, 0.5, 0.999]) {
-      expect(seasonRumours({ ticks }, everything, fixed(value), config())).toEqual([]);
+      expect(seasonRumours(turnsOf(ticks), everything, fixed(value), config())).toEqual([]);
     }
   });
 });
@@ -448,5 +456,62 @@ describe("rumourOutcome", () => {
       expect(outcome(fold, noise, ["top"]).cameTrue).toBe(true);
       expect(outcome(enter, noise, ["top"]).cameTrue).toBe(false);
     });
+  });
+});
+
+describe("seasonRumours: talk that is already news", () => {
+  const signing = (
+    kind: MarketEvent["kind"],
+    driverId: string,
+    teamId: string,
+    afterRace: number,
+    year = YEAR,
+  ): MarketEvent => ({ year, afterRace, kind, driverId, teamId, lastSeason: year + 1 });
+  const talkOnly = (): MarketConstants => {
+    const base = config();
+    return { ...base, rumours: { ...base.rumours, talkOdds: 1 } };
+  };
+
+  it("drops talk about a driver who signs anywhere at the same tick, drawing nothing for it", () => {
+    for (const kind of ["signed", "renewed"] as const) {
+      for (const team of ["t1", "t2"]) {
+        let draws = 0;
+        const rng = createRngFromSource({
+          next: () => {
+            draws += 1;
+            return 0;
+          },
+          getState: () => [0, 0, 0, 0],
+        });
+        const rumours = run([tick(3, [{ driverId: "a", teamId: "t1" }])], {}, rng, talkOnly(), [
+          signing(kind, "a", team, 3),
+        ]);
+        expect(rumours).toEqual([]);
+        expect(draws).toBe(0);
+      }
+    }
+  });
+
+  it("keeps talk when his signing comes at another tick, or in another year", () => {
+    for (const event of [
+      signing("signed", "a", "t2", 4),
+      signing("signed", "a", "t2", 3, YEAR - 1),
+    ]) {
+      const rumours = run([tick(3, [{ driverId: "a", teamId: "t1" }])], {}, fixed(0), talkOnly(), [
+        event,
+      ]);
+      expect(rumours).toHaveLength(1);
+    }
+  });
+
+  it("lets the same pair surface at a later tick once the first was dropped", () => {
+    const rumours = run(
+      [tick(3, [{ driverId: "a", teamId: "t1" }]), tick(5, [], [{ driverId: "a", teamId: "t1" }])],
+      {},
+      fixed(0),
+      talkOnly(),
+      [signing("signed", "a", "t2", 3)],
+    );
+    expect(rumours.map((r) => r.afterRace)).toEqual([5]);
   });
 });

@@ -47,13 +47,14 @@ function byId(a: string, b: string): number {
  * The year's rumours, in the order they surface. In turn, each drawn at its
  * chance: talks, once a driver and team a season, at the tick a team's offer
  * was turned down or a top team's approach was made, in the order the ticks
- * logged them; then, at a race drawn up to `earlyShare` of the season, in id
+ * logged them, never for a driver who signs anywhere at that tick (news, not
+ * talk), and drawing nothing for him; then, at a race drawn up to `earlyShare` of the season, in id
  * order, a driver at or past his era's youngest retirement age said to be
  * stopping, one of the `foldTeams` least prestigious teams said to be in
  * trouble, and a team new next season said to be entering.
  */
 export function seasonRumours(
-  turns: Pick<SeasonMarket, "ticks">,
+  turns: Pick<SeasonMarket, "ticks" | "market">,
   inputs: RumourInputs,
   rng: Rng,
   constants: MarketConstants = MARKET_CONSTANTS,
@@ -62,11 +63,18 @@ export function seasonRumours(
   const odds = constants.rumours;
   const rumours: Rumour[] = [];
 
+  const signedAt = new Set(
+    turns.market.events
+      .filter(
+        (event) => event.year === year && (event.kind === "signed" || event.kind === "renewed"),
+      )
+      .map((event) => `${event.driverId}|${event.afterRace}`),
+  );
   const talked = new Set<string>();
   for (const tick of turns.ticks) {
     for (const { driverId, teamId } of [...tick.refusals, ...tick.approaches]) {
       const pair = `${driverId}|${teamId}`;
-      if (talked.has(pair)) {
+      if (talked.has(pair) || signedAt.has(`${driverId}|${tick.afterRace}`)) {
         continue;
       }
       talked.add(pair);
