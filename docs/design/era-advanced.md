@@ -122,7 +122,9 @@ What follows is only what stays advanced.
 - **DECIDED** — Contracts can be broken. Observer mode: rarely, and only a clearly bigger
   team poaching from a clearly smaller one. Game mode: a buyout, a budget decision rather
   than a dice roll.
-- **OPEN** — The poaching thresholds and frequency.
+- **DECIDED** — Built (`.claude/rules/market.md`): poaching is an in-season signing like any
+  other, much rarer, and only by the top few teams from a clearly smaller one, never from
+  one another. Its numbers are starting values for the author to judge in the report.
 
 ## 6. The season timeline: the market runs during the season
 
@@ -147,8 +149,10 @@ What follows is only what stays advanced.
 - **DECIDED** — Sackings stay after the last race while drivers never change mid-season:
   dropping a driver with years left on his contract, then letting him race on, makes no
   sense. Revisit if mid-season driver changes come.
-- **OPEN** — Rumour generation and resolution, how many late shocks, and the odds of a "new
-  challenge" move (step 9).
+- **DECIDED** — Built (`.claude/rules/rumours.md`, `.claude/rules/market.md`): rumours of
+  moves, retirements, folds and new teams, read off what the paddock can see, for the reader
+  only; late retirement announcements and poaching as the shocks; a long-tenured driver's
+  "new challenge", tenure counting real seasons before the run. Numbers: starting values.
 
 ## 7. Unemployment and talent supply
 
@@ -234,7 +238,7 @@ What follows is only what stays advanced.
 6. Reservation value and its decay; signings spread across the season's phases. Built.
 7. The retirement setting and involuntary retirement. Built.
 8. The careers setting and `adaptability`. Built.
-9. Rumours and late-season shocks.
+9. Rumours and late-season shocks. Built.
 10. Pre-season testing, its clues in the report.
 11. The engine market and works-team locks.
 12. The intermediate grid mode.

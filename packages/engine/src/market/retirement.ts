@@ -9,7 +9,7 @@
 
 import { createRng, deriveSeed } from "../rng/index.js";
 import type { Rng } from "../rng/types.js";
-import { MARKET_CONSTANTS, type RetirementConstants } from "./constants.js";
+import { MARKET_CONSTANTS, type RetirementConstants, type RetirementEra } from "./constants.js";
 import type { MarketEvent, MarketState } from "./types.js";
 
 /** The stream key retirement's dice are derived on (`deriveSeed`). */
@@ -30,13 +30,22 @@ export function retirementAge(
   birthYear: number,
   constants: RetirementConstants = MARKET_CONSTANTS.retirement,
 ): number {
+  const era = retirementEra(birthYear, constants);
+  return rng.nextInt(era.youngest, era.oldest + 1);
+}
+
+/** The retirement era of a driver born in `birthYear`: that of the season he turns `eraAge`. */
+export function retirementEra(
+  birthYear: number,
+  constants: RetirementConstants = MARKET_CONSTANTS.retirement,
+): RetirementEra {
   const season = birthYear + constants.eraAge;
   const era =
     [...constants.eras].reverse().find((each) => each.from <= season) ?? constants.eras[0];
   if (era === undefined) {
     throw new Error("No retirement eras");
   }
-  return rng.nextInt(era.youngest, era.oldest + 1);
+  return era;
 }
 
 /** A driver the market may sign this season, as retirement reads him. */

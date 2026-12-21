@@ -191,3 +191,61 @@ describe("signGrid", () => {
     expect(second.events).toEqual([]);
   });
 });
+
+describe("signGrid: stints", () => {
+  const seat = (teamId: string, driverId = "senna"): Seat[] => [{ driverId, teamId }];
+
+  it("starts a stint at a driver's first seat, this year to this year", () => {
+    const state = signGrid(null, GRID, 1988, REPUTATION, createRng(1));
+    for (const { driverId, teamId } of GRID) {
+      expect(state.stints[driverId]).toEqual({ teamId, from: 1988, last: 1988 });
+    }
+  });
+
+  it("runs a stint on while he races for the same team year after year", () => {
+    let state = signGrid(null, seat("mclaren"), 1988, REPUTATION, createRng(1));
+    for (const year of [1989, 1990, 1991]) {
+      state = signGrid(state, seat("mclaren"), year, REPUTATION, createRng(1));
+      expect(state.stints.senna).toEqual({ teamId: "mclaren", from: 1988, last: year });
+    }
+  });
+
+  it("starts a new stint on a change of team", () => {
+    const first = signGrid(null, seat("mclaren"), 1988, REPUTATION, createRng(1));
+    const moved = signGrid(first, seat("ferrari"), 1989, REPUTATION, createRng(1));
+    expect(moved.stints.senna).toEqual({ teamId: "ferrari", from: 1989, last: 1989 });
+  });
+
+  it("starts a new stint after a gap season, even back at the same team", () => {
+    const first = signGrid(null, seat("mclaren"), 1988, REPUTATION, createRng(1));
+    const back = signGrid(first, seat("mclaren"), 1990, REPUTATION, createRng(1));
+    expect(back.stints.senna).toEqual({ teamId: "mclaren", from: 1990, last: 1990 });
+  });
+
+  it("runs on a stint a run opened with (the real seasons before it)", () => {
+    const opening: MarketState = {
+      ...emptyMarket(1988),
+      stints: { senna: { teamId: "mclaren", from: 1984, last: 1987 } },
+    };
+    const state = signGrid(opening, seat("mclaren"), 1988, REPUTATION, createRng(1));
+    expect(state.stints.senna).toEqual({ teamId: "mclaren", from: 1984, last: 1988 });
+  });
+
+  it("keeps the stints of drivers not seated, untouched", () => {
+    const first = signGrid(null, GRID, 1988, REPUTATION, createRng(1));
+    const next = signGrid(first, seat("ferrari", "prost"), 1989, REPUTATION, createRng(1));
+    expect(next.stints.senna).toEqual(first.stints.senna);
+    expect(next.stints.mansell).toEqual(first.stints.mansell);
+  });
+});
+
+describe("signGrid: rumours", () => {
+  it("clears the year's rumours, as it does its events", () => {
+    const previous: MarketState = {
+      ...emptyMarket(1988),
+      rumours: [{ kind: "fold", year: 1988, afterRace: 2, teamId: "mclaren" }],
+    };
+    expect(signGrid(previous, GRID, 1989, REPUTATION, createRng(1)).rumours).toEqual([]);
+    expect(signGrid(null, GRID, 1988, REPUTATION, createRng(1)).rumours).toEqual([]);
+  });
+});

@@ -33,9 +33,10 @@ export interface MarketEvent {
    * `signed` with any other, or the first one the run gave the driver.
    * A contract cut short: `released` by a team that folds, shrinks or loses
    * its owner-driver's seat to him, `retired` when the driver stops racing,
-   * `sacked` by a team he disappointed.
+   * `sacked` by a team he disappointed, `poached` by a bigger team buying
+   * him out (`teamId` the team he leaves; his `signed` follows).
    */
-  readonly kind: "signed" | "renewed" | "released" | "retired" | "sacked";
+  readonly kind: "signed" | "renewed" | "released" | "retired" | "sacked" | "poached";
   readonly driverId: string;
   /** For a driver without a drive who retires, the team he last raced for in the run. */
   readonly teamId: string;
@@ -81,7 +82,48 @@ export interface MarketState {
   /** Everyone the run has retired, by id: the year he retired in. Never signed again. */
   readonly retired: Readonly<Record<string, number>>;
   readonly careers: Careers;
+  /**
+   * Each driver's latest unbroken run of seasons at one team, by id: the run's
+   * seasons, and in its first year the real ones before it (`openingMarket`).
+   */
+  readonly stints: Readonly<Record<string, Stint>>;
+  /** That year's rumours only, like `events`; whether each came true is derived (`rumourOutcome`). */
+  readonly rumours: readonly Rumour[];
 }
+
+/** Seasons in a row a driver raced for one team, both ends counted. */
+export interface Stint {
+  readonly teamId: string;
+  readonly from: number;
+  readonly last: number;
+}
+
+/**
+ * Talk in the paddock, stamped like an event (`afterRace`), for the reader
+ * only: the market never reads it. `move`: a driver linked with a team, his
+ * own for a new contract; `retire`: a driver said to be stopping; `fold`: a
+ * team said to be in trouble; `enter`: a team said to be joining next season.
+ */
+export type Rumour =
+  | {
+      readonly kind: "move";
+      readonly year: number;
+      readonly afterRace: number;
+      readonly driverId: string;
+      readonly teamId: string;
+    }
+  | {
+      readonly kind: "retire";
+      readonly year: number;
+      readonly afterRace: number;
+      readonly driverId: string;
+    }
+  | {
+      readonly kind: "fold" | "enter";
+      readonly year: number;
+      readonly afterRace: number;
+      readonly teamId: string;
+    };
 
 /** Under *Peak timing: Random*, where a driver's peak sits in the run. */
 export interface RolledPeak {

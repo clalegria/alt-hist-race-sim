@@ -16,10 +16,13 @@ export {
   type InSeasonConstants,
   MARKET_CONSTANTS,
   type MarketConstants,
+  type NewChallengeConstants,
+  type PoachingConstants,
   type ReservationConstants,
   type RetirementConstants,
   type RetirementEra,
   type RookieConstants,
+  type RumourConstants,
   type ScaleConstants,
   type SeverityRange,
   type SigningConstants,
@@ -67,10 +70,20 @@ export {
   giveUps,
   type RetirementCandidate,
   retirementAge,
+  retirementEra,
   retirementRng,
   rollRetirementAges,
 } from "./retirement.js";
 export {
+  type RumourInputs,
+  type RumourOutcome,
+  rumourOutcome,
+  rumourRng,
+  seasonRumours,
+} from "./rumours.js";
+export {
+  type Approach,
+  challengeOdds,
   type MarketReading,
   type MarketTeam,
   type MarketTick,
@@ -94,5 +107,7 @@ export type {
   RetirementReason,
   RolledEvents,
   RolledPeak,
+  Rumour,
   Seat,
+  Stint,
 } from "./types.js";

@@ -1,4 +1,4 @@
-import { emptyMarket } from "@alt-hist/engine";
+import { emptyMarket, type MarketEvent, type Rumour, type SeasonMarket } from "@alt-hist/engine";
 import { describe, expect, it } from "vitest";
 import {
   type Championship,
@@ -215,6 +215,7 @@ describe("marketYearReport", () => {
     teamBar: null,
     driverBar: null,
     passedOver: null,
+    poachedFrom: null,
   };
 
   it("leaves out the season's negotiations, its signings being events", () => {
@@ -228,6 +229,7 @@ describe("marketYearReport", () => {
           driverPremium: -1.5,
           unsigned: 2,
           refusals: [{ driverId: "c", teamId: "t2", prestige: 35, bar: 38.5 }],
+          approaches: [],
         },
       ],
       picks: [
@@ -236,6 +238,8 @@ describe("marketYearReport", () => {
       ],
       sackings: [],
       unfilled: 0,
+      newChallenges: [],
+      lateRetirements: [],
     };
     const text = marketYearReport({ ...year, turns }, names).join("\n");
     expect(text).not.toContain("During the season");
@@ -279,6 +283,8 @@ describe("marketYearReport", () => {
       ticks: [],
       sackings: [],
       unfilled: 1,
+      newChallenges: [],
+      lateRetirements: [],
     };
     const text = marketYearReport({ ...year, turns: end }, names).join("\n");
     expect(text).toMatch(/1\s+Team t2 1991\s+40\.0\s+\+3\.0\s+43\.0/);
@@ -325,6 +331,8 @@ describe("marketYearReport", () => {
         },
       ],
       unfilled: 0,
+      newChallenges: [],
+      lateRetirements: [],
     };
     const text = marketYearReport({ ...year, turns: end }, names).join("\n");
     expect(text).toMatch(
@@ -428,6 +436,8 @@ describe("the next season's grid", () => {
       ticks: [],
       sackings: [],
       unfilled: 0,
+      newChallenges: [],
+      lateRetirements: [],
     },
     disappointment: null,
     soFar: { marks: [], rows: [] },
@@ -611,5 +621,140 @@ describe("reputationsReport", () => {
     expect(section).toContain("Driver 1986");
     expect(section).toContain("Team 1986");
     expect(section).not.toContain("Driver 1985");
+  });
+});
+
+describe("marketYearReport: rumours and shocks", () => {
+  const names: Names = {
+    driver: (id) => `Driver ${id}`,
+    team: (id, year) => `Team ${id} ${year}`,
+    born: () => 1960,
+  };
+  const event = (
+    kind: MarketEvent["kind"],
+    driverId: string,
+    teamId: string,
+    afterRace: number,
+  ) => ({
+    year: 1990,
+    afterRace,
+    kind,
+    driverId,
+    teamId,
+    lastSeason: 1991,
+  });
+  const pick = {
+    afterRace: 1,
+    teamId: "t1",
+    driverId: "b",
+    reputation: 40,
+    prestige: 40,
+    bonus: 0,
+    penalty: 0,
+    teamBar: 30,
+    driverBar: 30,
+    passedOver: null,
+    poachedFrom: null,
+  };
+  const turns = (over: Partial<SeasonMarket> = {}): SeasonMarket => ({
+    market: emptyMarket(1990),
+    order: [{ teamId: "t1", prestige: 42, nudge: 0 }],
+    ticks: [],
+    picks: [],
+    sackings: [],
+    unfilled: 0,
+    newChallenges: [],
+    lateRetirements: [],
+    ...over,
+  });
+  const base: MarketYear = {
+    year: 1990,
+    seed: 5,
+    seats: [
+      { driverId: "a", teamId: "t1" },
+      { driverId: "b", teamId: "t2" },
+    ],
+    market: emptyMarket(1990),
+    unemployed: [],
+    turns: turns(),
+    disappointment: null,
+    careers: [],
+    soFar: { marks: [], rows: [] },
+    championship: CHAMPIONSHIP,
+  };
+  const report = (over: Partial<MarketYear>) =>
+    marketYearReport({ ...base, ...over }, names).join("\n");
+
+  it("leaves both sections out of a year with no next season", () => {
+    const text = report({ turns: null });
+    expect(text).not.toContain("Rumours (");
+    expect(text).not.toContain("Bought out of a contract");
+  });
+
+  it("says None for each when the year had nothing", () => {
+    const text = report({});
+    expect(text).toMatch(/Rumours \(0\)\n.*\nNone/);
+    expect(text).toMatch(/Bought out of a contract \(0\)\n.*\nNone/);
+    expect(text).toMatch(/Wanted a new challenge \(0\)\n.*\nNone/);
+    expect(text).toMatch(/Retirement kept quiet until after the last race \(0\)\nNone/);
+  });
+
+  it("lists each rumour with who and what was said, and how it ended", () => {
+    const rumours: Rumour[] = [
+      { kind: "move", year: 1990, afterRace: 0, driverId: "b", teamId: "t1" },
+      { kind: "move", year: 1990, afterRace: 0, driverId: "a", teamId: "t1" },
+      { kind: "retire", year: 1990, afterRace: 1, driverId: "a" },
+      { kind: "fold", year: 1990, afterRace: 1, teamId: "t2" },
+      { kind: "enter", year: 1990, afterRace: 1, teamId: "t3" },
+    ];
+    const market = {
+      ...emptyMarket(1990),
+      rumours,
+      events: [event("signed", "b", "t1", 1), event("retired", "a", "t1", 1)],
+    };
+    const text = report({ market });
+    expect(text).toContain("Rumours (5)");
+    expect(text).toMatch(
+      /Before race 1\s+Driver b\s+linked with Team t1 1990\s+came true after race 1/,
+    );
+    expect(text).toMatch(
+      /Before race 1\s+Driver a\s+in talks to stay at Team t1 1990\s+fizzled after race 1/,
+    );
+    expect(text).toMatch(/After race 1\s+Driver a\s+said to be retiring\s+came true after race 1/);
+    // Next season's teams are the order's: t1 only, so t2 is gone and t3 never came.
+    expect(text).toMatch(/Team t2 1990\s+said to be in trouble\s+came true at the season's end/);
+    expect(text).toMatch(
+      /Team t3 1991\s+said to be entering in 1991\s+fizzled at the season's end/,
+    );
+  });
+
+  it("lists poachings, new challenges and quiet retirements, and labels the event", () => {
+    const market = {
+      ...emptyMarket(1990),
+      stints: { a: { teamId: "t1", from: 1986, last: 1990 } },
+      events: [event("poached", "b", "t2", 1)],
+    };
+    const text = report({
+      market,
+      turns: turns({
+        picks: [
+          { ...pick, poachedFrom: "t2" },
+          { ...pick, driverId: "a", teamId: "t2", afterRace: 2, poachedFrom: null },
+        ],
+        newChallenges: ["a", "z"],
+        lateRetirements: ["y2", "y1"],
+      }),
+    });
+    expect(text).toMatch(/Bought out of a contract \(1\)/);
+    expect(text).toMatch(/After race 1\s+Driver b\s+bought out of Team t2 1990 by Team t1 1990/);
+    expect(text).toMatch(/Wanted a new challenge \(2\)/);
+    expect(text).toMatch(
+      /Driver a\s+5 seasons at Team t1 1990\s+signed with Team t2 1990 after race 2/,
+    );
+    expect(text).toMatch(/Driver z\s+0 seasons at \?\s+unsigned/);
+    expect(text).toMatch(
+      /Retirement kept quiet until after the last race \(2\)\nDriver y1, Driver y2/,
+    );
+    expect(text).toMatch(/After race 1\s+Bought out of\s+Driver b\s+Team t2 1990/);
   });
 });

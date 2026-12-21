@@ -3,7 +3,8 @@
  * with, then each year of the run: its championship, round by round and as it
  * finished, then the market as it left the year: its contracts, who is
  * without a drive, its events (the signings made during the season among them),
- * reputation so far through the season, and its end of season: disappointment
+ * its rumours and how each ended, its new challenges, buy-outs and late
+ * retirements, reputation so far through the season, and its end of season: disappointment
  * and sackings, the pecking order, each pick of the forced fill, and the grid
  * signed for the next season, with ages and who is new; and what the run's
  * rolled careers did to the season. Last, the run's summary: its champions
@@ -21,6 +22,8 @@ import {
   type MarketEvent,
   type MarketState,
   type RetirementReason,
+  type Rumour,
+  rumourOutcome,
   type SeasonMarket,
   type Seat,
   type Standing,
@@ -375,7 +378,102 @@ const EVENT_LABELS: Readonly<Record<MarketEvent["kind"], string>> = {
   released: "Released",
   retired: "Retired",
   sacked: "Sacked",
+  poached: "Bought out of",
 };
+
+/**
+ * The year's rumours, in the order they surfaced, each with how it ended
+ * (`rumourOutcome`), read against next season's teams. None without a next season.
+ */
+function rumoursReport(entry: MarketYear, names: Names): string[] {
+  const { year, market, turns } = entry;
+  if (turns === null) {
+    return [];
+  }
+  const rounds = entry.championship.rounds.length;
+  const nextTeams = turns.order.map((turn) => turn.teamId);
+  const racedFor = new Map(entry.seats.map((seat) => [seat.driverId, seat.teamId]));
+  const team = (id: string, inYear = year) => names.team(id, inYear) ?? id;
+  const driver = (id: string) => names.driver(id) ?? id;
+  const said = (rumour: Rumour): [string, string] => {
+    switch (rumour.kind) {
+      case "move":
+        return [
+          driver(rumour.driverId),
+          racedFor.get(rumour.driverId) === rumour.teamId
+            ? `in talks to stay at ${team(rumour.teamId)}`
+            : `linked with ${team(rumour.teamId)}`,
+        ];
+      case "retire":
+        return [driver(rumour.driverId), "said to be retiring"];
+      case "fold":
+        return [team(rumour.teamId), "said to be in trouble"];
+      case "enter":
+        return [team(rumour.teamId, year + 1), `said to be entering in ${year + 1}`];
+    }
+  };
+  const rows = market.rumours.map((rumour) => {
+    const outcome = rumourOutcome(rumour, market.events, rounds, nextTeams);
+    const when =
+      outcome.afterRace >= rounds ? "at the season's end" : `after race ${outcome.afterRace}`;
+    return [
+      whenInSeason(rumour.afterRace),
+      ...said(rumour),
+      `${outcome.cameTrue ? "came true" : "fizzled"} ${when}`,
+    ];
+  });
+  return [
+    `Rumours (${rows.length})`,
+    "Talk read off what the paddock can see: turned-down offers, top teams' approaches, age, a poor season. The market never reads it.",
+    ...(rows.length === 0 ? ["None"] : columns([["When", "Who", "Said", "How it ended"], ...rows])),
+  ];
+}
+
+/**
+ * The year's shocks: drivers bought out of a contract during the season,
+ * drivers long at a team who wanted a new challenge and where they went, and
+ * retirements kept quiet until after the last race.
+ */
+function shocksReport(entry: MarketYear, names: Names): string[] {
+  const { year, market, turns } = entry;
+  if (turns === null) {
+    return [];
+  }
+  const driver = (id: string) => names.driver(id) ?? id;
+  const team = (id: string) => names.team(id, year) ?? id;
+  const poached = turns.picks
+    .filter((pick) => pick.poachedFrom !== null)
+    .map((pick) => [
+      whenInSeason(pick.afterRace),
+      driver(pick.driverId),
+      `bought out of ${team(pick.poachedFrom ?? "")} by ${team(pick.teamId)}`,
+    ]);
+  const challenges = turns.newChallenges.map((driverId) => {
+    const stint = market.stints[driverId];
+    const seasons = stint === undefined ? 0 : year - stint.from + 1;
+    const signed = turns.picks.find((pick) => pick.driverId === driverId);
+    return [
+      driver(driverId),
+      `${seasons} seasons at ${stint === undefined ? "?" : team(stint.teamId)}`,
+      signed === undefined
+        ? "unsigned"
+        : `signed with ${team(signed.teamId)} ${whenInSeason(signed.afterRace).toLowerCase()}`,
+    ];
+  });
+  const late = turns.lateRetirements.map(driver).sort((a, b) => a.localeCompare(b));
+  return [
+    `Bought out of a contract (${poached.length})`,
+    "A top team buying a driver out of his contract with a clearly smaller one; he races this season out for it.",
+    ...(poached.length === 0 ? ["None"] : columns(poached)),
+    "",
+    `Wanted a new challenge (${challenges.length})`,
+    "Long at one team, he would not renew and took a lesser seat elsewhere if need be.",
+    ...(challenges.length === 0 ? ["None"] : columns(challenges)),
+    "",
+    `Retirement kept quiet until after the last race (${late.length})`,
+    ...(late.length === 0 ? ["None"] : wrapped(late)),
+  ];
+}
 
 /** Why a driver retired, in the report's words. */
 const RETIREMENT_LABELS: Readonly<Record<RetirementReason, string>> = {
@@ -647,6 +745,9 @@ export function marketYearReport(
     `Events (${events.length})`,
     ...(events.length === 0 ? ["None"] : columns(events)),
     "",
+    ...(entry.turns === null
+      ? []
+      : [...rumoursReport(entry, names), "", ...shocksReport(entry, names), ""]),
     ...careersReport(year, entry.careers, names),
     "",
     ...soFarReport(year, entry.soFar, names),

@@ -61,6 +61,10 @@ function config(
     contractLengthWeights: weights,
     signing: { ...SIGNING, ...signing },
     disappointment: DISAPPOINTMENT,
+    // Poaching, new challenges and late retirements off unless a test turns them on.
+    reservation: { ...MARKET_CONSTANTS.reservation, lateRetirementOdds: 0 },
+    poaching: { ...MARKET_CONSTANTS.poaching, odds: 0 },
+    newChallenge: { ...MARKET_CONSTANTS.newChallenge, odds: 0, perSeason: 0 },
   };
 }
 
@@ -735,6 +739,7 @@ const RESERVATION: ReservationConstants = {
   teamEnd: 0,
   patienceSpread: 0.5,
   retirementShare: 0.5,
+  lateRetirementOdds: 0,
 };
 
 function withBars(
@@ -923,5 +928,407 @@ describe("seasonMarket: during the season", () => {
       seasonMarket(state(), withTicks, createRng(3), withBars()).market;
     expect(run({ ...base, ticks: [] })).toEqual(run(base));
     expect(run(base).events.every((e) => e.afterRace === 7)).toBe(true);
+  });
+});
+
+/** A generator that returns 0.5 and counts its draws. */
+function counting(): { rng: Rng; draws: () => number } {
+  let draws = 0;
+  const rng = createRngFromSource({
+    next: () => {
+      draws += 1;
+      return 0.5;
+    },
+    getState: () => [0, 0, 0, 0],
+  });
+  return { rng, draws: () => draws };
+}
+
+/** Our own poaching values, on: bars at what each side expects, the odds at 1 unless given. */
+function poaching(
+  over: Partial<MarketConstants["poaching"]> = {},
+  reservation: Partial<ReservationConstants> = {},
+): MarketConstants {
+  return {
+    ...withBars(reservation),
+    poaching: { topTeams: 1, gap: 15, premium: 0, odds: 1, ...over },
+  };
+}
+
+const poached = (market: MarketState) => market.events.filter((e) => e.kind === "poached");
+
+describe("seasonMarket: poaching", () => {
+  const GAP = 15;
+  const big = team("big", 1, 80);
+  const small = team("small", 1, 80 - GAP - 10);
+  // A driver the small team holds for next season, better than anyone free.
+  const held = [deal("star", "small", 1999, NEXT + 1)];
+  const pool = { star: 90, slow: 30 };
+
+  it("lets a top team buy a driver out of a clearly smaller team, logging poached then signed", () => {
+    const { market, picks } = seasonMarket(
+      state(held),
+      ticking(inputs([big, small], pool)),
+      fixed(0.5),
+      poaching({ gap: GAP }),
+    );
+    expect(poached(market)).toEqual([
+      {
+        year: YEAR,
+        afterRace: 1,
+        kind: "poached",
+        driverId: "star",
+        teamId: "small",
+        lastSeason: YEAR,
+      },
+    ]);
+    expect(kinds(market, "star")).toEqual(["poached", "signed"]);
+    expect(contractOf(market.contracts, "star", NEXT)?.teamId).toBe("big");
+    expect(picks[0]).toMatchObject({ driverId: "star", teamId: "big", poachedFrom: "small" });
+    expect(picks.filter((pick) => pick.poachedFrom !== null)).toHaveLength(1);
+  });
+
+  it("opens the small team's seat, which the cascade fills", () => {
+    const { market, picks } = seasonMarket(
+      state(held),
+      ticking(inputs([big, small], pool)),
+      fixed(0.5),
+      poaching({ gap: GAP }),
+    );
+    expect(contractOf(market.contracts, "slow", NEXT)?.teamId).toBe("small");
+    expect(picks.find((pick) => pick.driverId === "slow")).toMatchObject({
+      teamId: "small",
+      poachedFrom: null,
+    });
+    expect(picks.findIndex((pick) => pick.driverId === "slow")).toBeGreaterThan(
+      picks.findIndex((pick) => pick.driverId === "star"),
+    );
+  });
+
+  it("buys nobody when his contract cannot be bought out, and logs an approach instead", () => {
+    const { market, ticks, picks } = seasonMarket(
+      state(held),
+      ticking(inputs([big, small], pool)),
+      fixed(0.5),
+      poaching({ gap: GAP, odds: 0.1 }),
+    );
+    expect(poached(market)).toEqual([]);
+    expect(picks.every((pick) => pick.poachedFrom === null)).toBe(true);
+    expect(contractOf(market.contracts, "star", NEXT)?.teamId).toBe("small");
+    expect(ticks[0]?.approaches).toEqual([{ driverId: "star", teamId: "big" }]);
+    for (const tick of ticks) {
+      const keys = tick.approaches.map((a) => `${a.driverId}|${a.teamId}`);
+      expect(new Set(keys).size).toBe(keys.length);
+    }
+  });
+
+  it("buys nobody with odds at 0 either, the top team still approaching", () => {
+    const { market, ticks } = seasonMarket(
+      state(held),
+      ticking(inputs([big, small], pool)),
+      fixed(0.5),
+      poaching({ gap: GAP, odds: 0 }),
+    );
+    expect(poached(market)).toEqual([]);
+    expect(ticks[0]?.approaches).toEqual([{ driverId: "star", teamId: "big" }]);
+  });
+
+  it("falls back to a free driver when the first choice cannot be bought", () => {
+    const { picks } = seasonMarket(
+      state(held),
+      ticking(inputs([big, small], { star: 90, slow: 30, mid: 60 })),
+      fixed(0.5),
+      poaching({ gap: GAP, odds: 0.1 }),
+    );
+    const bigPick = picks.find((pick) => pick.teamId === "big");
+    expect(bigPick).toBeDefined();
+    expect(bigPick?.driverId).not.toBe("star");
+  });
+
+  it("is only ever done by one of the top teams", () => {
+    // With one top team only "big" may, and it has no seat; with two, "mid" may.
+    const settled = [deal("vet", "big", 1999, NEXT + 1), ...held];
+    const field = [big, team("mid", 1, small.prestige + GAP), small];
+    const run = (topTeams: number) =>
+      seasonMarket(
+        state(settled),
+        ticking(inputs(field, { ...pool, vet: 50, free: 40 })),
+        fixed(0.5),
+        poaching({ gap: GAP, topTeams }),
+      );
+    const narrow = run(1);
+    expect(poached(narrow.market)).toEqual([]);
+    expect(narrow.ticks.every((tick) => tick.approaches.length === 0)).toBe(true);
+    const wider = run(2);
+    expect(poached(wider.market)).toHaveLength(1);
+    expect(wider.picks.find((pick) => pick.poachedFrom !== null)).toMatchObject({
+      teamId: "mid",
+      poachedFrom: "small",
+    });
+  });
+
+  it("never buys a driver out of another top team", () => {
+    const rival = team("rival", 1, 70);
+    const { market, ticks } = seasonMarket(
+      state([deal("star", "rival", 1999, NEXT + 1)]),
+      ticking(inputs([big, rival, small], pool)),
+      fixed(0.5),
+      poaching({ gap: 1, topTeams: 2 }),
+    );
+    expect(poached(market)).toEqual([]);
+    expect(contractOf(market.contracts, "star", NEXT)?.teamId).toBe("rival");
+    expect(ticks.every((tick) => tick.approaches.length === 0)).toBe(true);
+  });
+
+  it("needs the poacher to stand at least the gap above the driver's team", () => {
+    const at = (prestige: number) =>
+      seasonMarket(
+        state(held),
+        ticking(inputs([big, team("small", 1, prestige)], pool)),
+        fixed(0.5),
+        poaching({ gap: GAP }),
+      );
+    // Exactly the gap: allowed. A point closer: not, and not even an approach.
+    expect(poached(at(big.prestige - GAP).market)).toHaveLength(1);
+    const close = at(big.prestige - GAP + 1);
+    expect(poached(close.market)).toEqual([]);
+    expect(close.ticks.every((tick) => tick.approaches.length === 0)).toBe(true);
+  });
+
+  it("asks the premium on top of its bar before it will approach a driver at all", () => {
+    const run = (premium: number) =>
+      seasonMarket(
+        state(held),
+        ticking(inputs([big, small], pool)),
+        fixed(0.5),
+        poaching({ gap: GAP, premium }),
+      );
+    // His reputation clears the bar (the best free driver's) plus a modest premium only.
+    expect(poached(run(pool.star - pool.slow).market)).toHaveLength(1);
+    const dear = run(pool.star - pool.slow + 1);
+    expect(poached(dear.market)).toEqual([]);
+    expect(dear.ticks.every((tick) => tick.approaches.length === 0)).toBe(true);
+  });
+
+  it("never buys an owner-driver out of his own team", () => {
+    const { market, ticks } = seasonMarket(
+      state(),
+      ticking(inputs([big, small], pool, [{ driverId: "star", teamId: "small" }])),
+      fixed(0.5),
+      poaching({ gap: GAP }),
+    );
+    expect(contractOf(market.contracts, "star", NEXT)?.teamId).toBe("small");
+    expect(poached(market)).toEqual([]);
+    expect(ticks.every((tick) => tick.approaches.length === 0)).toBe(true);
+  });
+
+  it("draws one buy-out chance per driver in the pool, none at 0 odds", () => {
+    const count = (odds: number) => {
+      const { rng, draws } = counting();
+      seasonMarket(state(held), inputs([big, small], pool), rng, poaching({ gap: GAP, odds }));
+      return draws();
+    };
+    expect(count(0.5) - count(0)).toBe(Object.keys(pool).length);
+  });
+});
+
+describe("seasonMarket: a new challenge", () => {
+  const big = team("big", 1, 80);
+  // His usual bar for the big seat is its prestige; the discount lets him take less.
+  const NEW_CHALLENGE = { from: 5, odds: 1, perSeason: 0, discount: 10 };
+  const small = team("small", 1, big.prestige - NEW_CHALLENGE.discount);
+  const pool = { vet: 90, other: 30 };
+  const expiring = [deal("vet", "big", 1995, YEAR)];
+  const firstYear = YEAR - NEW_CHALLENGE.from + 1;
+  const stints = { vet: { teamId: "big", from: firstYear, last: YEAR } };
+  const longAtBig: MarketState = { ...state(expiring), stints };
+
+  function wanting(challenge: Partial<typeof NEW_CHALLENGE> = {}): MarketConstants {
+    return { ...withBars(), newChallenge: { ...NEW_CHALLENGE, ...challenge } };
+  }
+
+  it("never lets his own team sign him, though it would renew him otherwise", () => {
+    const without = seasonMarket(
+      longAtBig,
+      ticking(inputs([big, small], pool)),
+      fixed(0.5),
+      wanting({ odds: 0 }),
+    );
+    expect(contractOf(without.market.contracts, "vet", NEXT)?.teamId).toBe("big");
+    expect(without.newChallenges).toEqual([]);
+
+    const wants = seasonMarket(
+      longAtBig,
+      ticking(inputs([big, small], pool)),
+      fixed(0.5),
+      wanting(),
+    );
+    expect(wants.newChallenges).toEqual(["vet"]);
+    expect(contractOf(wants.market.contracts, "vet", NEXT)?.teamId).toBe("small");
+    const atBig = wants.market.events.filter((e) => e.driverId === "vet" && e.teamId === "big");
+    expect(atBig).toEqual([]);
+  });
+
+  it("drops his bar by the discount, so he takes a seat under his usual bar", () => {
+    const { picks } = seasonMarket(
+      longAtBig,
+      ticking(inputs([big, small], pool)),
+      fixed(0.5),
+      wanting(),
+    );
+    const pick = picks.find((each) => each.driverId === "vet");
+    expect(pick?.teamId).toBe("small");
+    expect(pick?.prestige).toBe(big.prestige - NEW_CHALLENGE.discount);
+    expect(pick?.driverBar).toBe(big.prestige - NEW_CHALLENGE.discount);
+    // The same seat, a point lower, is refused with the discount lost: no seat suits him.
+    const lower = team("small", 1, big.prestige - NEW_CHALLENGE.discount - 1);
+    const none = seasonMarket(
+      longAtBig,
+      ticking(inputs([big, lower], pool)),
+      fixed(0.5),
+      wanting(),
+    );
+    expect(none.picks.find((each) => each.driverId === "vet" && each.afterRace < 7)).toBe(
+      undefined,
+    );
+  });
+
+  it("never signs him at his own team in the end's forced fill either", () => {
+    const run = (odds: number) =>
+      seasonMarket(longAtBig, inputs([big, small], pool), fixed(0.5), wanting({ odds }));
+    expect(contractOf(run(0).market.contracts, "vet", NEXT)?.teamId).toBe("big");
+    const wants = run(1);
+    expect(contractOf(wants.market.contracts, "vet", NEXT)?.teamId).toBe("small");
+    expect(contractOf(wants.market.contracts, "other", NEXT)?.teamId).toBe("big");
+  });
+
+  it("leaves the seat empty when only the driver who wants out of it is free", () => {
+    const { market, unfilled } = seasonMarket(
+      longAtBig,
+      inputs([big], { vet: 90 }),
+      fixed(0.5),
+      wanting(),
+    );
+    expect(contractOf(market.contracts, "vet", NEXT)).toBeUndefined();
+    expect(unfilled).toBe(1);
+  });
+
+  it("needs a stint of enough seasons at the team he races for, running up to this season", () => {
+    const wantsAt = (stint: { teamId: string; from: number; last: number } | undefined) =>
+      seasonMarket(
+        { ...state(expiring), stints: stint === undefined ? {} : { vet: stint } },
+        inputs([big, small], pool),
+        fixed(0.5),
+        wanting(),
+      ).newChallenges;
+    expect(wantsAt({ teamId: "big", from: firstYear, last: YEAR })).toEqual(["vet"]);
+    expect(wantsAt({ teamId: "big", from: firstYear + 1, last: YEAR })).toEqual([]);
+    expect(wantsAt({ teamId: "small", from: firstYear, last: YEAR })).toEqual([]);
+    expect(wantsAt({ teamId: "big", from: firstYear, last: YEAR - 1 })).toEqual([]);
+    expect(wantsAt(undefined)).toEqual([]);
+  });
+
+  it("only wants one when his contract is up, never while he holds one for next season", () => {
+    const { newChallenges } = seasonMarket(
+      { ...state([deal("vet", "big", 1995, NEXT + 1)]), stints },
+      inputs([big, small], pool),
+      fixed(0.5),
+      wanting(),
+    );
+    expect(newChallenges).toEqual([]);
+  });
+
+  it("rises with each season past the first it counts from, capped at certain", () => {
+    const tenure = 12;
+    const long: MarketState = {
+      ...state(expiring),
+      stints: { vet: { teamId: "big", from: YEAR - tenure + 1, last: YEAR } },
+    };
+    const run = (draw: number, perSeason: number, odds: number) =>
+      seasonMarket(long, inputs([big, small], pool), fixed(draw), wanting({ odds, perSeason }))
+        .newChallenges;
+    // Odds at 12 seasons: 0.1 + 7 * 0.05 = 0.45, from 5.
+    expect(run(0.4, 0.05, 0.1)).toEqual(["vet"]);
+    expect(run(0.4, 0, 0.1)).toEqual([]);
+    expect(run(0.999, 1, 0.5)).toEqual(["vet"]);
+  });
+
+  it("draws one chance a driver who can want it, none at 0 odds", () => {
+    const count = (odds: number) => {
+      const { rng, draws } = counting();
+      seasonMarket(longAtBig, inputs([big, small], pool), rng, wanting({ odds }));
+      return draws();
+    };
+    expect(count(1) - count(0)).toBe(1);
+  });
+});
+
+describe("seasonMarket: a held-back retirement", () => {
+  const big = team("big", 1, 80);
+  const retiring = [deal("old", "big", 1999, NEXT)];
+  const run = (lateRetirementOdds: number, ticks = true) => {
+    const base = { ...inputs([big], { young: 60 }), afterRace: 10 };
+    return seasonMarket(
+      state(retiring),
+      ticks ? ticking(base) : base,
+      fixed(0.5),
+      withBars({ retirementShare: 0.45, lateRetirementOdds }),
+    );
+  };
+
+  it("announces it after the last race instead of at the retirement tick", () => {
+    const quiet = run(0);
+    expect(quiet.market.events.find((e) => e.kind === "retired")?.afterRace).toBe(5);
+    expect(quiet.lateRetirements).toEqual([]);
+
+    const held = run(1);
+    const retired = held.market.events.find((e) => e.kind === "retired");
+    expect(retired).toMatchObject({ driverId: "old", afterRace: 10, lastSeason: YEAR });
+    expect(held.market.retired.old).toBe(YEAR);
+    expect(contractOf(held.market.contracts, "old", NEXT)).toBeUndefined();
+    expect(held.lateRetirements).toEqual(["old"]);
+  });
+
+  it("keeps his seat taken through the ticks, so it opens only for the end's forced fill", () => {
+    const quiet = run(0);
+    expect(quiet.picks[0]).toMatchObject({ afterRace: 5, driverId: "young" });
+    const held = run(1);
+    expect(held.picks).toHaveLength(1);
+    expect(held.picks[0]).toMatchObject({ afterRace: 10, driverId: "young", teamBar: null });
+    expect(held.ticks.every((tick) => tick.unsigned === 1)).toBe(true);
+  });
+
+  it("is announced after the last race even when no tick runs", () => {
+    const { market } = run(1, false);
+    expect(market.events.find((e) => e.kind === "retired")?.afterRace).toBe(10);
+    expect(contractOf(market.contracts, "young", NEXT)?.teamId).toBe("big");
+  });
+
+  it("is never held back for a driver without a contract, who retires at the tick", () => {
+    const { market, lateRetirements } = seasonMarket(
+      { ...state(), lastTeams: { gone: "big" } },
+      {
+        ...ticking({ ...inputs([big], { young: 60 }), afterRace: 10 }),
+        retiring: { gone: "age" },
+      },
+      fixed(0.5),
+      withBars({ retirementShare: 0.45, lateRetirementOdds: 1 }),
+    );
+    expect(market.events.find((e) => e.driverId === "gone")?.afterRace).toBe(5);
+    expect(lateRetirements).toEqual([]);
+  });
+
+  it("draws one chance a leaving contracted driver, none at 0 odds", () => {
+    const count = (odds: number) => {
+      const { rng, draws } = counting();
+      seasonMarket(
+        state(retiring),
+        inputs([big], { young: 60 }),
+        rng,
+        withBars({ lateRetirementOdds: odds }),
+      );
+      return draws();
+    };
+    expect(count(0.9) - count(0)).toBe(1);
   });
 });

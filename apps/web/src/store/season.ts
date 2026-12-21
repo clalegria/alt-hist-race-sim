@@ -71,6 +71,7 @@ import {
   contractedLineup,
   marketSkill,
   openingReputations,
+  openingStints,
   reputationSeason,
   type YearMarketInputs,
   yearMarket,
@@ -793,15 +794,17 @@ export function marketInputsOf(
     seats: world.field.map(({ driverId, teamId }) => ({ driverId, teamId })),
     season: world.season,
     points: world.points,
-    marketFrom:
-      world.marketFrom ??
-      openingMarket(
+    // A run's first year opens with its careers and each driver's real stint.
+    marketFrom: world.marketFrom ?? {
+      ...openingMarket(
         world.seed,
         world.year,
         world.settings,
         world.field.map(({ driverId }) => driverId),
         driverPoolOf(world.settings),
       ),
+      stints: openingStints(world.year, world.field),
+    },
     before: world.reputationsFrom ?? openingReputations(world.year, ERA_RATING_MODE),
     after: world.reputations,
     nextTeams: nextSeasonTeams(world.year, world.gridKeptFrom),

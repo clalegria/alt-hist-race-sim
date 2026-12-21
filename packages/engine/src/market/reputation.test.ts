@@ -46,6 +46,17 @@ const C: MarketConstants = {
     teamEnd: 0,
     patienceSpread: 0,
     retirementShare: 0.5,
+    lateRetirementOdds: 0,
+  },
+  poaching: { topTeams: 3, gap: 15, premium: 5, odds: 0 },
+  newChallenge: { from: 5, odds: 0, perSeason: 0, discount: 10 },
+  rumours: {
+    talkOdds: 0,
+    retirementOdds: 0,
+    foldTeams: 0,
+    foldOdds: 0,
+    entryOdds: 0,
+    earlyShare: 0.4,
   },
   reputation: STANDING,
   duels: {

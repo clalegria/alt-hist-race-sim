@@ -6,15 +6,17 @@
  */
 
 import {
+  authoredSeasons,
   type Driver,
   drivers,
   FIRST_AUTHORED_SEASON,
   FIRST_CONSTRUCTORS_TITLE,
+  hasSeason,
   ratedAge,
   type SigningPool,
   teams,
 } from "@alt-hist/data";
-import { championshipStandings, emptyMarket, type MarketState } from "@alt-hist/engine";
+import { championshipStandings, emptyMarket, type MarketState, type Seat } from "@alt-hist/engine";
 import { describe, expect, it } from "vitest";
 import { createWorld, ERA_RATING_MODE, nextEraWorld, type World } from "../store/season.js";
 import {
@@ -22,6 +24,7 @@ import {
   contractedLineup,
   type Eligibility,
   openingReputations,
+  openingStints,
   ownerSeats,
   reputationSeason,
   reputationSoFar,
@@ -355,6 +358,49 @@ describe("an advanced era across several years", () => {
         });
       });
 
+      it("keeps only its own year's rumours, stamped within the season", () => {
+        for (const w of worlds) {
+          const rounds = seasonSeed(w.year).calendar.length;
+          for (const rumour of w.market?.rumours ?? []) {
+            expect(rumour.year).toBe(w.year);
+            expect(rumour.afterRace).toBeGreaterThanOrEqual(0);
+            expect(rumour.afterRace).toBeLessThanOrEqual(rounds);
+          }
+        }
+      });
+
+      it("stores the year's rumours on the market, for some seed", () => {
+        // A search for a seed whose first year talked, so the checks above are not vacuous.
+        const talked = Array.from({ length: 20 }, (_, i) =>
+          createWorld(
+            i + 1,
+            FIRST_AUTHORED_SEASON,
+            ERA_RATING_MODE,
+            null,
+            null,
+            undefined,
+            null,
+            {
+              ...HISTORICAL_SETTINGS,
+              retirement,
+            },
+            { advanced: true },
+          ),
+        ).some((w) => (w.market?.rumours.length ?? 0) > 0);
+        expect(talked).toBe(true);
+      });
+
+      it("keeps a stint for every driver he seated, ending in the year he last raced", () => {
+        for (const w of worlds.slice(1)) {
+          for (const id of fieldOf(w)) {
+            const stint = w.market?.stints[id];
+            expect(stint, id).toBeDefined();
+            expect(stint?.last, id).toBeLessThanOrEqual(w.year);
+            expect(stint?.from, id).toBeLessThanOrEqual(stint?.last ?? 0);
+          }
+        }
+      });
+
       it("races each later year on the market's contracts, not history's grid", () => {
         for (const w of worlds.slice(1)) {
           const contracted = new Set(
@@ -369,4 +415,77 @@ describe("an advanced era across several years", () => {
       });
     });
   }
+});
+
+describe("openingStints", () => {
+  /** Whether the season file has `driverId` at `teamId`. */
+  const raced = (year: number, driverId: string, teamId: string) =>
+    hasSeason(year) &&
+    seasonSeed(year).entries.some(
+      (entry) => entry.teamId === teamId && entry.drivers.includes(driverId),
+    );
+  const seatsOf = (year: number): Seat[] =>
+    seasonSeed(year).entries.flatMap((entry) =>
+      entry.drivers.map((driverId) => ({ driverId, teamId: entry.teamId })),
+    );
+  const years = authoredSeasons.filter((year) => hasSeason(year - 1));
+
+  it("gives each driver the unbroken run of real seasons at his team before the year, no more", () => {
+    let withStint = 0;
+    for (const year of years) {
+      const stints = openingStints(year, seatsOf(year));
+      for (const { driverId, teamId } of seatsOf(year)) {
+        const stint = stints[driverId];
+        if (stint === undefined) {
+          expect(raced(year - 1, driverId, teamId)).toBe(false);
+          continue;
+        }
+        withStint += 1;
+        expect(stint.teamId).toBe(teamId);
+        expect(stint.last).toBe(year - 1);
+        expect(stint.from).toBeLessThanOrEqual(stint.last);
+        for (let season = stint.from; season <= stint.last; season += 1) {
+          expect(raced(season, driverId, teamId)).toBe(true);
+        }
+        expect(raced(stint.from - 1, driverId, teamId)).toBe(false);
+      }
+    }
+    // The property above is vacuous unless the files give some driver a run.
+    expect(withStint).toBeGreaterThan(0);
+  });
+
+  it("gives a driver at a team he never raced for no stint", () => {
+    const year = years[0] ?? FIRST_AUTHORED_SEASON + 1;
+    const [seat] = seatsOf(year);
+    expect(seat).toBeDefined();
+    const stints = openingStints(year, [
+      { driverId: seat?.driverId ?? "", teamId: "no-such-team" },
+    ]);
+    expect(stints).toEqual({});
+  });
+
+  it("gives no stints in the first season there is, with nothing before it", () => {
+    const first = FIRST_AUTHORED_SEASON;
+    expect(hasSeason(first - 1)).toBe(false);
+    expect(openingStints(first, seatsOf(first))).toEqual({});
+  });
+
+  it("breaks a run at a season the driver sat out or raced elsewhere", () => {
+    // Search the files for a driver who raced for a team, left it, and came back.
+    let found = false;
+    for (const year of years) {
+      for (const { driverId, teamId } of seatsOf(year)) {
+        const stint = openingStints(year, [{ driverId, teamId }])[driverId];
+        if (stint !== undefined && hasSeason(stint.from - 1)) {
+          // The season before the run has him elsewhere or absent, never at this team.
+          expect(raced(stint.from - 1, driverId, teamId)).toBe(false);
+          const earlier = authoredSeasons.some(
+            (season) => season < stint.from - 1 && raced(season, driverId, teamId),
+          );
+          found ||= earlier;
+        }
+      }
+    }
+    expect(found).toBe(true);
+  });
 });

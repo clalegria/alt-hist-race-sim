@@ -8,7 +8,7 @@
 import { createRng, deriveSeed } from "../rng/index.js";
 import type { Rng } from "../rng/types.js";
 import { MARKET_CONSTANTS, type MarketConstants } from "./constants.js";
-import type { Careers, Contract, MarketEvent, MarketState, Seat } from "./types.js";
+import type { Careers, Contract, MarketEvent, MarketState, Seat, Stint } from "./types.js";
 
 /** Careers with nothing rolled: every driver as authored. */
 export const NO_CAREERS: Careers = { peaks: {}, events: {} };
@@ -34,6 +34,8 @@ export function emptyMarket(since: number): MarketState {
     retirementAges: {},
     retired: {},
     careers: NO_CAREERS,
+    stints: {},
+    rumours: [],
   };
 }
 
@@ -94,8 +96,9 @@ export function unsigned(
  * even when history put them in another car; the grid does not follow the
  * contracts until the market proper chooses it.
  *
- * `previous` is the market the year before left, or null for a run's first
- * year; `reputation` is each driver's as the year opens, 1-100, which a new
+ * Each seated driver's stint runs on if he raced for the same team the year
+ * before, else starts this year. `previous` is the market the year before
+ * left, or null for a run's first year; `reputation` is each driver's as the year opens, 1-100, which a new
  * contract records. Drivers are signed in id order, so the draws do not depend on how the
  * grid happens to be listed.
  */
@@ -137,13 +140,19 @@ export function signGrid(
   }
   const from = previous ?? emptyMarket(year);
   const lastTeams: Record<string, string> = { ...from.lastTeams };
+  const stints: Record<string, Stint> = { ...from.stints };
   for (const { driverId, teamId } of ordered) {
     lastTeams[driverId] = teamId;
+    const stint = stints[driverId];
+    const runsOn = stint?.teamId === teamId && stint.last === year - 1;
+    stints[driverId] = { teamId, from: runsOn ? stint.from : year, last: year };
   }
   return {
     ...from,
     contracts,
     events,
     lastTeams,
+    stints,
+    rumours: [],
   };
 }

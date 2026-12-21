@@ -265,6 +265,62 @@ export interface ReservationConstants {
    * season announce it: the first market tick at or past it.
    */
   readonly retirementShare: number;
+  /**
+   * The chance, 0-1, that a driver who will not race next season keeps it to
+   * himself until after the last race, his seat opening only for the end's
+   * forced fill. One draw a retiring driver a season.
+   */
+  readonly lateRetirementOdds: number;
+}
+
+/**
+ * Poaching (`seasonMarket.ts`): a top team buying a driver out of his contract
+ * with a clearly smaller one, at a tick like any signing. Starting values for
+ * the author to judge in the report; none is fitted.
+ */
+export interface PoachingConstants {
+  /** How many of the most prestigious teams at a tick may poach; never from one another. */
+  readonly topTeams: number;
+  /** How far, in prestige points 1-100, the poacher must stand above the driver's team. */
+  readonly gap: number;
+  /** What a team asks on top of its bar, in reputation points, for a driver it must buy out. */
+  readonly premium: number;
+  /** The chance, 0-1, that a driver's contract can be bought out this season: one draw a season. */
+  readonly odds: number;
+}
+
+/**
+ * A "new challenge" (`seasonMarket.ts`): a driver long at one team who leaves
+ * it when his contract runs out, even for a lesser seat. Starting values for
+ * the author to judge in the report; none is fitted.
+ */
+export interface NewChallengeConstants {
+  /** The seasons in a row at his team, this one counted, from which he may want one. */
+  readonly from: number;
+  /** The chance, 0-1, at `from` seasons, and what each season past it adds. */
+  readonly odds: number;
+  readonly perSeason: number;
+  /** How many prestige points, 1-100, below his usual bar he will drop to leave. */
+  readonly discount: number;
+}
+
+/**
+ * Rumours (`rumours.ts`): for the reader only, never read by the market.
+ * Each chance is 0-1. Starting values for the author to judge in the report;
+ * none is fitted.
+ */
+export interface RumourConstants {
+  /** The chance talks get out: a turned-down offer, or a top team's approach for a driver under contract. Once a pair a season. */
+  readonly talkOdds: number;
+  /** The chance a driver racing at or past his era's youngest retirement age is rumoured to stop. */
+  readonly retirementOdds: number;
+  /** How many of the season's least prestigious teams can be rumoured to fold, and the chance each is. */
+  readonly foldTeams: number;
+  readonly foldOdds: number;
+  /** The chance a team new next season is rumoured to be entering. */
+  readonly entryOdds: number;
+  /** The share of the season, 0-1, by which a rumour of a retirement, fold or new team surfaces. */
+  readonly earlyShare: number;
 }
 
 /** One era's retirement ages, for the drivers who turn `eraAge` from `from` on. */
@@ -344,6 +400,9 @@ export interface MarketConstants {
   readonly contractLengthWeights: readonly number[];
   readonly signing: SigningConstants;
   readonly reservation: ReservationConstants;
+  readonly poaching: PoachingConstants;
+  readonly newChallenge: NewChallengeConstants;
+  readonly rumours: RumourConstants;
   /** A driver's reputation, from results, titles and team-mates. */
   readonly reputation: StandingConstants;
   readonly duels: DuelConstants;
@@ -373,6 +432,17 @@ export const MARKET_CONSTANTS: MarketConstants = {
     teamEnd: -4,
     patienceSpread: 0.5,
     retirementShare: 0.5,
+    lateRetirementOdds: 0.15,
+  },
+  poaching: { topTeams: 3, gap: 15, premium: 5, odds: 0.1 },
+  newChallenge: { from: 5, odds: 0.1, perSeason: 0.05, discount: 10 },
+  rumours: {
+    talkOdds: 0.5,
+    retirementOdds: 0.25,
+    foldTeams: 3,
+    foldOdds: 0.25,
+    entryOdds: 0.75,
+    earlyShare: 0.4,
   },
   reputation: {
     unknown: 22,

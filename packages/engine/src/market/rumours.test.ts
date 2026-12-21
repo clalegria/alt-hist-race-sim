@@ -1,0 +1,452 @@
+import { describe, expect, it } from "vitest";
+import { createRng, createRngFromSource } from "../rng/index.js";
+import type { Rng } from "../rng/types.js";
+import { MARKET_CONSTANTS, type MarketConstants, type RumourConstants } from "./constants.js";
+import { type RumourInputs, rumourOutcome, rumourRng, seasonRumours } from "./rumours.js";
+import type { TickLog } from "./seasonMarket.js";
+import type { MarketEvent, Rumour } from "./types.js";
+
+/** A generator that returns `value` on every draw. */
+function fixed(value: number): Rng {
+  return createRngFromSource({ next: () => value, getState: () => [0, 0, 0, 0] });
+}
+
+/** Our own values throughout: every chance off, retirement eras of our own. */
+const OFF: RumourConstants = {
+  talkOdds: 0,
+  retirementOdds: 0,
+  foldTeams: 2,
+  foldOdds: 0,
+  entryOdds: 0,
+  earlyShare: 0.4,
+};
+
+function config(rumours: Partial<RumourConstants> = {}): MarketConstants {
+  return {
+    ...MARKET_CONSTANTS,
+    rumours: { ...OFF, ...rumours },
+    retirement: {
+      eraAge: 30,
+      eras: [
+        { from: 1900, youngest: 40, oldest: 45 },
+        { from: 2000, youngest: 30, oldest: 35 },
+      ],
+      giveUpFrom: 99,
+      giveUpOdds: 0,
+    },
+  };
+}
+
+const YEAR = 1990;
+const ROUNDS = 10;
+
+function inputs(over: Partial<RumourInputs> = {}): RumourInputs {
+  return {
+    year: YEAR,
+    afterRace: ROUNDS,
+    teams: [],
+    nextTeams: [],
+    drivers: [],
+    ...over,
+  };
+}
+
+function tick(
+  afterRace: number,
+  refusals: readonly { driverId: string; teamId: string }[] = [],
+  approaches: readonly { driverId: string; teamId: string }[] = [],
+): TickLog {
+  return {
+    afterRace,
+    teamPremium: 0,
+    driverPremium: 0,
+    unsigned: 0,
+    refusals: refusals.map((r) => ({ ...r, prestige: 0, bar: 0 })),
+    approaches,
+  };
+}
+
+const run = (
+  ticks: readonly TickLog[],
+  over: Partial<RumourInputs>,
+  rng: Rng,
+  constants: MarketConstants,
+) => seasonRumours({ ticks }, inputs(over), rng, constants);
+
+describe("rumourRng", () => {
+  it("is the same stream for the same seed, and not the race stream", () => {
+    const a = rumourRng(42);
+    const b = rumourRng(42);
+    const draws = [a.next(), a.next(), a.next()];
+    expect([b.next(), b.next(), b.next()]).toEqual(draws);
+    const race = createRng(42);
+    expect([race.next(), race.next(), race.next()]).not.toEqual(draws);
+  });
+});
+
+describe("seasonRumours: talk", () => {
+  const ticks = [
+    tick(2, [{ driverId: "ace", teamId: "big" }]),
+    tick(
+      4,
+      [{ driverId: "ace", teamId: "big" }],
+      [
+        { driverId: "ace", teamId: "big" },
+        { driverId: "ace", teamId: "mid" },
+      ],
+    ),
+    tick(6, [{ driverId: "fair", teamId: "mid" }]),
+  ];
+
+  it("makes one rumour at most per driver and team, stamped at the first tick that logged it", () => {
+    const rumours = run(ticks, {}, fixed(0.5), config({ talkOdds: 1 }));
+    expect(rumours).toEqual([
+      { kind: "move", year: YEAR, afterRace: 2, driverId: "ace", teamId: "big" },
+      { kind: "move", year: YEAR, afterRace: 4, driverId: "ace", teamId: "mid" },
+      { kind: "move", year: YEAR, afterRace: 6, driverId: "fair", teamId: "mid" },
+    ]);
+  });
+
+  it("draws once a pair, so the odds are applied to each pair and no more", () => {
+    let draws = 0;
+    const counting = createRngFromSource({
+      next: () => {
+        draws += 1;
+        return 0.5;
+      },
+      getState: () => [0, 0, 0, 0],
+    });
+    run(ticks, {}, counting, config({ talkOdds: 1 }));
+    expect(draws).toBe(3);
+  });
+
+  it("lets a draw at or past the odds keep the talk quiet", () => {
+    const quiet = run(ticks, {}, fixed(0.5), config({ talkOdds: 0.5 }));
+    expect(quiet).toEqual([]);
+    const loud = run(ticks, {}, fixed(0.4999), config({ talkOdds: 0.5 }));
+    expect(loud).toHaveLength(3);
+  });
+
+  it("makes no rumour at all with every chance at 0, whatever the draw", () => {
+    const everything = inputs({
+      teams: [
+        { teamId: "a", prestige: 10 },
+        { teamId: "b", prestige: 20 },
+      ],
+      nextTeams: ["a", "new"],
+      drivers: [{ driverId: "old", birthYear: 1950, age: 90 }],
+    });
+    for (const value of [0, 0.5, 0.999]) {
+      expect(seasonRumours({ ticks }, everything, fixed(value), config())).toEqual([]);
+    }
+  });
+});
+
+describe("seasonRumours: retirement", () => {
+  // Under our eras, born 1960 reads the first (youngest 40), born 1980 the second (30).
+  const drivers = [
+    { driverId: "d", birthYear: 1980, age: 39 },
+    { driverId: "a", birthYear: 1960, age: 40 },
+    { driverId: "b", birthYear: 1960, age: 39 },
+    { driverId: "e", birthYear: 1980, age: 29 },
+    { driverId: "c", birthYear: 1980, age: 30 },
+  ];
+
+  it("rumours only drivers at or past their own era's youngest age", () => {
+    const rumours = run([], { drivers }, fixed(0.5), config({ retirementOdds: 1 }));
+    const ids = rumours.map((rumour) => ("driverId" in rumour ? rumour.driverId : "")).sort();
+    expect(ids).toEqual(["a", "c", "d"]);
+    expect(rumours.every((rumour) => rumour.kind === "retire")).toBe(true);
+  });
+
+  it("draws in id order whatever the order listed, one draw a candidate", () => {
+    const draws: number[] = [];
+    const values = [0.9, 0.1, 0.5, 0.9];
+    const rng = createRngFromSource({
+      next: () => values[draws.push(0) - 1] ?? 0.9,
+      getState: () => [0, 0, 0, 0],
+    });
+    const rumours = run([], { drivers }, rng, config({ retirementOdds: 0.5 }));
+    // Candidates in id order: a, c, d. Only the second draw clears the odds, and the rumour takes a draw for its stamp.
+    expect(draws).toHaveLength(4);
+    expect(rumours.map((rumour) => ("driverId" in rumour ? rumour.driverId : ""))).toEqual(["c"]);
+  });
+
+  it("rumours no one with 0 odds", () => {
+    expect(run([], { drivers }, fixed(0), config({ retirementOdds: 0 }))).toEqual([]);
+  });
+});
+
+describe("seasonRumours: folds and entries", () => {
+  const teams = [
+    { teamId: "mid", prestige: 50 },
+    { teamId: "top", prestige: 90 },
+    { teamId: "low", prestige: 10 },
+    { teamId: "lower", prestige: 5 },
+  ];
+
+  it("rumours a fold only for the foldTeams least prestigious teams", () => {
+    for (const foldTeams of [0, 1, 2, 3]) {
+      const rumours = run([], { teams }, fixed(0.5), config({ foldTeams, foldOdds: 1 }));
+      const expected = [...teams]
+        .sort((a, b) => a.prestige - b.prestige)
+        .slice(0, foldTeams)
+        .map((t) => t.teamId)
+        .sort();
+      const folded = rumours.map((r) => ("teamId" in r ? r.teamId : "")).sort();
+      expect(folded).toEqual(expected);
+      expect(rumours.every((r) => r.kind === "fold")).toBe(true);
+    }
+  });
+
+  it("rumours an entry only for a team in next season's teams and not this season's", () => {
+    const rumours = run(
+      [],
+      { teams, nextTeams: ["top", "newB", "mid", "newA"] },
+      fixed(0.5),
+      config({ entryOdds: 1 }),
+    );
+    expect(rumours.map((r) => [r.kind, "teamId" in r ? r.teamId : ""])).toEqual(
+      expect.arrayContaining([
+        ["enter", "newA"],
+        ["enter", "newB"],
+      ]),
+    );
+    expect(rumours).toHaveLength(2);
+  });
+
+  it("rumours nothing when no team is new", () => {
+    const rumours = run(
+      [],
+      { teams, nextTeams: teams.map((t) => t.teamId) },
+      fixed(0.5),
+      config({ entryOdds: 1 }),
+    );
+    expect(rumours).toEqual([]);
+  });
+});
+
+describe("seasonRumours: when they surface", () => {
+  const busy = {
+    teams: [
+      { teamId: "a", prestige: 10 },
+      { teamId: "b", prestige: 20 },
+    ],
+    nextTeams: ["a", "b", "new"],
+    drivers: [
+      { driverId: "x", birthYear: 1950, age: 50 },
+      { driverId: "y", birthYear: 1950, age: 50 },
+    ],
+  };
+  const all = { retirementOdds: 1, foldOdds: 1, entryOdds: 1, talkOdds: 1 };
+
+  it("stamps retirement, fold and entry rumours within 1 and the early share, never the last race", () => {
+    for (const earlyShare of [0.2, 0.4, 1]) {
+      for (const rounds of [2, 5, 10, 24]) {
+        const last = Math.min(Math.floor(earlyShare * rounds), rounds - 1);
+        for (let seed = 1; seed <= 30; seed += 1) {
+          const rumours = run(
+            [],
+            { ...busy, afterRace: rounds },
+            createRng(seed),
+            config({ ...all, earlyShare }),
+          );
+          expect(rumours.length).toBeGreaterThan(0);
+          for (const rumour of rumours) {
+            expect(rumour.afterRace).toBeGreaterThanOrEqual(last < 1 ? 0 : 1);
+            expect(rumour.afterRace).toBeLessThanOrEqual(Math.max(last, 0));
+            expect(rumour.afterRace).toBeLessThan(rounds);
+          }
+        }
+      }
+    }
+  });
+
+  it("stamps 0, before the first race, when the early share holds no whole race", () => {
+    const rumours = run(
+      [],
+      { ...busy, afterRace: 3 },
+      fixed(0.5),
+      config({ ...all, earlyShare: 0.2 }),
+    );
+    expect(rumours.length).toBeGreaterThan(0);
+    expect(rumours.every((rumour) => rumour.afterRace === 0)).toBe(true);
+    const single = run(
+      [],
+      { ...busy, afterRace: 1 },
+      fixed(0.5),
+      config({ ...all, earlyShare: 1 }),
+    );
+    expect(single.every((rumour) => rumour.afterRace === 0)).toBe(true);
+  });
+
+  it("reaches both ends of the early range", () => {
+    const rounds = 10;
+    const last = Math.min(Math.floor(OFF.earlyShare * rounds), rounds - 1);
+    const at = (value: number) =>
+      run([], { ...busy, afterRace: rounds }, fixed(value), config(all))
+        .filter((rumour) => rumour.kind !== "move")
+        .map((rumour) => rumour.afterRace);
+    expect(new Set(at(0))).toEqual(new Set([1]));
+    expect(new Set(at(0.999_999_999))).toEqual(new Set([last]));
+  });
+
+  it("lists rumours in the order they surface, talk at its tick among the early ones", () => {
+    const ticks = [
+      tick(1, [{ driverId: "x", teamId: "a" }]),
+      tick(9, [{ driverId: "y", teamId: "b" }]),
+    ];
+    for (let seed = 1; seed <= 20; seed += 1) {
+      const rumours = run(ticks, { ...busy, afterRace: 12 }, createRng(seed), config(all));
+      const stamps = rumours.map((rumour) => rumour.afterRace);
+      expect(stamps).toEqual([...stamps].sort((a, b) => a - b));
+      expect(rumours.filter((rumour) => rumour.kind === "move").map((r) => r.afterRace)).toEqual([
+        1, 9,
+      ]);
+    }
+  });
+
+  it("carries the year on every rumour", () => {
+    const rumours = run([], busy, fixed(0.5), config(all));
+    expect(rumours.every((rumour) => rumour.year === YEAR)).toBe(true);
+  });
+});
+
+describe("rumourOutcome", () => {
+  const event = (
+    kind: MarketEvent["kind"],
+    driverId: string,
+    teamId: string,
+    afterRace: number,
+    year = YEAR,
+  ): MarketEvent => ({ year, afterRace, kind, driverId, teamId, lastSeason: year + 1 });
+  const move = (afterRace: number): Rumour => ({
+    kind: "move",
+    year: YEAR,
+    afterRace,
+    driverId: "ace",
+    teamId: "big",
+  });
+  const outcome = (rumour: Rumour, events: readonly MarketEvent[], nextTeams: string[] = []) =>
+    rumourOutcome(rumour, events, ROUNDS, nextTeams);
+
+  describe("a move", () => {
+    it("comes true when he signs with the team, at that signing's stamp", () => {
+      expect(outcome(move(3), [event("signed", "ace", "big", 6)])).toEqual({
+        cameTrue: true,
+        afterRace: 6,
+      });
+    });
+
+    it("counts a renewal, and a signing at the very stamp of the rumour", () => {
+      expect(outcome(move(3), [event("renewed", "ace", "big", 3)])).toEqual({
+        cameTrue: true,
+        afterRace: 3,
+      });
+    });
+
+    it("ignores a signing before the rumour, fizzling at the season's end", () => {
+      expect(outcome(move(5), [event("signed", "ace", "big", 4)])).toEqual({
+        cameTrue: false,
+        afterRace: ROUNDS,
+      });
+    });
+
+    it("fizzles at his first signing elsewhere from then on", () => {
+      expect(
+        outcome(move(3), [
+          event("signed", "ace", "mid", 8),
+          event("signed", "ace", "small", 5),
+          event("signed", "ace", "small", 2),
+        ]),
+      ).toEqual({ cameTrue: false, afterRace: 5 });
+    });
+
+    it("fizzles at his renewal with another team, or at his retirement, whichever comes first", () => {
+      expect(outcome(move(3), [event("renewed", "ace", "mid", 4)])).toEqual({
+        cameTrue: false,
+        afterRace: 4,
+      });
+      expect(
+        outcome(move(3), [event("retired", "ace", "mid", 6), event("signed", "ace", "x", 9)]),
+      ).toEqual({ cameTrue: false, afterRace: 6 });
+    });
+
+    it("fizzles at the season's end when nothing happens to him", () => {
+      expect(outcome(move(3), [])).toEqual({ cameTrue: false, afterRace: ROUNDS });
+    });
+
+    it("is not ended by a release or sacking, only by a signing or a retirement", () => {
+      expect(
+        outcome(move(3), [event("released", "ace", "mid", 4), event("sacked", "ace", "mid", 5)]),
+      ).toEqual({ cameTrue: false, afterRace: ROUNDS });
+    });
+
+    it("reads only his own events of its own year", () => {
+      expect(
+        outcome(move(3), [
+          event("signed", "prost", "big", 5),
+          event("signed", "ace", "big", 5, YEAR - 1),
+          event("signed", "ace", "big", 5, YEAR + 1),
+        ]),
+      ).toEqual({ cameTrue: false, afterRace: ROUNDS });
+    });
+
+    it("does not depend on the order the events are listed in", () => {
+      const events = [event("signed", "ace", "big", 8), event("signed", "ace", "mid", 4)];
+      expect(outcome(move(3), events)).toEqual(outcome(move(3), [...events].reverse()));
+    });
+  });
+
+  describe("a retirement", () => {
+    const retire = (afterRace: number): Rumour => ({
+      kind: "retire",
+      year: YEAR,
+      afterRace,
+      driverId: "ace",
+    });
+
+    it("comes true at the retirement's stamp", () => {
+      expect(outcome(retire(2), [event("retired", "ace", "big", 6)])).toEqual({
+        cameTrue: true,
+        afterRace: 6,
+      });
+      expect(outcome(retire(2), [event("retired", "ace", "big", ROUNDS)])).toEqual({
+        cameTrue: true,
+        afterRace: ROUNDS,
+      });
+    });
+
+    it("fizzles at the season's end when he does not retire, or retired before the rumour", () => {
+      expect(outcome(retire(2), [event("signed", "ace", "big", 6)])).toEqual({
+        cameTrue: false,
+        afterRace: ROUNDS,
+      });
+      expect(outcome(retire(5), [event("retired", "ace", "big", 4)])).toEqual({
+        cameTrue: false,
+        afterRace: ROUNDS,
+      });
+    });
+  });
+
+  describe("a fold or an entry", () => {
+    const fold: Rumour = { kind: "fold", year: YEAR, afterRace: 2, teamId: "low" };
+    const enter: Rumour = { kind: "enter", year: YEAR, afterRace: 2, teamId: "new" };
+
+    it("settles at the season's end, a fold true iff the team is gone next season", () => {
+      expect(outcome(fold, [], ["top"])).toEqual({ cameTrue: true, afterRace: ROUNDS });
+      expect(outcome(fold, [], ["top", "low"])).toEqual({ cameTrue: false, afterRace: ROUNDS });
+    });
+
+    it("settles an entry true iff the team races next season", () => {
+      expect(outcome(enter, [], ["top", "new"])).toEqual({ cameTrue: true, afterRace: ROUNDS });
+      expect(outcome(enter, [], ["top"])).toEqual({ cameTrue: false, afterRace: ROUNDS });
+    });
+
+    it("never reads events", () => {
+      const noise = [event("retired", "low", "low", 3), event("signed", "x", "new", 3)];
+      expect(outcome(fold, noise, ["top"]).cameTrue).toBe(true);
+      expect(outcome(enter, noise, ["top"]).cameTrue).toBe(false);
+    });
+  });
+});

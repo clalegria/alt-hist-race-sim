@@ -15,6 +15,7 @@ import {
   driversById,
   engineSpecOf,
   FIRST_CONSTRUCTORS_TITLE,
+  hasSeason,
   type LineupDraft,
   type RatingMode,
   ratedAge,
@@ -50,6 +51,7 @@ import {
   reputationsBefore,
   retirementRng,
   rollRetirementAges,
+  rumourRng,
   type SeasonFigures,
   type SeasonMarket,
   type SeasonResult,
@@ -57,11 +59,13 @@ import {
   type SkillOf,
   type Standing,
   type StandingConstants,
+  type Stint,
   scaledStanding,
   seasonConfidence,
   seasonMarket,
   seasonReadings,
   seasonReputations,
+  seasonRumours,
   signGrid,
   standingOf,
   type TeammateFigures,
@@ -412,6 +416,30 @@ export function contractedLineup(
   return lineup;
 }
 
+/**
+ * Each of `seats`' drivers' real seasons in a row at the team he races for in
+ * `year`, the run's first, through the year before (the season files): a
+ * stint `signGrid` runs on. A driver new to his team has none.
+ */
+export function openingStints(year: number, seats: readonly Seat[]): Record<string, Stint> {
+  const stints: Record<string, Stint> = {};
+  for (const { driverId, teamId } of seats) {
+    let from = year;
+    while (
+      hasSeason(from - 1) &&
+      seasonSeed(from - 1).entries.some(
+        (entry) => entry.teamId === teamId && entry.drivers.includes(driverId),
+      )
+    ) {
+      from -= 1;
+    }
+    if (from < year) {
+      stints[driverId] = { teamId, from, last: year - 1 };
+    }
+  }
+  return stints;
+}
+
 /** Owner-drivers held to their own team in `year` (`Team.owners`). */
 export function ownerSeats(year: number): Seat[] {
   return teams.flatMap((team) =>
@@ -450,7 +478,9 @@ export interface YearMarketInputs {
  * run has a next season, the season's market (`seasonMarket`): a reading
  * after each race but the last, from reputation so far, then the end's, with
  * the year's retirements; then those without a drive who give up (`giveUps`);
- * then the careers' rolls for the season it signed (`withNextCareers`).
+ * then the year's rumours, on their own stream (`seasonRumours`), read by
+ * nothing in the market; then the careers' rolls for the season it signed
+ * (`withNextCareers`).
  * Under random retirement, a driver gets his retirement age the first year he
  * can be signed (`rollRetirementAges`). Retirement draws come from their own
  * stream (`retirementRng`). One
@@ -585,8 +615,31 @@ export function yearMarket(inputs: YearMarketInputs): {
     },
     retireRng,
   );
+  const rumours = seasonRumours(
+    turns,
+    {
+      year,
+      afterRace: rounds,
+      teams: [...new Set(inputs.seats.map((seat) => seat.teamId))].map((teamId) => ({
+        teamId,
+        prestige: scaled(before.teams[teamId], () => skill.team(teamId, year), prestige),
+      })),
+      nextTeams: nextTeams.map((team) => team.teamId),
+      drivers: inputs.seats.map(({ driverId }) => {
+        const driver = driverOf(driverId);
+        return { driverId, birthYear: driver.birthYear, age: ratedAge(driver, year, "aged") };
+      }),
+    },
+    rumourRng(inputs.seed),
+  );
   return {
-    market: withNextCareers(market, inputs.seed, next, inputs.careers, inputs.drivers),
+    market: withNextCareers(
+      { ...market, rumours },
+      inputs.seed,
+      next,
+      inputs.careers,
+      inputs.drivers,
+    ),
     turns,
     disappointment: end.disappointment,
   };
