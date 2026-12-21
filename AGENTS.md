@@ -12,7 +12,7 @@ tooling (`tools/*`). Subagents load CLAUDE.md, but a brief restates what binds i
 - No test asserts an authored number or what a seed produced (`testing.md`).
 - No commits, pushes, installs, or edits outside the files the brief assigns.
 
-## The main agent (Opus 5.5, high effort)
+## The main agent (Opus 5.6, high effort)
 Owns the outcome: reads intent, makes architectural calls, plans, does hard debugging and
 root-cause work, reviews risky changes, settles conflicting findings, integrates subagent
 work, runs the final checks and commits. Delegation hands off labour, never ownership.
@@ -20,13 +20,13 @@ work, runs the final checks and commits. Delegation hands off labour, never owne
 ## Who does what
 | Task | Model | Effort | Execution |
 |---|---|---|---|
-| Architecture, plans, complex reasoning | Opus 5.5 | high | Main agent; the built-in Plan agent inherits Opus |
-| Hard debugging, major refactor | Opus 5.5 | high | Main agent; `Explore` for fact-finding |
-| Touching numbers, authored data or how performance is computed; anything security-sensitive | Opus 5.5 | high | Main agent only |
-| Well-defined slice of an agreed plan | Sonnet 5.5 | medium; high if subtle | `implementer` |
-| Tests for written or specified code | Sonnet 5.5 | medium | `test-writer` |
-| Focused correctness and convention review | Sonnet 5.5 | medium | `reviewer` |
-| Screenshots of a visible change | Sonnet 5.5 | medium | `screenshot-checker`, briefed with the steps, one variant and what should show; the main agent never loads the PNGs itself |
+| Architecture, plans, complex reasoning | Opus 5.6 | high | Main agent; the built-in Plan agent inherits Opus |
+| Hard debugging, major refactor | Opus 5.6 | high | Main agent; `Explore` for fact-finding |
+| Touching numbers, authored data or how performance is computed; anything security-sensitive | Opus 5.6 | high | Main agent only |
+| Well-defined slice of an agreed plan | Sonnet 5.6 | medium; high if subtle | `implementer` |
+| Tests for written or specified code | Sonnet 5.6 | medium | `test-writer` |
+| Focused correctness and convention review | Sonnet 5.6 | medium | `reviewer` |
+| Screenshots of a visible change | Sonnet 5.6 | medium | `screenshot-checker`, briefed with the steps, one variant and what should show; the main agent never loads the PNGs itself |
 | Searches, call sites, doc summaries | Haiku 5.5 | medium; low for a plain lookup | `Explore` |
 | Bulk mechanical edit across many files | Haiku 5.5 | low | `implementer` with `model: "haiku"` |
 | Small, explicit edit | — | — | Main agent inline: a spawn costs more than the edit |
@@ -80,11 +80,11 @@ Every call re-sends the whole context, so cost grows with calls × context size.
 
 ## Configuration and fallbacks
 - **Enforced by config**: the main model and effort (the author's user settings: `opus`,
-  high for Opus 5.5); each `.claude/agents/*.md` agent's `model` and `effort`; unconfigured
+  high for Opus 5.6); each `.claude/agents/*.md` agent's `model` and `effort`; unconfigured
   spawns (`general-purpose`, `claude`) default to Sonnet through `CLAUDE_CODE_SUBAGENT_MODEL`
   in `.claude/settings.json`.
 - **Advisory, this file**: whether to delegate, which agent, briefs, parallelism, reports.
-- On the Anthropic API `opus`, `sonnet` and `haiku` are Opus 5.5, Sonnet 5.5 and Haiku
+- On the Anthropic API `opus`, `sonnet` and `haiku` are Opus 5.6, Sonnet 5.6 and Haiku
   5.5; other providers may map them to older models, and an unsupported effort level falls
   back to the highest one below it. If a model is missing, keep the order (strongest for
   main, middle for implementation and review, lightest for search) and record the
