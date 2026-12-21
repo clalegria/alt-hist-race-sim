@@ -41,6 +41,7 @@ import {
   scaledStanding,
 } from "@alt-hist/engine";
 import {
+  marketSkill,
   openingReputations,
   reputationSoFar,
   unemployedPool,
@@ -70,7 +71,7 @@ import {
   type SoFar,
   standingsReport,
 } from "./report.js";
-import { skill, standingRows } from "./standings.js";
+import { standingRows } from "./standings.js";
 
 const first = careerYears[0]?.year;
 const last = careerYears.at(-1)?.year;
@@ -155,6 +156,9 @@ function soFarOf(world: World): SoFar {
     rounds,
   ];
   const constants = MARKET_CONSTANTS.reputation;
+  // The run's drivers, its rolled careers on them: what the run's head starts read.
+  const pool = driverPoolOf(world.settings, world.market?.careers);
+  const skill = marketSkill(ERA_RATING_MODE, pool);
   const at = marks.map((mark) =>
     reputationSoFar(
       world.year,
@@ -163,6 +167,7 @@ function soFarOf(world: World): SoFar {
       world.points,
       before,
       ERA_RATING_MODE,
+      pool,
     ),
   );
   const scaled = (standings: typeof before, driverId: string) =>

@@ -26,7 +26,7 @@ import {
   reputationSeason,
   reputationSoFar,
 } from "./market.js";
-import { HISTORICAL_SETTINGS } from "./run-settings.js";
+import { driverPoolOf, HISTORICAL_SETTINGS } from "./run-settings.js";
 import { seasonSeed } from "./seasons.js";
 
 const world = createWorld(7, FIRST_AUTHORED_SEASON, ERA_RATING_MODE);
@@ -159,6 +159,7 @@ describe("reputationSoFar", () => {
       advanced.points,
       before,
       ERA_RATING_MODE,
+      driverPoolOf(advanced.settings, advanced.market?.careers),
     );
 
   it("is the season's own standings once every round has run", () => {

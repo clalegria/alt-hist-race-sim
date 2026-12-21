@@ -38,6 +38,7 @@ import {
   type MarketTeam,
   type MarketTick,
   marketRng,
+  NO_CAREERS,
   newcomer,
   type PointsScale,
   pointsForPosition,
@@ -67,7 +68,7 @@ import {
   unsigned,
 } from "@alt-hist/engine";
 import type { World } from "../store/season.js";
-import { type CareerSettings, withNextCareers } from "./careers.js";
+import { type CareerSettings, withCareers, withNextCareers } from "./careers.js";
 import type { RunSettings } from "./run-settings.js";
 
 const byId = driversById();
@@ -80,15 +81,31 @@ function driverOf(id: string): Driver {
   return driver;
 }
 
+const indexes = new WeakMap<readonly Driver[], ReadonlyMap<string, Driver>>();
+
+/** `pool` by id, built once per pool. */
+function indexOf(pool: readonly Driver[]): ReadonlyMap<string, Driver> {
+  const known = indexes.get(pool);
+  if (known !== undefined) {
+    return known;
+  }
+  const index = new Map(pool.map((driver) => [driver.id, driver]));
+  indexes.set(pool, index);
+  return index;
+}
+
 /**
  * A newcomer's skill, as the market reads it once: a driver's overall on
- * `mode`, an era's ratings; a team's authored car overall, in the year they
- * arrive.
+ * `mode`, an era's ratings, in the year he arrives as `pool` rates him, never
+ * his peak; a team's authored car overall, in the year it arrives. Inside a
+ * run `pool` is the run's (`driverPoolOf`, its rolled careers on it); the real
+ * seasons before the run read the authored careers, the default.
  */
-export function marketSkill(mode: RatingMode): SkillOf {
+export function marketSkill(mode: RatingMode, pool: readonly Driver[] = drivers): SkillOf {
+  const index = indexOf(pool);
   return {
     driver: (id, inYear) => {
-      const driver = byId.get(id);
+      const driver = index.get(id);
       if (driver === undefined) {
         throw new Error(`No driver ${id}`);
       }
@@ -254,11 +271,12 @@ export function reputationSoFar(
   points: PointsScale,
   before: Reputations,
   mode: RatingMode,
+  pool: readonly Driver[],
 ): Reputations {
   return seasonReputations(
     before,
     reputationSeason(year, season, points, rounds),
-    marketSkill(mode),
+    marketSkill(mode, pool),
     MARKET_CONSTANTS,
     seasonConfidence(season.races.length, rounds),
   );
@@ -446,7 +464,9 @@ export function yearMarket(inputs: YearMarketInputs): {
   readonly disappointment: Readonly<Record<string, Disappointment>> | null;
 } {
   const { year, before, after, nextTeams } = inputs;
-  const skill = marketSkill(inputs.mode);
+  // The run's drivers as its careers so far have them.
+  const rated = withCareers(inputs.drivers, inputs.marketFrom?.careers ?? NO_CAREERS);
+  const skill = marketSkill(inputs.mode, rated);
   const { prestige, reputation } = MARKET_CONSTANTS;
   const opening = (driverId: string) =>
     scaled(before.drivers[driverId], () => skill.driver(driverId, year), reputation);
@@ -496,7 +516,7 @@ export function yearMarket(inputs: YearMarketInputs): {
     const standings =
       racesRun >= rounds
         ? after
-        : reputationSoFar(year, sofar, rounds, inputs.points, before, inputs.mode);
+        : reputationSoFar(year, sofar, rounds, inputs.points, before, inputs.mode, rated);
     const raced = Object.keys(season.drivers);
     const disappointment = disappointments({
       season,

@@ -707,7 +707,7 @@ export function createWorld(
       : seasonReputations(
           before,
           reputationSeason(entered.year, season, points),
-          marketSkill(ERA_RATING_MODE),
+          marketSkill(ERA_RATING_MODE, driverPoolOf(settings, careers)),
         );
   const market =
     reputations === null

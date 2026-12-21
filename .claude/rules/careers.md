@@ -27,4 +27,5 @@ An advanced era's *Driver career events: By adaptability* and *Peak timing: Rand
   `RolledEvents.settling` so the report can tell the two apart.
 - **The author's calls**: retirement ages never read the rolled peak, and adaptability
   keeps no weight in the overall.
-- `marketSkill` (a newcomer's head start) still reads the authored career.
+- **A newcomer's head start** (`marketSkill`) is his overall that season, never his peak, on
+  the run's pool inside the run; `openingReputations` (real seasons) keep the authored one.

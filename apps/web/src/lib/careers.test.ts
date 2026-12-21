@@ -6,6 +6,7 @@
 
 import {
   type Driver,
+  driverOverall,
   driverRatingsFor,
   drivers,
   driversWithoutCareerEvents,
@@ -15,6 +16,7 @@ import { type Careers, coversSeason, NO_CAREERS } from "@alt-hist/engine";
 import { describe, expect, it } from "vitest";
 import { createWorld, ERA_RATING_MODE, nextEraWorld, type World } from "../store/season.js";
 import { withCareers } from "./careers.js";
+import { marketSkill } from "./market.js";
 import { driverPoolOf, HISTORICAL_SETTINGS, type RunSettings } from "./run-settings.js";
 
 const someone = drivers.find((driver) => driver.offSeasons !== undefined) as Driver;
@@ -63,6 +65,25 @@ describe("withCareers", () => {
     }
     expect(driverRatingsFor(moved, year, "aged").racing).toBeLessThan(
       driverRatingsFor(plain, year, "aged").racing,
+    );
+  });
+});
+
+describe("a newcomer's head start under rolled careers", () => {
+  const year = someone.peak.season;
+  const late: Careers = {
+    peaks: { [someone.id]: { peakSeason: year + 6, peakSeasons: 1 } },
+    events: {},
+  };
+
+  it("is his overall that season as the pool has his career, never his peak", () => {
+    const pool = withCareers(drivers, late);
+    const moved = pool.find((driver) => driver.id === someone.id) as Driver;
+    expect(marketSkill(ERA_RATING_MODE, pool).driver(someone.id, year)).toBe(
+      driverOverall(driverRatingsFor(moved, year, ERA_RATING_MODE)),
+    );
+    expect(marketSkill(ERA_RATING_MODE, pool).driver(someone.id, year)).toBeLessThan(
+      marketSkill(ERA_RATING_MODE).driver(someone.id, year),
     );
   });
 });
