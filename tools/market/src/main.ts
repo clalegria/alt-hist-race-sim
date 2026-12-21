@@ -6,7 +6,8 @@
  * (gitignored).
  *
  * The reputation and prestige the market opens with, then each of the run's
- * first K seasons (by default every one to the last authored season): its championship, round by round, then the
+ * first K seasons (by default every one to the last authored season): its
+ * pre-season test, its championship, round by round, then the
  * market as it left the year, its end included, and last the run's champions
  * and most successful drivers. The run is the app's own: its first year
  * from `createWorld`, every later one from `nextEraWorld`, the step Continue
@@ -282,6 +283,7 @@ function marketYear(world: World): MarketYear {
     turns: year?.turns ?? null,
     disappointment: year?.disappointment ?? null,
     soFar: soFarOf(world),
+    preseason: world.preseason,
     championship: championshipOf(world),
     careers: careersOf(world),
   };

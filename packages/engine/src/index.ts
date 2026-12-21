@@ -100,6 +100,19 @@ export {
 } from "./market/index.js";
 export type { CarSpec, ChassisSpec, DriverRatings, EngineSpec } from "./model/index.js";
 export {
+  type DriverReportKind,
+  type MediaReport,
+  PRESEASON_CONSTANTS,
+  type PreseasonConstants,
+  type PreseasonInputs,
+  type PreseasonTest,
+  preseasonRng,
+  preseasonTest,
+  type TeamReportKind,
+  type TestDay,
+  type TestRun,
+} from "./preseason/index.js";
+export {
   type AbilityAnchor,
   AGEING_CONSTANTS,
   type AgeingConstants,

@@ -53,9 +53,13 @@ import {
 import {
   createRng,
   DEFAULT_RANDOMNESS_LEVEL,
+  DEFAULT_RETIREMENT_FACTOR,
   type MarketState,
   NO_CAREERS,
   type PointsScale,
+  type PreseasonTest,
+  preseasonRng,
+  preseasonTest,
   type RaceConstants,
   type RaceEntrant,
   type RandomnessLevel,
@@ -86,6 +90,7 @@ import {
   rememberRunSettings,
   rememberSeasonYear,
 } from "../lib/preferences.js";
+import { preseasonInputs } from "../lib/preseason.js";
 import {
   driverPoolOf,
   emptySeatRules,
@@ -333,6 +338,13 @@ export interface World {
    * the run's first year, which opens on the real records.
    */
   readonly reputationsFrom: Reputations | null;
+  /**
+   * In an advanced era, the test before the first race: its timesheets and what
+   * the media made of them (`preseasonTest`). For the reader only: nothing
+   * reads it. Derived on every rebuild, from the seed on a stream of its own.
+   * Null outside one.
+   */
+  readonly preseason: PreseasonTest | null;
   readonly season: SeasonResult;
 }
 
@@ -585,6 +597,22 @@ export function runConstants(
 }
 
 /**
+ * The constants the pre-season test runs on: the season's, but with its cars on
+ * the neutral retirement factor, so a test is as reliable in every era (the
+ * author's call). The Breakdowns multiplier still applies.
+ */
+export function preseasonConstants(
+  season: SeasonSeed,
+  randomness: RandomnessLevel,
+  settings: RunSettings,
+): RaceConstants {
+  return seasonConstants(season, randomness, undefined, {
+    mechanicalFactor: DEFAULT_RETIREMENT_FACTOR,
+    breakdowns: settings.breakdowns ?? "realistic",
+  });
+}
+
+/**
  * Runs a season from a seed and returns the world it produced.
  *
  * Pure: same seed and year in, same world out, no store involved. The store is
@@ -703,6 +731,22 @@ export function createWorld(
   );
   const points = settings.points ?? entered.points;
   const before = advanced ? (reputationsFrom ?? openingReputations(year, ERA_RATING_MODE)) : null;
+  const preseason =
+    before === null
+      ? null
+      : preseasonTest(
+          preseasonInputs({
+            year: entered.year,
+            field,
+            rounds: entered.calendar.length,
+            before,
+            skill: marketSkill(ERA_RATING_MODE, driverPoolOf(settings, careers)),
+            careers,
+            marketFrom,
+          }),
+          preseasonRng(seed),
+          preseasonConstants(entered, randomness, settings),
+        );
   const reputations =
     before === null
       ? null
@@ -761,6 +805,7 @@ export function createWorld(
     marketSeats,
     reputations,
     reputationsFrom,
+    preseason,
     season,
   };
 }

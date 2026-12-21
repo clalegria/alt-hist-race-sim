@@ -1,4 +1,10 @@
-import { emptyMarket, type MarketEvent, type Rumour, type SeasonMarket } from "@alt-hist/engine";
+import {
+  emptyMarket,
+  type MarketEvent,
+  type PreseasonTest,
+  type Rumour,
+  type SeasonMarket,
+} from "@alt-hist/engine";
 import { describe, expect, it } from "vitest";
 import {
   type Championship,
@@ -8,6 +14,7 @@ import {
   marketYearReport,
   type Names,
   peaksReport,
+  preseasonReport,
   reputationsReport,
   runReport,
   runSummary,
@@ -109,6 +116,55 @@ describe("championshipReport", () => {
   });
 });
 
+describe("preseasonReport", () => {
+  const names: Names = {
+    driver: (id) => `Driver ${id}`,
+    team: (id, year) => `Team ${id} ${year}`,
+    born: () => 1960,
+  };
+  const test: PreseasonTest = {
+    days: [
+      {
+        offWeekBest: 0,
+        runs: [
+          { driverId: "a", teamId: "t1", laps: 80, gap: 0 },
+          { driverId: "b", teamId: "t2", laps: 5, gap: 4.25 },
+          { driverId: "c", teamId: "t2", laps: 0, gap: null },
+        ],
+      },
+      { offWeekBest: 0.5, runs: [{ driverId: "b", teamId: "t2", laps: 60, gap: 0 }] },
+      { offWeekBest: null, runs: [{ driverId: "c", teamId: "t2", laps: 0, gap: null }] },
+    ],
+    reports: [
+      { kind: "fast", teamId: "t1" },
+      { kind: "struggling", driverId: "b", teamId: "t2" },
+    ],
+  };
+  const lines = preseasonReport(1990, test, names);
+  const text = lines.join("\n");
+
+  it("shows each day's gaps and laps, and who set no time", () => {
+    expect(text).toMatch(/1\s+Driver a\s+Team t1 1990\s+Fastest\s+80/);
+    expect(text).toMatch(/2\s+Driver b\s+Team t2 1990\s+\+4\.250\s+5/);
+    expect(text).toMatch(/-\s+Driver c\s+Team t2 1990\s+No time\s+0/);
+  });
+
+  it("heads each day with its best against the week's", () => {
+    const heads = lines.filter((line) => line.startsWith("Pre-season testing: day"));
+    expect(heads).toHaveLength(test.days.length);
+    expect(heads[1]).toContain("+0.500");
+    expect(heads[2]).toContain("nobody set a time");
+  });
+
+  it("ends with a line a story, naming who it is about", () => {
+    const stories = lines.slice(lines.indexOf(`Media reports (${test.reports.length})`) + 1);
+    expect(stories).toHaveLength(test.reports.length);
+    expect(stories[0]).toContain("Team t1 1990");
+    expect(stories[1]).toContain("Driver b");
+    expect(preseasonReport(1990, { ...test, reports: [] }, names).at(-1)).toBe("None");
+  });
+});
+
 describe("formatPoints", () => {
   it("rounds to two places and drops trailing zeros", () => {
     expect(formatPoints(12)).toBe("12");
@@ -159,6 +215,7 @@ describe("marketYearReport", () => {
     turns: null,
     disappointment: null,
     careers: [],
+    preseason: null,
     soFar: {
       marks: [2, 4],
       rows: [
@@ -398,6 +455,7 @@ describe("runReport", () => {
       soFar: { marks: [], rows: [] },
       championship: NO_CHAMPIONSHIP,
       careers: [],
+      preseason: null,
     };
     const text = runReport(
       ["BALANCE", "STANDINGS"],
@@ -451,6 +509,7 @@ describe("the next season's grid", () => {
     soFar: { marks: [], rows: [] },
     championship: NO_CHAMPIONSHIP,
     careers: [],
+    preseason: null,
   });
   const gridLine = (text: string, year: number) =>
     text.split("\n")[text.split("\n").indexOf(`${year} grid`) + 2] ?? "";
@@ -524,6 +583,7 @@ describe("runSummary", () => {
       teams: [{ ...totals, teamId: drivers[0]?.teamId ?? "", cars: 1, points: 1 }],
     },
     careers: [],
+    preseason: null,
   });
   const text = runSummary(
     [
@@ -692,6 +752,7 @@ describe("marketYearReport: rumours and shocks", () => {
     turns: turns(),
     disappointment: null,
     careers: [],
+    preseason: null,
     soFar: { marks: [], rows: [] },
     championship: CHAMPIONSHIP,
   };

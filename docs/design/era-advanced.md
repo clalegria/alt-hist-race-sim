@@ -187,10 +187,13 @@ What follows is only what stays advanced.
 
 ## 9. Pre-season testing
 
-- **DECIDED** — A short test before round 1 gives clues about who is fast. Advanced mode
-  only; a new step in the reveal, before the first qualifying.
-- **OPEN** — How noisy or misleading the clues are; whether they feed market decisions
-  (reservation values, sackings) or are only for the reader.
+- **DECIDED** — Built (`.claude/rules/preseason.md`): three days of timesheets before round
+  1, the same in every era, and the 6 to 10 strongest media reports on them, at most two a
+  team. Only for the reader: no market decision reads them. The reports go by the
+  timesheets for speed, reliability and form, and by a blurred look at the real cars for
+  long runs, tyre wear and handling, so they are sometimes wrong. Numbers: starting values.
+- **DECIDED** — On screen it is a new step in the reveal, before the first qualifying,
+  advanced mode only (build order, the UI).
 
 ## 10. Game mode (far future, notes only)
 
@@ -252,7 +255,7 @@ What follows is only what stays advanced.
 10. Market balance: the top seat, buy-outs by quality, rookie ages, returns, prestige
     following the car, rumours from close talks. Built.
 11. Market balance, part two: the nationality lean and junior partnerships (§8). Built.
-12. Pre-season testing, its clues in the report.
+12. Pre-season testing, its media reports in the report. Built.
 13. The engine market and works-team locks.
 14. The intermediate grid mode.
 15. Rookie supply.

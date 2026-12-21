@@ -1,15 +1,15 @@
 /**
- * The market report as text: the reputation and prestige the market opens
- * with, then each year of the run: its championship, round by round and as it
- * finished, then the market as it left the year: its contracts, who is
- * without a drive, its events (the signings made during the season among them),
- * its rumours and how each ended, its new challenges, buy-outs and late
- * retirements, reputation so far through the season, and its end of season: disappointment
- * and sackings, the pecking order, each pick of the forced fill, and the grid
- * signed for the next season, with ages and who is new; and what the run's
- * rolled careers did to the season. Last, the run's summary: its champions
- * and its most successful drivers, and under random peak timing whose peaks
- * moved.
+ * The market report as text: the reputation and prestige the market opens with,
+ * then each year of the run: its pre-season test and what the media made of it,
+ * its championship, round by round and as it finished, then the market as it
+ * left the year: its contracts, who is without a drive, its events (the signings
+ * made during the season among them), its rumours and how each ended, its new
+ * challenges, buy-outs and late retirements, reputation so far through the
+ * season, and its end of season: disappointment and sackings, the pecking order,
+ * each pick of the forced fill, and the grid signed for the next season, with
+ * ages and who is new; and what the run's rolled careers did to the season.
+ * Last, the run's summary: its champions and its most successful drivers, and
+ * under random peak timing whose peaks moved.
  *
  * Pure: the caller passes the figures and the names, `main.ts` writes the file.
  */
@@ -21,6 +21,8 @@ import {
   type DriverStanding,
   type MarketEvent,
   type MarketState,
+  type MediaReport,
+  type PreseasonTest,
   type RetirementReason,
   type Rumour,
   rumourOutcome,
@@ -172,6 +174,8 @@ export interface MarketYear {
   readonly disappointment: Readonly<Record<string, Disappointment>> | null;
   /** Reputation so far, read at a few points of the season. */
   readonly soFar: SoFar;
+  /** The test before the first race, null when the world has none. */
+  readonly preseason: PreseasonTest | null;
   /** The season's championship, round by round and as it finished. */
   readonly championship: Championship;
   /** What the run's rolled careers did to the season's drivers, by driver. */
@@ -247,6 +251,73 @@ export function peaksReport(lines: readonly PeakLine[], names: Names): string[] 
   return [
     `Peaks moved (${rows.length}): the peak season, and the plateau's seasons`,
     ...(rows.length === 0 ? ["None"] : columns([["Driver", "Authored", "In the run"], ...rows])),
+  ];
+}
+
+/** What a media report says, as a sentence. */
+function mediaLine(report: MediaReport, year: number, names: Names): string {
+  const team = names.team(report.teamId, year) ?? report.teamId;
+  const driver = "driverId" in report ? (names.driver(report.driverId) ?? report.driverId) : "";
+  switch (report.kind) {
+    case "fast":
+      return `${team} look particularly fast.`;
+    case "surprise":
+      return `${team} look much quicker than anyone expected.`;
+    case "disappointing":
+      return `${team} look well short of the pace expected of them.`;
+    case "longRuns":
+      return `${team} looked very fast on long runs.`;
+    case "poorLongRuns":
+      return `${team} struggled for pace on long runs.`;
+    case "tyreWear":
+      return `${team} seem to have high tyre wear: less impressive on long runs than on a single lap.`;
+    case "difficult":
+      return `The ${team} car looks difficult to drive.`;
+    case "unreliable":
+      return `${team} had a lot of reliability problems.`;
+    case "smooth":
+      return `${team} had a very smooth week, with very few problems.`;
+    case "goodForm":
+      return `${driver} (${team}) seems to be on good form.`;
+    case "poorForm":
+      return `${driver} (${team}) seems to be off form.`;
+    case "struggling":
+      return `${driver} seems to be struggling to adapt to the ${team} car.`;
+  }
+}
+
+/**
+ * The pre-season test: each day's timesheet, then the media's reports. Never
+ * says which of those are true (the author's call).
+ */
+export function preseasonReport(year: number, test: PreseasonTest, names: Names): string[] {
+  const seconds = (gap: number) => `+${gap.toFixed(3)}`;
+  const days = test.days.flatMap(({ offWeekBest, runs }, index) => {
+    const best =
+      offWeekBest === null
+        ? "nobody set a time"
+        : offWeekBest === 0
+          ? "the week's fastest time"
+          : `fastest time ${seconds(offWeekBest)} off the week's`;
+    const rows = runs.map(({ driverId, teamId, gap, laps }, place) => [
+      gap === null ? "-" : String(place + 1),
+      names.driver(driverId) ?? driverId,
+      names.team(teamId, year) ?? teamId,
+      gap === null ? "No time" : place === 0 ? "Fastest" : seconds(gap),
+      String(laps),
+    ]);
+    return [
+      `Pre-season testing: day ${index + 1} (${best})`,
+      ...columns([["#", "Driver", "Team", "Gap", "Laps"], ...rows]),
+      "",
+    ];
+  });
+  return [
+    ...days,
+    `Media reports (${test.reports.length})`,
+    ...(test.reports.length === 0
+      ? ["None"]
+      : test.reports.map((report) => mediaLine(report, year, names))),
   ];
 }
 
@@ -813,6 +884,7 @@ export function marketYearReport(
   return [
     `==== ${year} (seed ${entry.seed}) ====`,
     "",
+    ...(entry.preseason === null ? [] : [...preseasonReport(year, entry.preseason, names), ""]),
     ...championshipReport(year, entry.championship, names),
     "",
     `Contracts (${contracts.length})`,
