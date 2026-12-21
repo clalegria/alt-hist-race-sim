@@ -384,7 +384,7 @@ function SeasonBody({
           kept={keptNotes(world)}
           arrangement={seatingArrangement(world.settings)}
           previousLineup={previousLineup}
-          pool={driverPoolOf(world.settings)}
+          pool={driverPoolOf(world.settings, world.market?.careers)}
           {...(onGridChange === undefined ? {} : { onApply: onGridChange })}
           onEditingChange={(editing) => {
             setEditingGrid(editing);

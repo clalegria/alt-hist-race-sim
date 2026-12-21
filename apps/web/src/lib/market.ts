@@ -67,6 +67,7 @@ import {
   unsigned,
 } from "@alt-hist/engine";
 import type { World } from "../store/season.js";
+import { type CareerSettings, withNextCareers } from "./careers.js";
 import type { RunSettings } from "./run-settings.js";
 
 const byId = driversById();
@@ -409,11 +410,14 @@ export interface YearMarketInputs {
   readonly mode: RatingMode;
   readonly pool: SigningPool;
   readonly retirement: RunSettings["retirement"];
+  /** What the run's careers roll, and the drivers they are rolled on, before any roll. */
+  readonly careers: CareerSettings;
+  readonly drivers: readonly Driver[];
   /** The grid as raced. */
   readonly seats: readonly Seat[];
   readonly season: SeasonResult;
   readonly points: PointsScale;
-  /** The market the year before left, null in a run's first year. */
+  /** The market the year before left; in a run's first year its opening careers (`openingMarket`). */
   readonly marketFrom: MarketState | null;
   /** The standings the year opened with, and those after it. */
   readonly before: Reputations;
@@ -427,7 +431,8 @@ export interface YearMarketInputs {
  * any year after the first finds everyone already signed), then, when the
  * run has a next season, the season's market (`seasonMarket`): a reading
  * after each race but the last, from reputation so far, then the end's, with
- * the year's retirements; then those without a drive who give up (`giveUps`).
+ * the year's retirements; then those without a drive who give up (`giveUps`);
+ * then the careers' rolls for the season it signed (`withNextCareers`).
  * Under random retirement, a driver gets his retirement age the first year he
  * can be signed (`rollRetirementAges`). Retirement draws come from their own
  * stream (`retirementRng`). One
@@ -560,5 +565,9 @@ export function yearMarket(inputs: YearMarketInputs): {
     },
     retireRng,
   );
-  return { market, turns, disappointment: end.disappointment };
+  return {
+    market: withNextCareers(market, inputs.seed, next, inputs.careers, inputs.drivers),
+    turns,
+    disappointment: end.disappointment,
+  };
 }

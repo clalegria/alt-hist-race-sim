@@ -5,8 +5,10 @@
  * without a drive, its events (the signings made during the season among them),
  * reputation so far through the season, and its end of season: disappointment
  * and sackings, the pecking order, each pick of the forced fill, and the grid
- * signed for the next season, with ages and who is new. Last, the run's
- * summary: its champions and its most successful drivers.
+ * signed for the next season, with ages and who is new; and what the run's
+ * rolled careers did to the season. Last, the run's summary: its champions
+ * and its most successful drivers, and under random peak timing whose peaks
+ * moved.
  *
  * Pure: the caller passes the figures and the names, `main.ts` writes the file.
  */
@@ -169,6 +171,80 @@ export interface MarketYear {
   readonly soFar: SoFar;
   /** The season's championship, round by round and as it finished. */
   readonly championship: Championship;
+  /** What the run's rolled careers did to the season's drivers, by driver. */
+  readonly careers: readonly CareerLine[];
+}
+
+/**
+ * One rolled event in a season: a mover's settling in, an off season, or a
+ * step down, with the adaptability its roll read and the share it takes off
+ * every rating, a step down's from that season on.
+ */
+export interface CareerLine {
+  readonly driverId: string;
+  readonly teamId: string;
+  readonly kind: "settling" | "offSeason" | "stepDown";
+  readonly adaptability: number;
+  readonly drop: number;
+}
+
+/** A driver whose peak random peak timing moved: as authored, and in the run. */
+export interface PeakLine {
+  readonly driverId: string;
+  readonly authored: { readonly season: number; readonly seasons: number };
+  readonly run: { readonly season: number; readonly seasons: number };
+}
+
+const CAREER_LABELS: Readonly<Record<CareerLine["kind"], string>> = {
+  settling: "settling in",
+  offSeason: "off season",
+  stepDown: "step down",
+};
+
+/** The share off every rating, as "-4.2%". */
+const dropOf = (drop: number) => `-${(drop * 100).toFixed(1)}%`;
+
+function careersReport(year: number, lines: readonly CareerLine[], names: Names): string[] {
+  const rows = [...lines]
+    .map((line) => [
+      names.driver(line.driverId) ?? line.driverId,
+      names.team(line.teamId, year) ?? line.teamId,
+      CAREER_LABELS[line.kind],
+      String(line.adaptability),
+      line.kind === "stepDown" ? `${dropOf(line.drop)} from now on` : dropOf(line.drop),
+    ])
+    .sort(
+      (a, b) => (a[0] ?? "").localeCompare(b[0] ?? "") || (a[2] ?? "").localeCompare(b[2] ?? ""),
+    );
+  return [
+    `Careers (${rows.length})`,
+    ...(rows.length === 0
+      ? ["None"]
+      : columns([["Driver", "Team", "Event", "Adapt.", "Off every rating"], ...rows])),
+  ];
+}
+
+/** Under random peak timing, the drivers of the run whose peak moved, earliest authored first. */
+export function peaksReport(lines: readonly PeakLine[], names: Names): string[] {
+  const name = (id: string) => names.driver(id) ?? id;
+  const rows = lines
+    .filter(
+      (line) =>
+        line.authored.season !== line.run.season || line.authored.seasons !== line.run.seasons,
+    )
+    .sort(
+      (a, b) =>
+        a.authored.season - b.authored.season || name(a.driverId).localeCompare(name(b.driverId)),
+    )
+    .map((line) => [
+      name(line.driverId),
+      `${line.authored.season} (${line.authored.seasons})`,
+      `${line.run.season} (${line.run.seasons})`,
+    ]);
+  return [
+    `Peaks moved (${rows.length}): the peak season, and the plateau's seasons`,
+    ...(rows.length === 0 ? ["None"] : columns([["Driver", "Authored", "In the run"], ...rows])),
+  ];
 }
 
 /** One round: its name, who won it, who took pole, and the drivers' standings after it. */
@@ -571,6 +647,8 @@ export function marketYearReport(
     `Events (${events.length})`,
     ...(events.length === 0 ? ["None"] : columns(events)),
     "",
+    ...careersReport(year, entry.careers, names),
+    "",
     ...soFarReport(year, entry.soFar, names),
     ...(entry.disappointment === null
       ? []
@@ -703,12 +781,16 @@ export function runReport(
   years: readonly MarketYear[],
   names: Names,
   veterans: ReadonlySet<string> = new Set(),
+  peaks: readonly PeakLine[] = [],
 ): string {
   const experienced = new Set(veterans);
   const sections = years.map((entry) => {
     for (const seat of entry.seats) experienced.add(seat.driverId);
     return marketYearReport(entry, names, new Set(experienced)).join("\n");
   });
-  const summary = runSummary(years, names).join("\n");
+  const summary = [
+    ...runSummary(years, names),
+    ...(peaks.length === 0 ? [] : ["", "", ...peaksReport(peaks, names)]),
+  ].join("\n");
   return `${[...opening.map((part) => part.trimEnd()), ...sections, summary].join("\n\n\n")}\n`;
 }

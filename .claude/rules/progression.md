@@ -7,8 +7,8 @@ paths:
 
 The ageing curve: `ratingsForSeason` turns an authored career into a season's ratings.
 
-- **Deterministic, and staying so**: no `Rng` without the author's decision. The planned
-  *random careers* setting (`docs/design/era-advanced.md`) is a separate path beside it.
+- **Deterministic, and staying so**: no `Rng` without the author's decision. An advanced
+  era's random careers are rolled outside it and read as careers (`careers.md`).
 - **The population curve owns the shape; a driver's traits own the placement.** Fix a
   career that looks wrong through the anchors or the rates, never by letting a trait
   steepen the fall; `stepDown` is where a genuine cliff belongs.

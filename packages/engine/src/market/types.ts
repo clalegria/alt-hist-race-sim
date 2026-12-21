@@ -4,6 +4,8 @@
  * (`docs/design/era-advanced.md` §2, *what is stored and what is derived*).
  */
 
+import type { OffSeason, StepDown } from "../progression/types.js";
+
 /** A driver signed to a team for a span of seasons, both ends counted. */
 export interface Contract {
   readonly driverId: string;
@@ -78,6 +80,34 @@ export interface MarketState {
   readonly retirementAges: Readonly<Record<string, number>>;
   /** Everyone the run has retired, by id: the year he retired in. Never signed again. */
   readonly retired: Readonly<Record<string, number>>;
+  readonly careers: Careers;
+}
+
+/** Under *Peak timing: Random*, where a driver's peak sits in the run. */
+export interface RolledPeak {
+  readonly peakSeason: number;
+  readonly peakSeasons: number;
+}
+
+/**
+ * Under *Driver career events: By adaptability*, what a driver's seasons in
+ * the run have thrown at him, in place of his authored events.
+ */
+export interface RolledEvents {
+  readonly stepDown?: StepDown;
+  readonly offSeasons: readonly OffSeason[];
+  /** A first season at a new team, in off seasons' units. */
+  readonly settling: readonly OffSeason[];
+}
+
+/**
+ * The careers the run rolled, by driver id: each rolled once and never
+ * re-rolled (`careers.ts`). A world's market holds the rolls through the
+ * season after it, the one its contracts sign.
+ */
+export interface Careers {
+  readonly peaks: Readonly<Record<string, RolledPeak>>;
+  readonly events: Readonly<Record<string, RolledEvents>>;
 }
 
 /** One seat on a grid as raced: who drove for whom. */

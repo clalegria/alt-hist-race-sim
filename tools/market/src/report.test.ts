@@ -7,6 +7,7 @@ import {
   type MarketYear,
   marketYearReport,
   type Names,
+  peaksReport,
   reputationsReport,
   runReport,
   runSummary,
@@ -157,6 +158,7 @@ describe("marketYearReport", () => {
     unemployed: ["d"],
     turns: null,
     disappointment: null,
+    careers: [],
     soFar: {
       marks: [2, 4],
       rows: [
@@ -330,6 +332,43 @@ describe("marketYearReport", () => {
     );
     expect(text).toMatch(/Team t1 1991\s+Driver a\s+30\.0\s+\+4\.0\s+-6\.0/);
   });
+
+  it("lists the season's rolled career events, with the adaptability read and what each costs", () => {
+    const careers = [
+      { driverId: "a", teamId: "t1", kind: "settling", adaptability: 40, drop: 0.042 },
+      { driverId: "b", teamId: "t2", kind: "stepDown", adaptability: 70, drop: 0.1 },
+    ] as const;
+    const text = marketYearReport({ ...year, careers }, names).join("\n");
+    expect(text).toContain("Careers (2)");
+    expect(text).toMatch(/Driver a\s+Team t1 1990\s+settling in\s+40\s+-4\.2%/);
+    expect(text).toMatch(/Driver b\s+Team t2 1990\s+step down\s+70\s+-10\.0% from now on/);
+    expect(marketYearReport(year, names).join("\n")).toMatch(/Careers \(0\)\nNone/);
+  });
+});
+
+describe("peaksReport", () => {
+  const names: Names = { driver: (id) => `Driver ${id}`, team: () => undefined, born: () => 1960 };
+  const line = (driverId: string, authored: [number, number], run: [number, number]) => ({
+    driverId,
+    authored: { season: authored[0], seasons: authored[1] },
+    run: { season: run[0], seasons: run[1] },
+  });
+
+  it("lists only the drivers whose peak moved, earliest authored first", () => {
+    const text = peaksReport(
+      [
+        line("late", [1990, 3], [1990, 5]),
+        line("same", [1980, 3], [1980, 3]),
+        line("early", [1985, 4], [1983, 4]),
+      ],
+      names,
+    ).join("\n");
+    expect(text).toContain("Peaks moved (2)");
+    expect(text).not.toContain("Driver same");
+    expect(text).toMatch(
+      /Driver early\s+1985 \(4\)\s+1983 \(4\)\n.*Driver late\s+1990 \(3\)\s+1990 \(5\)/,
+    );
+  });
 });
 
 describe("runReport", () => {
@@ -343,6 +382,7 @@ describe("runReport", () => {
       disappointment: null,
       soFar: { marks: [], rows: [] },
       championship: NO_CHAMPIONSHIP,
+      careers: [],
     };
     const text = runReport(
       ["BALANCE", "STANDINGS"],
@@ -392,6 +432,7 @@ describe("the next season's grid", () => {
     disappointment: null,
     soFar: { marks: [], rows: [] },
     championship: NO_CHAMPIONSHIP,
+    careers: [],
   });
   const gridLine = (text: string, year: number) =>
     text.split("\n")[text.split("\n").indexOf(`${year} grid`) + 2] ?? "";
@@ -464,6 +505,7 @@ describe("runSummary", () => {
       drivers,
       teams: [{ ...totals, teamId: drivers[0]?.teamId ?? "", cars: 1, points: 1 }],
     },
+    careers: [],
   });
   const text = runSummary(
     [

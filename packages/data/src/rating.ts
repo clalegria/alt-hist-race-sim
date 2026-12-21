@@ -71,9 +71,10 @@ import {
  * because only about one race in seven is wet, and an overall is an average
  * over a season.
  *
- * Adaptability is still zero because nothing reads it. Giving it weight would
- * make the overall claim a driver is better for something the sim never asks of
- * them. When the transfer market lands, this is the first number to revisit.
+ * Adaptability is zero because no race reads it: in an advanced era it only
+ * sets how a mover settles in and how often career events strike, never a
+ * typical season's pace. Giving it weight would make the overall claim a
+ * driver is better for something most of his seasons never ask of him.
  */
 const DRIVER_WEIGHTS: Readonly<Record<keyof DriverRatings, number>> = {
   racing: 0.7,

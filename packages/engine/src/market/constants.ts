@@ -294,6 +294,47 @@ export interface RetirementConstants {
   readonly giveUpOdds: number;
 }
 
+/** An odds that falls as adaptability rises: its value at adaptability 0 and at 100, straight between. */
+export interface AdaptabilityOdds {
+  readonly atZero: number;
+  readonly atHundred: number;
+}
+
+/** A severity drawn evenly between two bounds, both in the ageing curve's units. */
+export interface SeverityRange {
+  readonly min: number;
+  readonly max: number;
+}
+
+/**
+ * The careers an advanced era rolls (`careers.ts`): *Peak timing: Random* and
+ * *Driver career events: By adaptability*. Severities are the ageing curve's
+ * own units, an off season's times `offSeasonMaxDrop`, a step down's times
+ * `stepDownMaxDrop`. Starting values for the author to judge in the report;
+ * none is fitted.
+ */
+export interface CareerConstants {
+  /** The most seasons a driver's peak moves either way, an even draw. */
+  readonly peakShift: number;
+  /** The most seasons his plateau grows or shrinks, an even draw; never under 1. */
+  readonly plateauSpread: number;
+  /** A season's chance of an off season. */
+  readonly offSeasonOdds: AdaptabilityOdds;
+  readonly offSeasonSeverity: SeverityRange;
+  /** The age from which a step down can come. */
+  readonly stepDownFrom: number;
+  /** A season's chance of a step down at `stepDownFrom`. */
+  readonly stepDownOdds: AdaptabilityOdds;
+  /** How much of that chance is added for each year past `stepDownFrom`. */
+  readonly stepDownGrowth: number;
+  readonly stepDownSeverity: SeverityRange;
+  /**
+   * A mover's first season, in off seasons: an even draw from 0 to this
+   * times the share of adaptability he lacks, so a 100 settles at once.
+   */
+  readonly settlingMax: number;
+}
+
 export interface MarketConstants {
   /**
    * How long a contract the market hands out runs, at the start and at every
@@ -313,6 +354,7 @@ export interface MarketConstants {
   /** A team's prestige, from results and titles; its skill is its car's overall. */
   readonly prestige: StandingConstants;
   readonly retirement: RetirementConstants;
+  readonly careers: CareerConstants;
 }
 
 export const MARKET_CONSTANTS: MarketConstants = {
@@ -403,5 +445,16 @@ export const MARKET_CONSTANTS: MarketConstants = {
     ],
     giveUpFrom: 35,
     giveUpOdds: 0.4,
+  },
+  careers: {
+    peakShift: 3,
+    plateauSpread: 2,
+    offSeasonOdds: { atZero: 0.08, atHundred: 0.01 },
+    offSeasonSeverity: { min: 0.1, max: 0.9 },
+    stepDownFrom: 30,
+    stepDownOdds: { atZero: 0.012, atHundred: 0.001 },
+    stepDownGrowth: 0.25,
+    stepDownSeverity: { min: 0.1, max: 0.8 },
+    settlingMax: 0.8,
   },
 };

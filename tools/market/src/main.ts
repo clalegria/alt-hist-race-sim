@@ -1,5 +1,6 @@
 /**
- * `pnpm market <year> [--seed N] [--seasons K] [--retirement random|historical]`:
+ * `pnpm market <year> [--seed N] [--seasons K] [--retirement random|historical]
+ * [--career-events adaptability|authored|none] [--peak-timing real|random]`:
  * the market report for an
  * advanced era starting in `year`, written to `tools/market/out/<year>.txt`
  * (gitignored).
@@ -10,8 +11,10 @@
  * and most successful drivers. The run is the app's own: its first year
  * from `createWorld`, every later one from `nextEraWorld`, the step Continue
  * takes, so the report shows the run the app will show. Run settings are
- * historical until they become flags here, except *Retirement*: random
- * unless `--retirement historical`.
+ * historical until they become flags here: *Retirement*, random unless
+ * `--retirement historical`; *Driver career events*, by adaptability unless
+ * `--career-events` says otherwise; *Peak timing*, real unless
+ * `--peak-timing random`.
  */
 
 import { mkdirSync, writeFileSync } from "node:fs";
@@ -20,12 +23,16 @@ import { parseArgs } from "node:util";
 import {
   authoredSeasons,
   careerYears,
+  type Driver,
+  driverRatingsFor,
   driversById,
   seasonSeed,
   teamIdentityIn,
   teamsById,
 } from "@alt-hist/data";
 import {
+  AGEING_CONSTANTS,
+  type Careers,
   championshipStandings,
   constructorStandings,
   DEFAULT_RANDOMNESS_LEVEL,
@@ -39,7 +46,13 @@ import {
   unemployedPool,
   yearMarket,
 } from "@alt-hist/web/src/lib/market.js";
-import { DEFAULT_RETIREMENT, HISTORICAL_SETTINGS } from "@alt-hist/web/src/lib/run-settings.js";
+import {
+  DEFAULT_CAREER_EVENTS,
+  DEFAULT_RETIREMENT,
+  driverPoolOf,
+  HISTORICAL_SETTINGS,
+  type RunSettings,
+} from "@alt-hist/web/src/lib/run-settings.js";
 import { nextEraYear } from "@alt-hist/web/src/lib/seasons.js";
 import {
   createWorld,
@@ -49,8 +62,10 @@ import {
   type World,
 } from "@alt-hist/web/src/store/season.js";
 import {
+  type CareerLine,
   type Championship,
   type MarketYear,
+  type PeakLine,
   runReport,
   type SoFar,
   standingsReport,
@@ -65,7 +80,7 @@ if (first === undefined || last === undefined) {
 
 function usage(): never {
   console.error(
-    "Usage: pnpm market <year> [--seed N] [--seasons K] [--retirement random|historical], a start year with a season and career figures",
+    "Usage: pnpm market <year> [--seed N] [--seasons K] [--retirement random|historical] [--career-events adaptability|authored|none] [--peak-timing real|random], a start year with a season and career figures",
   );
   process.exit(1);
 }
@@ -76,6 +91,8 @@ const { values, positionals } = parseArgs({
     seed: { type: "string", default: "1" },
     seasons: { type: "string" },
     retirement: { type: "string" },
+    "career-events": { type: "string" },
+    "peak-timing": { type: "string" },
   },
 });
 const retirement =
@@ -86,6 +103,22 @@ const retirement =
       : values.retirement === "random"
         ? "random"
         : usage();
+const careerEventsFlag = values["career-events"];
+const careerEvents: RunSettings["careerEvents"] =
+  careerEventsFlag === undefined
+    ? DEFAULT_CAREER_EVENTS
+    : careerEventsFlag === "authored"
+      ? null
+      : careerEventsFlag === "none" || careerEventsFlag === "adaptability"
+        ? careerEventsFlag
+        : usage();
+const peakTimingFlag = values["peak-timing"];
+const peakTiming: RunSettings["peakTiming"] =
+  peakTimingFlag === undefined || peakTimingFlag === "real"
+    ? null
+    : peakTimingFlag === "random"
+      ? "random"
+      : usage();
 const year = Number(positionals[0]);
 const seed = Number(values.seed);
 // Without --seasons the run goes on to the last authored season.
@@ -170,6 +203,63 @@ function championshipOf(world: World): Championship {
   };
 }
 
+/** `careers` as they stood before `year`'s events were rolled: what the rolls read. */
+function careersBefore(careers: Careers, year: number): Careers {
+  return {
+    ...careers,
+    events: Object.fromEntries(
+      Object.entries(careers.events).map(([driverId, events]) => [
+        driverId,
+        {
+          ...(events.stepDown === undefined || events.stepDown.season === year
+            ? {}
+            : { stepDown: events.stepDown }),
+          offSeasons: events.offSeasons.filter((off) => off.season !== year),
+          settling: events.settling.filter((settle) => settle.season !== year),
+        },
+      ]),
+    ),
+  };
+}
+
+/** What the run's rolled careers did to the year's drivers. */
+function careersOf(world: World): CareerLine[] {
+  const careers = world.market?.careers;
+  if (careers === undefined) {
+    return [];
+  }
+  const read = new Map(
+    driverPoolOf(world.settings, careersBefore(careers, world.year)).map((driver) => [
+      driver.id,
+      driver,
+    ]),
+  );
+  const adaptability = (driver: Driver | undefined) =>
+    driver === undefined ? 0 : driverRatingsFor(driver, world.year, ERA_RATING_MODE).adaptability;
+  const { offSeasonMaxDrop, stepDownMaxDrop } = AGEING_CONSTANTS;
+  return world.field.flatMap(({ driverId, teamId }) => {
+    const events = careers.events[driverId];
+    if (events === undefined) {
+      return [];
+    }
+    const line = (kind: CareerLine["kind"], drop: number): CareerLine => ({
+      driverId,
+      teamId,
+      kind,
+      adaptability: adaptability(read.get(driverId)),
+      drop,
+    });
+    const now = (off: { season: number }) => off.season === world.year;
+    return [
+      ...events.settling.filter(now).map((s) => line("settling", s.severity * offSeasonMaxDrop)),
+      ...events.offSeasons.filter(now).map((o) => line("offSeason", o.severity * offSeasonMaxDrop)),
+      ...(events.stepDown !== undefined && now(events.stepDown)
+        ? [line("stepDown", events.stepDown.severity * stepDownMaxDrop)]
+        : []),
+    ];
+  });
+}
+
 function marketYear(world: World): MarketYear {
   if (world.market === null) {
     throw new Error(`${world.year} has no market: the run is not an advanced era`);
@@ -188,6 +278,7 @@ function marketYear(world: World): MarketYear {
     disappointment: year?.disappointment ?? null,
     soFar: soFarOf(world),
     championship: championshipOf(world),
+    careers: careersOf(world),
   };
 }
 
@@ -200,7 +291,7 @@ let world: World | null = createWorld(
   null,
   DEFAULT_RANDOMNESS_LEVEL,
   null,
-  { ...HISTORICAL_SETTINGS, retirement },
+  { ...HISTORICAL_SETTINGS, retirement, careerEvents, peakTiming },
   { advanced: true },
 );
 while (world !== null && years.length < seasons) {
@@ -244,11 +335,28 @@ const veterans = new Set(
     .filter((career) => career.year < year)
     .flatMap((career) => Object.keys(career.drivers)),
 );
+// Under random peak timing, whose peaks moved among those who raced in the run.
+const rolledPeaks = years.at(-1)?.market.careers.peaks ?? {};
+const raced = new Set(years.flatMap((entry) => entry.seats.map((seat) => seat.driverId)));
+const peaks: PeakLine[] = [...raced].flatMap((driverId) => {
+  const driver = drivers.get(driverId);
+  const run = rolledPeaks[driverId];
+  return driver === undefined || run === undefined
+    ? []
+    : [
+        {
+          driverId,
+          authored: { season: driver.peak.season, seasons: driver.peakSeasons },
+          run: { season: run.peakSeason, seasons: run.peakSeasons },
+        },
+      ];
+});
 const report = runReport(
   [standings],
   years,
   { driver: driverName, team: teamName, born: (id) => drivers.get(id)?.birthYear },
   veterans,
+  peaks,
 );
 
 const folder = fileURLToPath(new URL("../out/", import.meta.url));

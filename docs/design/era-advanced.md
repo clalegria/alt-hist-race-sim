@@ -75,14 +75,12 @@ What follows is only what stays advanced.
 
 - **DECIDED** — **Randomness** keeps its meaning: how chaotic the *races* are. It does not
   touch the market.
-- **DECIDED** — **Careers**: *historical* — every driver ages on the authored curve,
-  career events (a step down authored for 1986) happen in the season they were authored
-  for, and `adaptability` plays no part; or *random* — careers vary run to run, and
-  `adaptability` decides how well a driver settles into a new team. The random path needs
-  a PRNG in `ratingsForSeason`, which is deterministic today
-  (`.claude/rules/progression.md`); the historical path stays deterministic.
-- **OPEN** — How random careers vary (the curve's speeds, the peak, events travelling with
-  age rather than year?), and how `adaptability` turns into a first-season penalty.
+- **DECIDED** — **Careers** are built (`.claude/rules/careers.md`) as two advanced-only
+  answers: *Driver career events: By adaptability*, the answer the dialog opens on (step
+  15), rolls off seasons and step downs on adaptability instead of the authored ones, and
+  a driver at a team other than last season's races his first season below his ratings by
+  a random share adaptability caps; *Peak timing*, *Real* (the default) or *Random*, moves
+  each peak season and plateau. Their numbers are starting values for the author to judge.
 - **DECIDED** — **Retirement** is built (`.claude/rules/market.md`): *random*, the answer
   the dialog opens on (step 15), or *historical*. Its numbers are starting values for the
   author to judge in the report.
@@ -97,7 +95,7 @@ What follows is only what stays advanced.
   (`.claude/rules/car-performance.md`). Game mode goes much deeper (§10).
 - **OPEN** — The intermediate grid mode; which of a season file's data (car and engine
   ratings, calendar, points) still applies once a team or engine pairing no longer
-  matches history; whether the careers and retirement settings should be one setting.
+  matches history.
 
 ## 4. Information model
 
@@ -235,7 +233,7 @@ What follows is only what stays advanced.
    Built.
 6. Reservation value and its decay; signings spread across the season's phases. Built.
 7. The retirement setting and involuntary retirement. Built.
-8. The careers setting and `adaptability`.
+8. The careers setting and `adaptability`. Built.
 9. Rumours and late-season shocks.
 10. Pre-season testing, its clues in the report.
 11. The engine market and works-team locks.

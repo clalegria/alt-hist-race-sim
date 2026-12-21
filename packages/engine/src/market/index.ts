@@ -1,4 +1,15 @@
 export {
+  careersRng,
+  oddsAt,
+  type PeakCandidate,
+  rollPeaks,
+  rollSeasonEvents,
+  type SeasonCandidate,
+  stepDownOdds,
+} from "./careers.js";
+export {
+  type AdaptabilityOdds,
+  type CareerConstants,
   type DisappointmentConstants,
   type DuelConstants,
   type HeadToHeadConstants,
@@ -10,6 +21,7 @@ export {
   type RetirementEra,
   type RookieConstants,
   type ScaleConstants,
+  type SeverityRange,
   type SigningConstants,
   type StandingConstants,
 } from "./constants.js";
@@ -26,6 +38,7 @@ export {
   coversSeason,
   emptyMarket,
   marketRng,
+  NO_CAREERS,
   signGrid,
   unsigned,
 } from "./market.js";
@@ -74,9 +87,12 @@ export {
   type TickLog,
 } from "./seasonMarket.js";
 export type {
+  Careers,
   Contract,
   MarketEvent,
   MarketState,
   RetirementReason,
+  RolledEvents,
+  RolledPeak,
   Seat,
 } from "./types.js";

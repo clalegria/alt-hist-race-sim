@@ -244,6 +244,7 @@ describe("remembering the run settings", () => {
     liveries: "first",
     engineSuppliers: "first",
     retirement: "random",
+    peakTiming: "random",
     teams: { fill: "best" },
     seating: { kind: "random", includeUnemployed: true },
     driverPool: { ...OPENING_DRIVER_POOL, activeOnly: false },

@@ -37,7 +37,15 @@ import {
   variedChassis,
   variedEngines,
 } from "@alt-hist/data";
-import { type Breakdowns, createRng, deriveSeed, type PointsScale } from "@alt-hist/engine";
+import {
+  type Breakdowns,
+  type Careers,
+  createRng,
+  deriveSeed,
+  NO_CAREERS,
+  type PointsScale,
+} from "@alt-hist/engine";
+import { withCareers } from "./careers.js";
 import { isPlayable, PLAYABLE_SEASONS, seasonSeed } from "./seasons.js";
 
 /** What a setup screen's settings are fixed for, which is what their copy says. */
@@ -131,10 +139,13 @@ export interface RunSettings {
   readonly points: PointsScale | null;
   /**
    * Whether drivers have the career events authored for them — a `stepDown`,
-   * `offSeasons` — or none, every career on the plain ageing curve. **Era
-   * only**: `seasonSettings` drops it from a standalone season.
+   * `offSeasons` — or none, every career on the plain ageing curve; or, in an
+   * advanced era only, events rolled each season on a driver's adaptability,
+   * which also sets how a mover settles in at his new team (`adaptability`,
+   * `lib/careers.ts`; outside the market in force as null). **Era only**:
+   * `seasonSettings` drops it from a standalone season.
    */
-  readonly careerEvents: "none" | null;
+  readonly careerEvents: "none" | "adaptability" | null;
   /**
    * Whether teams are named as they were each year, or each keeps the name and
    * base of its first season in the run (`firstYearInRun` in `@alt-hist/data`).
@@ -160,6 +171,13 @@ export interface RunSettings {
    * (`canRace` in `lib/market.ts`); outside it in force as null. **Era only**.
    */
   readonly retirement: "random" | null;
+  /**
+   * When drivers are at their best, in an advanced era: in the season authored
+   * for each (null, *Real*), or with the peak season and the plateau's length
+   * moved a few seasons, rolled once for each (`random`, `lib/careers.ts`).
+   * Outside the market in force as null. **Era only**.
+   */
+  readonly peakTiming: "random" | null;
   /**
    * Whether every year has the teams history gave it, or the run's first year's
    * teams at their first-year seat counts, and who takes the seats that leaves
@@ -195,6 +213,7 @@ export const HISTORICAL_SETTINGS: RunSettings = {
   liveries: null,
   engineSuppliers: null,
   retirement: null,
+  peakTiming: null,
   teams: null,
   seating: null,
   driverPool: OPENING_DRIVER_POOL,
@@ -202,6 +221,9 @@ export const HISTORICAL_SETTINGS: RunSettings = {
 
 /** The retirement an advanced era opens on, and the report's: random, the author's call. */
 export const DEFAULT_RETIREMENT: RunSettings["retirement"] = "random";
+
+/** The career events an advanced era opens on, and the report's: by adaptability, the author's call. */
+export const DEFAULT_CAREER_EVENTS: RunSettings["careerEvents"] = "adaptability";
 
 /** Whether a run signs drivers from the pool: kept teams' empty seats, or a reseat that may. */
 export function signsDrivers(settings: RunSettings): boolean {
@@ -218,8 +240,8 @@ export function samePool(a: SigningPool, b: SigningPool): boolean {
  * cars break down, so under *Mechanical failures: None* it is dropped. Under a
  * reseat the kept teams' empty seats go to the best available, since the
  * reseat moves everyone anyway. While nothing signs drivers the pool is on its
- * opening answer, and *Retirement*, which only the market reads, is
- * Historical. The setup screen keeps the reader's choices so switching back
+ * opening answer; *Retirement* and *Peak timing*, which only the market reads,
+ * are Historical, and so are career events by adaptability. The setup screen keeps the reader's choices so switching back
  * restores them; a world records only what is in force.
  */
 export function settingsInForce(settings: RunSettings): RunSettings {
@@ -233,8 +255,11 @@ export function settingsInForce(settings: RunSettings): RunSettings {
   if (!signsDrivers(inForce) && !samePool(inForce.driverPool, OPENING_DRIVER_POOL)) {
     inForce = { ...inForce, driverPool: OPENING_DRIVER_POOL };
   }
-  if (inForce.retirement !== null) {
-    inForce = { ...inForce, retirement: null };
+  if (inForce.retirement !== null || inForce.peakTiming !== null) {
+    inForce = { ...inForce, retirement: null, peakTiming: null };
+  }
+  if (inForce.careerEvents === "adaptability") {
+    inForce = { ...inForce, careerEvents: null };
   }
   return inForce;
 }
@@ -243,14 +268,17 @@ export function settingsInForce(settings: RunSettings): RunSettings {
  * The settings in force in an advanced era, where the market decides who
  * drives where: *Who drives where* does not apply; the signing pool is
  * always in force, since the market always signs drivers, and open to anyone
- * in its ages, racing in real life that year or not; and so is *Retirement*.
- * Otherwise as `settingsInForce`.
+ * in its ages, racing in real life that year or not; and so are *Retirement*,
+ * *Peak timing* and career events by adaptability. Otherwise as
+ * `settingsInForce`.
  */
 export function settingsUnderMarket(settings: RunSettings): RunSettings {
   return {
     ...settingsInForce({ ...settings, seating: null }),
     driverPool: { ...settings.driverPool, activeOnly: false },
     retirement: settings.retirement,
+    peakTiming: settings.peakTiming,
+    careerEvents: settings.careerEvents,
   };
 }
 
@@ -301,6 +329,7 @@ const ERA_ONLY = [
   "liveries",
   "engineSuppliers",
   "retirement",
+  "peakTiming",
   "teams",
 ] as const;
 
@@ -338,6 +367,7 @@ export function seasonSettings(settings: RunSettings): RunSettings {
     liveries: null,
     engineSuppliers: null,
     retirement: null,
+    peakTiming: null,
     teams: null,
   };
 }
@@ -358,6 +388,7 @@ export function historicalSettings(settings: RunSettings, eraSettings: boolean):
     liveries: settings.liveries,
     engineSuppliers: settings.engineSuppliers,
     retirement: settings.retirement,
+    peakTiming: settings.peakTiming,
     teams: settings.teams,
     // The era's kept teams still sign from it.
     driverPool: settings.teams === null ? HISTORICAL_SETTINGS.driverPool : settings.driverPool,
@@ -384,17 +415,25 @@ export function rememberedAfterSeason(stored: RunSettings, season: RunSettings):
     liveries: stored.liveries,
     engineSuppliers: stored.engineSuppliers,
     retirement: stored.retirement,
+    peakTiming: stored.peakTiming,
     teams: stored.teams,
   };
 }
 
 /**
  * The drivers a run's ratings come from: the pool, or the pool without career
- * events. Every data function that rates a driver takes a pool, so this is the
- * one place the setting reaches them.
+ * events, with an advanced era's rolled careers on it (`withCareers`).
+ * Every data function that rates a driver takes a pool, so this is the one
+ * place the settings reach them.
  */
-export function driverPoolOf(settings: RunSettings): readonly Driver[] {
-  return settings.careerEvents === "none" ? driversWithoutCareerEvents() : drivers;
+export function driverPoolOf(
+  settings: RunSettings,
+  careers: Careers = NO_CAREERS,
+): readonly Driver[] {
+  return withCareers(
+    settings.careerEvents === null ? drivers : driversWithoutCareerEvents(),
+    careers,
+  );
 }
 
 /** The key Chassis performance's stream is derived under, apart from the races' own. */
@@ -652,6 +691,7 @@ export function parseRunSettings(raw: unknown): RunSettings | null {
   const { careerEvents, teamNames, liveries, engineSuppliers, development } = raw;
   // Read when present: a setting newer than the remembered or saved shape.
   const retirement = "retirement" in raw ? raw.retirement : null;
+  const peakTiming = "peakTiming" in raw ? raw.peakTiming : null;
   if (
     carPerformance === undefined ||
     enginePerformance === undefined ||
@@ -659,11 +699,12 @@ export function parseRunSettings(raw: unknown): RunSettings | null {
     breakdowns === undefined ||
     reliability === undefined ||
     grid === undefined ||
-    (careerEvents !== null && careerEvents !== "none") ||
+    (careerEvents !== null && careerEvents !== "none" && careerEvents !== "adaptability") ||
     (teamNames !== null && teamNames !== "first") ||
     (liveries !== null && liveries !== "first") ||
     (engineSuppliers !== null && engineSuppliers !== "first") ||
     (retirement !== null && retirement !== "random") ||
+    (peakTiming !== null && peakTiming !== "random") ||
     (development !== null && development !== "random" && development !== "none")
   ) {
     return null;
@@ -680,6 +721,7 @@ export function parseRunSettings(raw: unknown): RunSettings | null {
     liveries,
     engineSuppliers,
     retirement,
+    peakTiming,
     ...grid,
   };
 }

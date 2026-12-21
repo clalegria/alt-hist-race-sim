@@ -418,6 +418,7 @@ describe("restoring the defaults", () => {
     liveries: "first",
     engineSuppliers: "first",
     retirement: "random",
+    peakTiming: "random",
     teams: OPENING_TEAMS,
     seating: { kind: "random", includeUnemployed: true },
     driverPool: { minAge: 20, maxAge: 30, activeOnly: false },
@@ -435,6 +436,7 @@ describe("restoring the defaults", () => {
       liveries: "first",
       engineSuppliers: "first",
       retirement: "random",
+      peakTiming: "random",
       teams: OPENING_TEAMS,
       driverPool: whatIfs.driverPool,
     });
@@ -732,6 +734,7 @@ describe("remembering a standalone season's settings", () => {
     liveries: "first",
     engineSuppliers: "first",
     retirement: "random",
+    peakTiming: "random",
     teams: OPENING_TEAMS,
   } as const;
 
@@ -742,6 +745,7 @@ describe("remembering a standalone season's settings", () => {
     expect(after.teamNames).toBe("first");
     expect(after.liveries).toBe("first");
     expect(after.engineSuppliers).toBe("first");
+    expect(after.peakTiming).toBe("random");
     expect(after.teams).toEqual(OPENING_TEAMS);
   });
 
@@ -789,5 +793,50 @@ describe("Retirement", () => {
     expect(under.retirement).toBe("random");
     expect(under.driverPool).toEqual({ ...chosen.driverPool, activeOnly: false });
     expect(settingsUnderMarket({ ...chosen, retirement: null }).retirement).toBeNull();
+  });
+});
+
+describe("Peak timing", () => {
+  it("reads a missing answer as Real, as settings from before it have", () => {
+    const { peakTiming: _dropped, ...before } = HISTORICAL_SETTINGS;
+    expect(parseRunSettings(before)).toEqual(HISTORICAL_SETTINGS);
+  });
+
+  it("accepts Random and refuses any other answer", () => {
+    const random = { ...HISTORICAL_SETTINGS, peakTiming: "random" };
+    expect(parseRunSettings(random)).toEqual(random);
+    for (const peakTiming of ["real", "late", true, 1, {}, undefined]) {
+      expect(
+        parseRunSettings({ ...HISTORICAL_SETTINGS, peakTiming }),
+        String(peakTiming),
+      ).toBeNull();
+    }
+  });
+
+  it("is in force only under the market", () => {
+    const chosen = { ...HISTORICAL_SETTINGS, peakTiming: "random" } as const;
+    expect(settingsInForce(chosen).peakTiming).toBeNull();
+    expect(settingsUnderMarket(chosen).peakTiming).toBe("random");
+    expect(seasonSettings(chosen).peakTiming).toBeNull();
+  });
+});
+
+describe("Driver career events by adaptability", () => {
+  const chosen = { ...HISTORICAL_SETTINGS, careerEvents: "adaptability" } as const;
+
+  it("is read back from saved settings", () => {
+    expect(parseRunSettings(chosen)).toEqual(chosen);
+  });
+
+  it("is in force only under the market, as the authored events outside it", () => {
+    expect(settingsInForce(chosen).careerEvents).toBeNull();
+    expect(settingsUnderMarket(chosen).careerEvents).toBe("adaptability");
+    expect(settingsUnderMarket({ ...chosen, careerEvents: "none" }).careerEvents).toBe("none");
+  });
+
+  it("races careers without their authored events", () => {
+    const pool = driverPoolOf(chosen);
+    expect(pool.some((driver) => driver.stepDown !== undefined)).toBe(false);
+    expect(pool.some((driver) => (driver.offSeasons ?? []).length > 0)).toBe(false);
   });
 });

@@ -8,7 +8,10 @@
 import { createRng, deriveSeed } from "../rng/index.js";
 import type { Rng } from "../rng/types.js";
 import { MARKET_CONSTANTS, type MarketConstants } from "./constants.js";
-import type { Contract, MarketEvent, MarketState, Seat } from "./types.js";
+import type { Careers, Contract, MarketEvent, MarketState, Seat } from "./types.js";
+
+/** Careers with nothing rolled: every driver as authored. */
+export const NO_CAREERS: Careers = { peaks: {}, events: {} };
 
 /** The stream key the market's dice are derived on (`deriveSeed`). */
 const MARKET_STREAM = "market";
@@ -23,7 +26,15 @@ export function marketRng(seed: number): Rng {
 
 /** A market with nothing in it yet, for a run starting in `since`. */
 export function emptyMarket(since: number): MarketState {
-  return { since, contracts: [], events: [], lastTeams: {}, retirementAges: {}, retired: {} };
+  return {
+    since,
+    contracts: [],
+    events: [],
+    lastTeams: {},
+    retirementAges: {},
+    retired: {},
+    careers: NO_CAREERS,
+  };
 }
 
 /** A contract's length in seasons, drawn on `contractLengthWeights`. */

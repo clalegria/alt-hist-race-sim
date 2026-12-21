@@ -12,10 +12,10 @@ The advanced era's market on each `World`; the unbuilt rest is `docs/design/era-
 - **The market is the mode, never a run setting**: on in an advanced era (`EraInputs.advanced`),
   recorded as `world.market !== null` and the recipe's `advanced`. Every rebuild of a year
   passes it on, and *Who drives where* does not apply (`settingsUnderMarket`).
-- **Stored** (`world.market`): contracts, events, and retirement's `retired`,
-  `retirementAges` (rolled once), `lastTeams` and `since`. **Derived on every rebuild**:
-  the standings (`reputations`) and the year's contracted grid (`marketSeats`).
-  `marketFrom` and `reputationsFrom` are inputs every in-place rebuild passes on.
+- **Stored** (`world.market`): contracts, events, `lastTeams`, `since`, retirement's
+  `retired` and `retirementAges` (rolled once), and the rolled `careers` (`careers.md`).
+  **Derived on every rebuild**: the standings (`reputations`) and the year's contracted grid
+  (`marketSeats`). `marketFrom` and `reputationsFrom` are inputs every rebuild passes on.
 - **Market dice are `marketRng(seed)`, retirement's `retirementRng(seed)`**, never the
   race stream. Every draw is made in id order: nudges (kept all season), renewal draws and
   patience up front, then lengths as signed; ages rolled, then give-ups after the fill.

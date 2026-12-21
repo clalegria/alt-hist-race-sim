@@ -74,6 +74,7 @@ const C: MarketConstants = {
   },
   prestige: STANDING,
   retirement: MARKET_CONSTANTS.retirement,
+  careers: MARKET_CONSTANTS.careers,
 };
 
 const SKILL: SkillOf = { driver: () => 70, team: () => 70 };

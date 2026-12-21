@@ -54,6 +54,7 @@ import {
   createRng,
   DEFAULT_RANDOMNESS_LEVEL,
   type MarketState,
+  NO_CAREERS,
   type PointsScale,
   type RaceConstants,
   type RaceEntrant,
@@ -65,6 +66,7 @@ import {
   simulateSeason,
 } from "@alt-hist/engine";
 import { create } from "zustand";
+import { openingCareers, openingMarket } from "../lib/careers.js";
 import {
   contractedLineup,
   marketSkill,
@@ -669,10 +671,21 @@ export function createWorld(
   const withChassisEdit = rerated === null ? withRatings : applyChassis(withRatings, rerated);
   const retrended = trends !== null && !isAuthoredTrends(baseline, trends) ? trends : null;
   const entered = retrended === null ? withChassisEdit : applyTrends(withChassisEdit, retrended);
+  // An advanced era's rolled careers, its first year's rolled before its first race.
+  const careers = !advanced
+    ? NO_CAREERS
+    : (marketFrom?.careers ??
+      openingCareers(
+        seed,
+        year,
+        settings,
+        entered.entries.flatMap((entry) => entry.drivers),
+        driverPoolOf(settings),
+      ));
   const rng = createRng(seed);
   const field = buildField(
     entered,
-    driverPoolOf(settings),
+    driverPoolOf(settings, careers),
     ratingMode,
     undefined,
     undefined,
@@ -775,10 +788,20 @@ export function marketInputsOf(
     mode: ERA_RATING_MODE,
     pool: world.settings.driverPool,
     retirement: world.settings.retirement,
+    careers: world.settings,
+    drivers: driverPoolOf(world.settings),
     seats: world.field.map(({ driverId, teamId }) => ({ driverId, teamId })),
     season: world.season,
     points: world.points,
-    marketFrom: world.marketFrom,
+    marketFrom:
+      world.marketFrom ??
+      openingMarket(
+        world.seed,
+        world.year,
+        world.settings,
+        world.field.map(({ driverId }) => driverId),
+        driverPoolOf(world.settings),
+      ),
     before: world.reputationsFrom ?? openingReputations(world.year, ERA_RATING_MODE),
     after: world.reputations,
     nextTeams: nextSeasonTeams(world.year, world.gridKeptFrom),
