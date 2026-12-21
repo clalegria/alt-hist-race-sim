@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Market run</title>
+<meta name="claude:search" content="A plain reader for a simulated motor racing driver market report, one season at a time. Pick a year from the list or step with the arrows, then open the sections you want: championship, contracts, events, rumours, signings. Black text on white, monospace tables that scroll sideways on a phone.">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#121212);--ink:light-dark(#111,#e8e8e8);--dim:light-dark(#666,#999);--line:light-dark(#ddd,#333);--bar:light-dark(#f4f4f4,#1c1c1c)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow-x:clip}
+header{padding:16px 16px 8px;max-width:1000px;margin:auto}
+h1{font-size:24px;line-height:1.1;margin:0}
+#sub{color:var(--dim);font-size:14px;margin:4px 0 0}
+nav{position:sticky;top:0;z-index:1;background:var(--bar);border-block:1px solid var(--line);display:flex;gap:8px;padding:8px 16px;align-items:center}
+nav select{flex:1;font:inherit;font-size:16px;height:44px;padding:0 8px;background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:6px}
+nav button{font:inherit;min-width:44px;height:44px;padding:0 10px;background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:6px}
+button:focus-visible,select:focus-visible,summary:focus-visible{outline:2px solid currentColor;outline-offset:2px}
+main{max-width:1000px;margin:auto;padding:8px 16px 48px}
+h2{font-size:20px;margin:12px 0 8px}
+details{border-bottom:1px solid var(--line)}
+summary{cursor:pointer;padding:11px 0;min-height:44px;font-weight:600}
+pre{overflow-x:auto;margin:0 0 12px;font:13px/1.45 ui-monospace,Menlo,Consolas,monospace;white-space:pre}
+#status{color:var(--dim)}
+</style>
+</head>
+<body>
+<header><h1>Market run</h1><p id="sub">Loading the report…</p></header>
+<nav><button type="button" id="prev" aria-label="Previous">‹</button><select id="pick" aria-label="Year"></select><button type="button" id="next" aria-label="Next">›</button><button type="button" id="all">Open all</button></nav>
+<main id="part"><p id="status">Loading…</p></main>
+<script>
+(() => {
+const $ = (id) => document.getElementById(id);
+const parts = [];
+let opened = new Set();
+try { opened = new Set(JSON.parse(localStorage.getItem("market-open") || "[]")); } catch {}
+const keep = () => { try { localStorage.setItem("market-open", JSON.stringify([...opened])); } catch {} };
+const nameOf = (heading) => heading.replace(/\s*\(\d+\)$/, "");
+
+function parse(text) {
+  for (const chunk of text.split("\n\n\n")) {
+    const blocks = [];
+    for (const block of chunk.split("\n\n")) {
+      const first = block.split("\n")[0];
+      // A table header after a blank line belongs to the block above.
+      if (blocks.length && /^[\s#]/.test(first)) blocks[blocks.length - 1].body += `\n\n${block}`;
+      else blocks.push({ heading: first, body: block.split("\n").slice(1).join("\n") });
+    }
+    const title = blocks[0]?.heading ?? "";
+    const year = title.match(/^==== (\d{4})/);
+    if (year) parts.push({ id: `y${year[1]}`, label: year[1], title: title.replace(/=/g, "").trim(), blocks: blocks.slice(1) });
+    else if (title.startsWith("==== The run")) parts.push({ id: "summary", label: "The run", title: title.replace(/=/g, "").trim(), blocks: blocks.slice(1) });
+    else parts.push({ id: "opening", label: "Opening", title: "Opening reputation and prestige", blocks });
+  }
+}
+
+function show(id) {
+  const index = Math.max(0, parts.findIndex((p) => p.id === id));
+  const part = parts[index];
+  $("pick").value = part.id;
+  $("prev").disabled = index === 0;
+  $("next").disabled = index === parts.length - 1;
+  const main = $("part");
+  main.textContent = "";
+  const h2 = document.createElement("h2");
+  h2.textContent = part.title;
+  main.append(h2);
+  for (const block of part.blocks) {
+    const details = document.createElement("details");
+    const summary = document.createElement("summary");
+    const pre = document.createElement("pre");
+    summary.textContent = block.heading;
+    pre.textContent = block.body;
+    details.open = opened.has(nameOf(block.heading));
+    details.addEventListener("toggle", () => {
+      opened[details.open ? "add" : "delete"](nameOf(block.heading));
+      keep();
+    });
+    details.append(summary, pre);
+    main.append(details);
+  }
+  if (location.hash.slice(1) !== part.id) history.replaceState(null, "", `#${part.id}`);
+}
+
+const step = (by) => {
+  const index = parts.findIndex((p) => p.id === $("pick").value) + by;
+  if (parts[index]) { show(parts[index].id); scrollTo(0, 0); }
+};
+$("prev").addEventListener("click", () => step(-1));
+$("next").addEventListener("click", () => step(1));
+$("pick").addEventListener("change", (e) => { show(e.target.value); scrollTo(0, 0); });
+$("all").addEventListener("click", () => {
+  const all = [...document.querySelectorAll("#part details")];
+  const open = !all.every((d) => d.open);
+  for (const d of all) d.open = open;
+});
+addEventListener("hashchange", () => show(location.hash.slice(1)));
+addEventListener("claude:export", (e) =>
+  e.detail.setRows("#part", parts.flatMap((p) => p.blocks.map((b) => ({ Part: p.title, Section: b.heading, Text: b.body })))),
+);
+
+async function load() {
+  const response = await fetch("report.txt");
+  if (!response.ok || !response.body) throw new Error(`HTTP ${response.status}`);
+  const reader = response.body.getReader();
+  const chunks = [];
+  let bytes = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    chunks.push(value);
+    bytes += value.length;
+    $("status").textContent = `Loading… ${Math.round(bytes / 1024)} KB`;
+  }
+  const text = new TextDecoder().decode(await new Blob(chunks).arrayBuffer());
+  parse(text);
+  const years = parts.filter((p) => p.id.startsWith("y"));
+  $("sub").textContent = years.length
+    ? `${years[0].title.replace(/^\d{4}/, `From ${years[0].label}`)}, to ${years[years.length - 1].label}`
+    : "";
+  $("pick").innerHTML = "";
+  for (const p of parts) {
+    const option = document.createElement("option");
+    option.value = p.id;
+    option.textContent = p.label;
+    $("pick").append(option);
+  }
+  show(location.hash.slice(1) || "summary");
+}
+load().catch((error) => { $("status").textContent = `Could not load the report (${error.message}).`; });
+})();
+</script>
+</body>
+</html>
