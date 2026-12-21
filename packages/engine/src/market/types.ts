@@ -87,8 +87,33 @@ export interface MarketState {
    * seasons, and in its first year the real ones before it (`openingMarket`).
    */
   readonly stints: Readonly<Record<string, Stint>>;
+  /**
+   * Every team each driver has raced for, by driver then team id: the real
+   * seasons before the run (`openingFormerTeams`), then the run's, each added
+   * once its season is over.
+   */
+  readonly formerTeams: Readonly<Record<string, Readonly<Record<string, FormerTeam>>>>;
   /** That year's rumours only, like `events`; whether each came true is derived (`rumourOutcome`). */
   readonly rumours: readonly Rumour[];
+  /** That year's folds only, like `rumours`: each team folding and when it said so. */
+  readonly folds: readonly Fold[];
+}
+
+/**
+ * A team racing this season that will not race the next, announcing it after
+ * `afterRace` races (the season's length: after the last). From then its
+ * contracts for next season are void (`seasonFolds`).
+ */
+export interface Fold {
+  readonly year: number;
+  readonly afterRace: number;
+  readonly teamId: string;
+}
+
+/** A team a driver has raced for: the last season he did, and the titles he won with it. */
+export interface FormerTeam {
+  readonly last: number;
+  readonly titles: number;
 }
 
 /** Seasons in a row a driver raced for one team, both ends counted. */
@@ -99,8 +124,8 @@ export interface Stint {
 }
 
 /**
- * Talk in the paddock, stamped like an event (`afterRace`), for the reader
- * only: the market never reads it. `move`: a driver linked with a team, his
+ * Talk in the paddock, stamped like an event (`afterRace`), for the reader;
+ * the market reads only a `fold`, a driver shying away from the team. `move`: a driver linked with a team, his
  * own for a new contract; `retire`: a driver said to be stopping; `fold`: a
  * team said to be in trouble; `enter`: a team said to be joining next season.
  */

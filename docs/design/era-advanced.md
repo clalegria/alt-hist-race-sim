@@ -82,7 +82,7 @@ What follows is only what stays advanced.
   a random share adaptability caps; *Peak timing*, *Real* (the default) or *Random*, moves
   each peak season and plateau. Their numbers are starting values for the author to judge.
 - **DECIDED** — **Retirement** is built (`.claude/rules/market.md`): *random*, the answer
-  the dialog opens on (step 15), or *historical*. Its numbers are starting values for the
+  the dialog opens on (step 17), or *historical*. Its numbers are starting values for the
   author to judge in the report.
 - **DECIDED** — **Teams**: *Historical*, *The first season's teams* (both built,
   `.claude/rules/teams-and-seats.md`), or an *intermediate* hybrid. Built on team lineage
@@ -144,15 +144,17 @@ What follows is only what stays advanced.
   a premium on top that falls along an S-curve over the share of the season run, below 0
   late on; each driver's patience, one draw a season, runs his clock fast or slow. The
   market ticks after every race, so short and long calendars follow one curve.
-  Retirements are announced mid-season, so their seats join the cascade; folds stay a
-  late twist. Its numbers are starting values for the author to judge in the report.
+  Retirements and most folds are announced mid-season, so their seats and drivers join the
+  cascade; a fold voids the team's contracts for next season. Its numbers are starting
+  values for the author to judge in the report.
 - **DECIDED** — Sackings stay after the last race while drivers never change mid-season:
   dropping a driver with years left on his contract, then letting him race on, makes no
   sense. Revisit if mid-season driver changes come.
 - **DECIDED** — Built (`.claude/rules/rumours.md`, `.claude/rules/market.md`): rumours of
-  moves, retirements, folds and new teams, read off what the paddock can see, for the reader
-  only; late retirement announcements and poaching as the shocks; a long-tenured driver's
-  "new challenge", tenure counting real seasons before the run. Numbers: starting values.
+  moves, retirements, folds and new teams; only fold talk, true or false, moves the market
+  (drivers shy away), the rest is for the reader; late retirement announcements and
+  poaching as the shocks; a long-tenured driver's "new challenge", tenure counting real
+  seasons before the run. Numbers: starting values.
 
 ## 7. Unemployment and talent supply
 
@@ -174,6 +176,14 @@ What follows is only what stays advanced.
 - **OPEN** — Supply capacity (customer teams per engine), manufacturer preferences
   (prestige, payment), manufacturers entering and leaving across eras. Whether a works team
   stays inferred from matching names, as today, or gets an authored field.
+- **PROPOSED** — A team leans toward drivers of its own nationality, both when hiring and
+  when renewing.
+- **PROPOSED** — **Junior partnerships.** A junior team (Toro Rosso, AlphaTauri, Racing
+  Bulls under Red Bull) leans toward young drivers and holds its rookies on long contracts;
+  its senior team leans toward promoting from it, and other top teams away from hiring out
+  of it. Haas with Ferrari is a looser case: the same leanings, each weaker.
+- **OPEN** — Which other junior partnerships existed across 1950–2026 (to research; these
+  two are thought to be the main ones), and whether a partnership is authored per season.
 
 ## 9. Pre-season testing
 
@@ -239,12 +249,16 @@ What follows is only what stays advanced.
 7. The retirement setting and involuntary retirement. Built.
 8. The careers setting and `adaptability`. Built.
 9. Rumours and late-season shocks. Built.
-10. Pre-season testing, its clues in the report.
-11. The engine market and works-team locks.
-12. The intermediate grid mode.
-13. Rookie supply.
-14. The multi-season dominance harness.
-15. The UI (§12): the next-season grid, the event feed, the settings in the run settings
+10. Market balance: the top seat, buy-outs by quality, rookie ages, returns, prestige
+    following the car, rumours from close talks. Built.
+11. Market balance, part two: the nationality lean and junior partnerships (§8), starting
+    with the research into which partnerships existed when.
+12. Pre-season testing, its clues in the report.
+13. The engine market and works-team locks.
+14. The intermediate grid mode.
+15. Rookie supply.
+16. The multi-season dominance harness.
+17. The UI (§12): the next-season grid, the event feed, the settings in the run settings
     dialog, testing as a step in the reveal; `era-advanced` turned on in `lib/modes.ts`.
     Last, the career records reach the existing screens (the era's champions, `era-basic`
     included). Then the branch merges into `main`.

@@ -212,6 +212,7 @@ describe("marketYearReport", () => {
     prestige: 40,
     bonus: 0,
     penalty: 0,
+    youth: 0,
     teamBar: null,
     driverBar: null,
     passedOver: null,
@@ -651,6 +652,7 @@ describe("marketYearReport: rumours and shocks", () => {
     prestige: 40,
     bonus: 0,
     penalty: 0,
+    youth: 0,
     teamBar: 30,
     driverBar: 30,
     passedOver: null,
@@ -756,5 +758,61 @@ describe("marketYearReport: rumours and shocks", () => {
       /Retirement kept quiet until after the last race \(2\)\nDriver y1, Driver y2/,
     );
     expect(text).toMatch(/After race 1\s+Bought out of\s+Driver b\s+Team t2 1990/);
+  });
+
+  describe("teams folding", () => {
+    const fold = (teamId: string, afterRace: number) => ({ year: 1990, afterRace, teamId });
+    const talk = (teamId: string, afterRace: number): Rumour => ({
+      kind: "fold",
+      year: 1990,
+      afterRace,
+      teamId,
+    });
+    const last = CHAMPIONSHIP.rounds.length;
+    const withFolds = (
+      folds: ReturnType<typeof fold>[],
+      rumours: Rumour[],
+      events: MarketEvent[],
+    ) => report({ market: { ...emptyMarket(1990), folds, rumours, events } });
+
+    it("says None when no team folded", () => {
+      expect(report({})).toMatch(/Teams folding \(0\)\n.*\nNone/);
+    });
+
+    it("leaves the section out of a year with no next season", () => {
+      expect(report({ turns: null })).not.toContain("Teams folding");
+    });
+
+    it("lists a fold with when it said so, its talk first and the drivers it freed", () => {
+      const text = withFolds(
+        [fold("t2", 1)],
+        [talk("t2", 0)],
+        [event("released", "b", "t2", 1), event("released", "z", "t2", 1)],
+      );
+      expect(text).toMatch(/Teams folding \(1\)/);
+      expect(text).toMatch(
+        /After race 1\s+Team t2 1990\s+talked of before race 1\s+freed Driver b, Driver z/,
+      );
+    });
+
+    it("says no talk first, and the season's end for a late fold", () => {
+      const text = withFolds([fold("t2", last)], [], [event("released", "b", "t2", last)]);
+      expect(text).toMatch(/At the season's end\s+Team t2 1990\s+no talk first\s+freed Driver b/);
+    });
+
+    it("says nobody under contract when it freed no one, reading only its own team's talk and releases", () => {
+      const text = withFolds(
+        [fold("t2", 1)],
+        [talk("t1", 0)],
+        [event("released", "a", "t1", 1), event("released", "c", "t2", 2)],
+      );
+      expect(text).toMatch(/After race 1\s+Team t2 1990\s+no talk first\s+nobody under contract/);
+      expect(text).not.toContain("freed");
+    });
+
+    it("lists folds in the order they were announced", () => {
+      const text = withFolds([fold("t2", 2), fold("t1", 1)], [], []);
+      expect(text.indexOf("Team t1 1990")).toBeLessThan(text.indexOf("Team t2 1990"));
+    });
   });
 });

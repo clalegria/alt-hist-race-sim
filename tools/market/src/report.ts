@@ -413,7 +413,7 @@ function rumoursReport(entry: MarketYear, names: Names): string[] {
     }
   };
   const rows = market.rumours.map((rumour) => {
-    const outcome = rumourOutcome(rumour, market.events, rounds, nextTeams);
+    const outcome = rumourOutcome(rumour, market.events, rounds, nextTeams, market.folds);
     const when =
       outcome.afterRace >= rounds ? "at the season's end" : `after race ${outcome.afterRace}`;
     return [
@@ -424,13 +424,14 @@ function rumoursReport(entry: MarketYear, names: Names): string[] {
   });
   return [
     `Rumours (${rows.length})`,
-    "Talk read off what the paddock can see: turned-down offers, top teams' approaches, age, a poor season. The market never reads it.",
+    "Talk read off what the paddock can see: turned-down offers, top teams' approaches, age, a team in trouble. The market reads only talk of a fold: drivers shy away from that team.",
     ...(rows.length === 0 ? ["None"] : columns([["When", "Who", "Said", "How it ended"], ...rows])),
   ];
 }
 
 /**
- * The year's shocks: drivers bought out of a contract during the season,
+ * The year's shocks: teams folding, when each said so, any talk before and
+ * the drivers whose contracts for next season it voided; drivers bought out of a contract during the season,
  * drivers long at a team who wanted a new challenge and where they went, and
  * retirements kept quiet until after the last race.
  */
@@ -461,7 +462,36 @@ function shocksReport(entry: MarketYear, names: Names): string[] {
     ];
   });
   const late = turns.lateRetirements.map(driver).sort((a, b) => a.localeCompare(b));
+  const rounds = entry.championship.rounds.length;
+  const folds = [...market.folds]
+    .sort((x, y) => x.afterRace - y.afterRace)
+    .map((fold) => {
+      const talk = market.rumours.find(
+        (rumour) => rumour.kind === "fold" && rumour.teamId === fold.teamId,
+      );
+      const freed = market.events
+        .filter(
+          (event) =>
+            event.year === year &&
+            event.kind === "released" &&
+            event.teamId === fold.teamId &&
+            event.afterRace === fold.afterRace,
+        )
+        .map((event) => driver(event.driverId));
+      return [
+        fold.afterRace >= rounds ? "At the season's end" : whenInSeason(fold.afterRace),
+        team(fold.teamId),
+        talk === undefined
+          ? "no talk first"
+          : `talked of ${whenInSeason(talk.afterRace).toLowerCase()}`,
+        freed.length === 0 ? "nobody under contract" : `freed ${freed.join(", ")}`,
+      ];
+    });
   return [
+    `Teams folding (${folds.length})`,
+    "A team not racing next season says so; from then its contracts for next season are void.",
+    ...(folds.length === 0 ? ["None"] : columns(folds)),
+    "",
     `Bought out of a contract (${poached.length})`,
     "A top team buying a driver out of his contract with a clearly smaller one; he races this season out for it.",
     ...(poached.length === 0 ? ["None"] : columns(poached)),
@@ -532,7 +562,7 @@ function endOfSeasonReport(
       driver(pick.driverId),
       figure(pick.reputation),
       pick.bonus === 0 ? "" : figure(pick.bonus, true),
-      pick.penalty === 0 ? "" : figure(-pick.penalty, true),
+      pick.penalty + pick.youth === 0 ? "" : figure(-(pick.penalty + pick.youth), true),
       pick.passedOver === null ? "" : driver(pick.passedOver),
     ]);
   const sackings = end.sackings.map((sacking) => [
@@ -562,7 +592,7 @@ function endOfSeasonReport(
     ...columns([["#", "Team", "Prestige", "Nudge", "Order by"], ...order]),
     "",
     `End of season: forced fill (${picks.length})`,
-    "Every bar is down: each team fills all its seats left before the next signs. Bonus and penalty: what it added for its own driver, and took off for disappointing it.",
+    "Every bar is down: each team fills all its seats left before the next signs. Bonus and penalty: what it added for its own driver, and took off for disappointing it or for a rookie young for his era.",
     ...(picks.length === 0
       ? ["None"]
       : columns([["Team", "Signed", "Reputation", "Bonus", "Penalty", "Passed over"], ...picks])),

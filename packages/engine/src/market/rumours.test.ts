@@ -15,9 +15,8 @@ function fixed(value: number): Rng {
 /** Our own values throughout: every chance off, retirement eras of our own. */
 const OFF: RumourConstants = {
   talkOdds: 0,
+  talkRange: 10,
   retirementOdds: 0,
-  foldTeams: 2,
-  foldOdds: 0,
   entryOdds: 0,
   earlyShare: 0.4,
 };
@@ -55,7 +54,7 @@ function inputs(over: Partial<RumourInputs> = {}): RumourInputs {
 function tick(
   afterRace: number,
   refusals: readonly { driverId: string; teamId: string }[] = [],
-  approaches: readonly { driverId: string; teamId: string }[] = [],
+  approaches: readonly { driverId: string; teamId: string; odds?: number }[] = [],
 ): TickLog {
   return {
     afterRace,
@@ -63,7 +62,7 @@ function tick(
     driverPremium: 0,
     unsigned: 0,
     refusals: refusals.map((r) => ({ ...r, prestige: 0, bar: 0 })),
-    approaches,
+    approaches: approaches.map((a) => ({ odds: 1, ...a })),
   };
 }
 
@@ -137,10 +136,7 @@ describe("seasonRumours: talk", () => {
 
   it("makes no rumour at all with every chance at 0, whatever the draw", () => {
     const everything = inputs({
-      teams: [
-        { teamId: "a", prestige: 10 },
-        { teamId: "b", prestige: 20 },
-      ],
+      teams: [{ teamId: "a" }, { teamId: "b" }],
       nextTeams: ["a", "new"],
       drivers: [{ driverId: "old", birthYear: 1950, age: 90 }],
     });
@@ -185,27 +181,8 @@ describe("seasonRumours: retirement", () => {
   });
 });
 
-describe("seasonRumours: folds and entries", () => {
-  const teams = [
-    { teamId: "mid", prestige: 50 },
-    { teamId: "top", prestige: 90 },
-    { teamId: "low", prestige: 10 },
-    { teamId: "lower", prestige: 5 },
-  ];
-
-  it("rumours a fold only for the foldTeams least prestigious teams", () => {
-    for (const foldTeams of [0, 1, 2, 3]) {
-      const rumours = run([], { teams }, fixed(0.5), config({ foldTeams, foldOdds: 1 }));
-      const expected = [...teams]
-        .sort((a, b) => a.prestige - b.prestige)
-        .slice(0, foldTeams)
-        .map((t) => t.teamId)
-        .sort();
-      const folded = rumours.map((r) => ("teamId" in r ? r.teamId : "")).sort();
-      expect(folded).toEqual(expected);
-      expect(rumours.every((r) => r.kind === "fold")).toBe(true);
-    }
-  });
+describe("seasonRumours: entries", () => {
+  const teams = [{ teamId: "mid" }, { teamId: "top" }, { teamId: "low" }, { teamId: "lower" }];
 
   it("rumours an entry only for a team in next season's teams and not this season's", () => {
     const rumours = run(
@@ -236,19 +213,16 @@ describe("seasonRumours: folds and entries", () => {
 
 describe("seasonRumours: when they surface", () => {
   const busy = {
-    teams: [
-      { teamId: "a", prestige: 10 },
-      { teamId: "b", prestige: 20 },
-    ],
+    teams: [{ teamId: "a" }, { teamId: "b" }],
     nextTeams: ["a", "b", "new"],
     drivers: [
       { driverId: "x", birthYear: 1950, age: 50 },
       { driverId: "y", birthYear: 1950, age: 50 },
     ],
   };
-  const all = { retirementOdds: 1, foldOdds: 1, entryOdds: 1, talkOdds: 1 };
+  const all = { retirementOdds: 1, entryOdds: 1, talkOdds: 1 };
 
-  it("stamps retirement, fold and entry rumours within 1 and the early share, never the last race", () => {
+  it("stamps retirement and entry rumours within 1 and the early share, never the last race", () => {
     for (const earlyShare of [0.2, 0.4, 1]) {
       for (const rounds of [2, 5, 10, 24]) {
         const last = Math.min(Math.floor(earlyShare * rounds), rounds - 1);
@@ -456,6 +430,30 @@ describe("rumourOutcome", () => {
       expect(outcome(fold, noise, ["top"]).cameTrue).toBe(true);
       expect(outcome(enter, noise, ["top"]).cameTrue).toBe(false);
     });
+
+    describe("with the year's folds", () => {
+      const folds = [{ year: YEAR, afterRace: 4, teamId: "low" }];
+      const withFolds = (rumour: Rumour, nextTeams: string[], list = folds) =>
+        rumourOutcome(rumour, [], ROUNDS, nextTeams, list);
+
+      it("comes true at the race the team announced after, not the season's end", () => {
+        expect(withFolds(fold, ["top"])).toEqual({ cameTrue: true, afterRace: 4 });
+      });
+
+      it("fizzles at the season's end for a team that does not fold", () => {
+        const talk: Rumour = { kind: "fold", year: YEAR, afterRace: 2, teamId: "top" };
+        expect(withFolds(talk, ["top"])).toEqual({ cameTrue: false, afterRace: ROUNDS });
+      });
+
+      it("matches a fold on the year as well as the team", () => {
+        const other = [{ year: YEAR - 1, afterRace: 4, teamId: "low" }];
+        expect(withFolds(fold, ["top"], other)).toEqual({ cameTrue: true, afterRace: ROUNDS });
+        expect(withFolds(fold, ["top", "low"], other)).toEqual({
+          cameTrue: false,
+          afterRace: ROUNDS,
+        });
+      });
+    });
   });
 });
 
@@ -513,5 +511,89 @@ describe("seasonRumours: talk that is already news", () => {
       [signing("signed", "a", "t2", 3)],
     );
     expect(rumours.map((r) => r.afterRace)).toEqual([5]);
+  });
+});
+
+describe("seasonRumours: talk follows how close the deal came", () => {
+  const RANGE = 10;
+  const ODDS = 0.8;
+  const BUYOUT = 0.5;
+  const constants = (): MarketConstants => {
+    const base = config({ talkOdds: ODDS, talkRange: RANGE });
+    return { ...base, poaching: { ...base.poaching, odds: BUYOUT } };
+  };
+  const refused = (short: number): TickLog => ({
+    ...tick(3),
+    refusals: [{ driverId: "ace", teamId: "big", prestige: 50, bar: 50 + short }],
+  });
+  const approached = (odds: number): TickLog => ({
+    ...tick(3),
+    approaches: [{ driverId: "ace", teamId: "big", odds }],
+  });
+  const counted = () => {
+    let draws = 0;
+    const rng = createRngFromSource({
+      next: () => {
+        draws += 1;
+        return 0.5;
+      },
+      getState: () => [0, 0, 0, 0],
+    });
+    return { rng, draws: () => draws };
+  };
+  const talked = (ticks: TickLog[], draw: number) =>
+    run(ticks, {}, fixed(draw), constants()).length;
+
+  it("talks at the full chance for an offer turned down by no margin", () => {
+    expect(talked([refused(0)], ODDS - 0.01)).toBe(1);
+    expect(talked([refused(0)], ODDS + 0.01)).toBe(0);
+  });
+
+  it("talks less the further short of his bar the offer fell, in proportion to the range", () => {
+    const chance = (short: number) => ODDS * (1 - short / RANGE);
+    for (const short of [2, 5, 8]) {
+      expect(talked([refused(short)], chance(short) - 0.01)).toBe(1);
+      expect(talked([refused(short)], chance(short) + 0.01)).toBe(0);
+    }
+  });
+
+  it("never talks when the offer fell the whole range short or more, drawing nothing", () => {
+    for (const short of [RANGE, RANGE * 3]) {
+      const { rng, draws } = counted();
+      expect(run([refused(short)], {}, rng, constants())).toEqual([]);
+      expect(draws()).toBe(0);
+      expect(talked([refused(short)], 0)).toBe(0);
+    }
+  });
+
+  it("talks about an approach in proportion to its buy-out odds over the best", () => {
+    const chance = (odds: number) => ODDS * (odds / BUYOUT);
+    for (const odds of [BUYOUT / 4, BUYOUT / 2]) {
+      expect(talked([approached(odds)], chance(odds) - 0.01)).toBe(1);
+      expect(talked([approached(odds)], chance(odds) + 0.01)).toBe(0);
+    }
+  });
+
+  it("talks at no more than the full chance, whatever the odds", () => {
+    expect(talked([approached(BUYOUT)], ODDS - 0.01)).toBe(1);
+    expect(talked([approached(BUYOUT * 5)], ODDS + 0.01)).toBe(0);
+  });
+
+  it("draws nothing and says nothing for an approach with no chance, or with buy-outs off", () => {
+    const { rng, draws } = counted();
+    expect(run([approached(0)], {}, rng, constants())).toEqual([]);
+    const off = { ...constants(), poaching: { ...constants().poaching, odds: 0 } };
+    expect(run([approached(0.4)], {}, rng, off)).toEqual([]);
+    expect(draws()).toBe(0);
+    expect(run([approached(0.4)], {}, fixed(0), off)).toEqual([]);
+  });
+
+  it("talks about a nearer deal at least as often as a further one, for every draw", () => {
+    for (let draw = 0; draw < 1; draw += 0.05) {
+      expect(talked([refused(2)], draw)).toBeGreaterThanOrEqual(talked([refused(6)], draw));
+      expect(talked([approached(0.4)], draw)).toBeGreaterThanOrEqual(
+        talked([approached(0.1)], draw),
+      );
+    }
   });
 });

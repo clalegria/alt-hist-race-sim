@@ -17,6 +17,7 @@ import {
   seasonReputations,
   standingOf,
   type TeammateFigures,
+  teamConfidence,
 } from "./reputation.js";
 
 // Made-up constants, so the rules are tested and no authored value is.
@@ -48,15 +49,24 @@ const C: MarketConstants = {
     retirementShare: 0.5,
     lateRetirementOdds: 0,
   },
-  poaching: { topTeams: 3, gap: 15, premium: 5, odds: 0 },
+  poaching: { topTeams: 3, gap: 15, premium: 5, qualityFrom: 0, qualityFull: 20, odds: 0 },
   newChallenge: { from: 5, odds: 0, perSeason: 0, discount: 10 },
+  rookieAge: { eras: [{ from: 1950, age: 25 }], weight: 0, steepness: 2 },
+  returns: { reluctance: 0, titleReluctance: 0, keep: 1 },
   rumours: {
     talkOdds: 0,
+    talkRange: 10,
     retirementOdds: 0,
-    foldTeams: 0,
-    foldOdds: 0,
     entryOdds: 0,
     earlyShare: 0.4,
+  },
+  folds: {
+    announceShare: 0.75,
+    lateOdds: 0,
+    rumourOdds: 0,
+    falseRumours: [{ from: 1950, perSeason: 0 }],
+    falloff: 0.5,
+    reluctance: 0,
   },
   reputation: STANDING,
   duels: {
@@ -73,7 +83,7 @@ const C: MarketConstants = {
   // No lift here, so the other rules are tested on their own; "rookies" sets one.
   rookies: { boost: 0, cushion: 0, floorShare: 0.4, secondSeason: 0.5 },
   headToHead: { race: 0.6, qualifying: 0.4, points: 0.25 },
-  inSeason: { steepness: 2, sealedTitleShare: 0.5 },
+  inSeason: { steepness: 2, sealedTitleShare: 0.5, teamClock: 1 },
   disappointment: {
     expectationScale: 10,
     teammateWeight: 50,
@@ -759,5 +769,85 @@ describe("a run's duels between scoreless team-mates", () => {
     };
     const moved = after(season(scoreless, { teammates: [qualifyingOnly] }));
     expect(moved.drivers.a?.duels ?? 0).toBeGreaterThan(moved.drivers.b?.duels ?? 0);
+  });
+});
+
+describe("teamConfidence", () => {
+  const rounds = 20;
+  const clock = (teamClock: number) => ({ ...C.inSeason, teamClock });
+
+  it("runs from 0 before the first race to 1 once every round has run", () => {
+    expect(teamConfidence(0, rounds, clock(2))).toBe(0);
+    expect(teamConfidence(rounds, rounds, clock(2))).toBe(1);
+  });
+
+  it("is a driver's confidence at a clock of 1", () => {
+    for (let run = 0; run <= rounds; run += 1) {
+      expect(teamConfidence(run, rounds, clock(1))).toBeCloseTo(
+        seasonConfidence(run, rounds, clock(1)),
+      );
+    }
+  });
+
+  it("is a driver's confidence on a clock that many times as fast", () => {
+    for (let run = 0; run <= rounds / 2; run += 1) {
+      expect(teamConfidence(run, rounds, clock(2))).toBeCloseTo(
+        seasonConfidence(run * 2, rounds, clock(2)),
+      );
+    }
+  });
+
+  it("is full once the clock has run every round, before the season has", () => {
+    expect(teamConfidence(rounds / 2, rounds, clock(2))).toBe(1);
+    expect(teamConfidence(rounds / 2 + 1, rounds, clock(2))).toBe(1);
+  });
+
+  it("is never under a driver's, and rises with every race up to full", () => {
+    let last = -1;
+    for (let run = 0; run <= rounds; run += 1) {
+      const team = teamConfidence(run, rounds, clock(1.5));
+      expect(team).toBeGreaterThanOrEqual(seasonConfidence(run, rounds, clock(1.5)) - 1e-12);
+      expect(team).toBeGreaterThanOrEqual(last);
+      last = team;
+    }
+  });
+});
+
+describe("reputation so far: a team's results run ahead of its titles and the drivers", () => {
+  const before = after(
+    season(
+      { a: figures({ wins: 5, points: 60 }) },
+      { teams: { top: figures({ titles: 1, wins: 8, starts: 20, points: 90 }) } },
+    ),
+  );
+  const next = season(
+    { a: figures({ points: 5 }) },
+    { teams: { top: figures({ starts: 20, points: 5 }) } },
+  );
+  const at = (confidence: number, teamResults?: number) =>
+    seasonReputations(before, next, SKILL, C, confidence, teamResults);
+  const team = (reps: Reputations) => reps.teams.top ?? newcomer(0, STANDING);
+
+  it("moves the team's results by its own confidence, not the season's", () => {
+    expect(team(at(0, 1)).results).toBeCloseTo(team(at(1)).results);
+    expect(team(at(0, 0.5)).results).toBeCloseTo(team(at(0.5)).results);
+    expect(team(at(0, 0)).results).toBeCloseTo(team(before).results);
+    expect(team(at(0, 1)).results).not.toBeCloseTo(team(before).results);
+  });
+
+  it("fades its titles by the season's confidence all the same", () => {
+    expect(team(at(0, 1)).titles).toBeCloseTo(team(before).titles);
+    expect(team(at(0.5, 1)).titles).toBeCloseTo(team(at(0.5)).titles);
+    expect(team(at(1, 1)).titles).toBeLessThan(team(at(0, 1)).titles);
+  });
+
+  it("leaves a driver's standing to the season's confidence", () => {
+    for (const teamResults of [0, 0.3, 1]) {
+      expect(at(0.4, teamResults).drivers).toEqual(at(0.4).drivers);
+    }
+  });
+
+  it("defaults to the season's confidence", () => {
+    expect(at(0.4)).toEqual(at(0.4, 0.4));
   });
 });

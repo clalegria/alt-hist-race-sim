@@ -12,6 +12,8 @@ export {
   type CareerConstants,
   type DisappointmentConstants,
   type DuelConstants,
+  type FoldConstants,
+  type FoldEra,
   type HeadToHeadConstants,
   type InSeasonConstants,
   MARKET_CONSTANTS,
@@ -21,6 +23,9 @@ export {
   type ReservationConstants,
   type RetirementConstants,
   type RetirementEra,
+  type ReturnConstants,
+  type RookieAgeConstants,
+  type RookieAgeEra,
   type RookieConstants,
   type RumourConstants,
   type ScaleConstants,
@@ -35,6 +40,13 @@ export {
   expectedShare,
   sackOdds,
 } from "./disappointment.js";
+export {
+  type FoldInputs,
+  falseFoldRumours,
+  foldRng,
+  type SeasonFolds,
+  seasonFolds,
+} from "./folds.js";
 export {
   contractLength,
   contractOf,
@@ -64,6 +76,7 @@ export {
   seasonReputations,
   standingOf,
   type TeammateFigures,
+  teamConfidence,
 } from "./reputation.js";
 export {
   type GiveUpInputs,
@@ -83,6 +96,7 @@ export {
 } from "./rumours.js";
 export {
   type Approach,
+  buyoutOdds,
   challengeOdds,
   type MarketReading,
   type MarketTeam,
@@ -92,6 +106,9 @@ export {
   premium,
   type Refusal,
   renewalBonus,
+  returnReluctance,
+  rookieAgeOf,
+  rookiePenalty,
   type Sacking,
   type SeasonMarket,
   type SeasonMarketInputs,
@@ -102,6 +119,8 @@ export {
 export type {
   Careers,
   Contract,
+  Fold,
+  FormerTeam,
   MarketEvent,
   MarketState,
   RetirementReason,

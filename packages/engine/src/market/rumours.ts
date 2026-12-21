@@ -2,12 +2,12 @@
  * Rumours: talk in the paddock about next season, for the reader only
  * (`docs/design/era-advanced.md` §6). Each is read off what the paddock can
  * see, never off what will happen: an offer turned down, a top team's
- * approach, a driver's age, a team low in the prestige order. So one comes
- * true or fizzles for the reasons a real one does, and a fold or retirement
- * nobody saw coming lands as a shock.
+ * approach, a driver's age, a team new next season. So one comes true or
+ * fizzles for the reasons a real one does, and a retirement nobody saw coming
+ * lands as a shock. Talk of a fold is drawn with the folds (`seasonFolds`).
  *
  * On a stream of its own (`rumourRng`) and never read by the market, so
- * rumours change no signing. Pure: the season's market and plain figures in,
+ * these rumours change no signing. Pure: the season's market and plain figures in,
  * the year's rumours out; whether each came true is derived, never stored.
  */
 
@@ -16,7 +16,7 @@ import type { Rng } from "../rng/types.js";
 import { MARKET_CONSTANTS, type MarketConstants } from "./constants.js";
 import { type RetirementCandidate, retirementEra } from "./retirement.js";
 import type { SeasonMarket } from "./seasonMarket.js";
-import type { MarketEvent, Rumour } from "./types.js";
+import type { Fold, MarketEvent, Rumour } from "./types.js";
 
 /** The stream key rumours' dice are derived on (`deriveSeed`). */
 const RUMOUR_STREAM = "rumours";
@@ -31,8 +31,8 @@ export interface RumourInputs {
   readonly year: number;
   /** How many races the season runs. */
   readonly afterRace: number;
-  /** The season's teams, with their prestige as it opened, 1-100. */
-  readonly teams: readonly { readonly teamId: string; readonly prestige: number }[];
+  /** The season's teams. */
+  readonly teams: readonly { readonly teamId: string }[];
   /** Next season's teams. */
   readonly nextTeams: readonly string[];
   /** The season's drivers, with their age this season. */
@@ -45,13 +45,14 @@ function byId(a: string, b: string): number {
 
 /**
  * The year's rumours, in the order they surface. In turn, each drawn at its
- * chance: talks, once a driver and team a season, at the tick a team's offer
- * was turned down or a top team's approach was made, in the order the ticks
- * logged them, never for a driver who signs anywhere at that tick (news, not
+ * chance, a chance of 0 drawing nothing: talks, once a driver and team a
+ * season, at the tick a team's offer was turned down or a top team's
+ * approach was made, in the order the ticks logged them, likelier the
+ * nearer the offer came to his bar (`talkRange`) or the likelier he looked
+ * to be bought out (the approach's odds), never for a driver who signs anywhere at that tick (news, not
  * talk), and drawing nothing for him; then, at a race drawn up to `earlyShare` of the season, in id
  * order, a driver at or past his era's youngest retirement age said to be
- * stopping, one of the `foldTeams` least prestigious teams said to be in
- * trouble, and a team new next season said to be entering.
+ * stopping, and a team new next season said to be entering.
  */
 export function seasonRumours(
   turns: Pick<SeasonMarket, "ticks" | "market">,
@@ -71,14 +72,28 @@ export function seasonRumours(
       .map((event) => `${event.driverId}|${event.afterRace}`),
   );
   const talked = new Set<string>();
+  const { poaching } = constants;
   for (const tick of turns.ticks) {
-    for (const { driverId, teamId } of [...tick.refusals, ...tick.approaches]) {
+    const talks = [
+      ...tick.refusals.map(({ driverId, teamId, prestige, bar }) => ({
+        driverId,
+        teamId,
+        closeness: Math.max(0, 1 - (bar - prestige) / odds.talkRange),
+      })),
+      ...tick.approaches.map(({ driverId, teamId, odds: buyout }) => ({
+        driverId,
+        teamId,
+        closeness: poaching.odds > 0 ? buyout / poaching.odds : 0,
+      })),
+    ];
+    for (const { driverId, teamId, closeness } of talks) {
       const pair = `${driverId}|${teamId}`;
       if (talked.has(pair) || signedAt.has(`${driverId}|${tick.afterRace}`)) {
         continue;
       }
       talked.add(pair);
-      if (rng.next() < odds.talkOdds) {
+      const chance = odds.talkOdds * Math.min(1, closeness);
+      if (chance > 0 && rng.next() < chance) {
         rumours.push({ kind: "move", year, afterRace: tick.afterRace, driverId, teamId });
       }
     }
@@ -93,16 +108,6 @@ export function seasonRumours(
   for (const driverId of veterans) {
     if (rng.next() < odds.retirementOdds) {
       rumours.push({ kind: "retire", year, afterRace: early(), driverId });
-    }
-  }
-  const strugglers = [...inputs.teams]
-    .sort((a, b) => a.prestige - b.prestige || byId(a.teamId, b.teamId))
-    .slice(0, odds.foldTeams)
-    .map(({ teamId }) => teamId)
-    .sort(byId);
-  for (const teamId of strugglers) {
-    if (rng.next() < odds.foldOdds) {
-      rumours.push({ kind: "fold", year, afterRace: early(), teamId });
     }
   }
   const racing = new Set(inputs.teams.map(({ teamId }) => teamId));
@@ -123,21 +128,29 @@ export interface RumourOutcome {
 
 /**
  * How `rumour` ended, read off its year's market `events`, the year's race
- * count `rounds` and next season's teams. A move comes true if the driver
+ * count `rounds`, next season's teams and the year's `folds`. A move comes true if the driver
  * signs with the team at or after it, whenever that is; else it fizzles at
  * his first signing or retirement from then on, or at the season's end. A
  * retirement comes true when it is announced, else fizzles at the end; a
- * fold or an entry is settled at the end.
+ * fold comes true when the team announces it, else fizzles at the end, and an
+ * entry is settled at the end.
  */
 export function rumourOutcome(
   rumour: Rumour,
   events: readonly MarketEvent[],
   rounds: number,
   nextTeams: readonly string[],
+  folds: readonly Fold[] = [],
 ): RumourOutcome {
   if (!("driverId" in rumour)) {
     const races = nextTeams.includes(rumour.teamId);
-    return { cameTrue: rumour.kind === "fold" ? !races : races, afterRace: rounds };
+    if (rumour.kind === "enter") {
+      return { cameTrue: races, afterRace: rounds };
+    }
+    const fold = folds.find((f) => f.year === rumour.year && f.teamId === rumour.teamId);
+    return fold === undefined
+      ? { cameTrue: !races, afterRace: rounds }
+      : { cameTrue: true, afterRace: fold.afterRace };
   }
   const { driverId } = rumour;
   const later = events

@@ -182,6 +182,19 @@ export function seasonConfidence(
 }
 
 /**
+ * How much of a season's change counts towards a team's results part once
+ * `racesRun` of its `rounds` are run: a driver's confidence on a clock
+ * `teamClock` times as fast, so this season shows sooner in prestige.
+ */
+export function teamConfidence(
+  racesRun: number,
+  rounds: number,
+  constants: InSeasonConstants = MARKET_CONSTANTS.inSeason,
+): number {
+  return seasonConfidence(Math.min(rounds, racesRun * constants.teamClock), rounds, constants);
+}
+
+/**
  * The share of a title a championship leader carries mid-season: the
  * unsealed part by the confidence, and the sealed part once nobody can catch
  * them. A whole title once the season has run.
@@ -333,6 +346,7 @@ function afterSeason(
   pointsShare: number,
   confidence: number,
   constants: StandingConstants,
+  resultsConfidence = confidence,
 ): Standing {
   const won = figures?.titles ?? 0;
   const titles =
@@ -344,7 +358,7 @@ function afterSeason(
   }
   const seasons = standing.seasons + (figures.starts > 0 ? 1 : 0);
   const worth = seasonWorth(figures, share, perRace, pointsShare, constants);
-  const pull = constants.resultsPull * share * confidence;
+  const pull = constants.resultsPull * share * resultsConfidence;
   return {
     ...standing,
     titles,
@@ -555,8 +569,10 @@ function lifted(change: number, lift: number, constants: RookieConstants): numbe
  *
  * A season still running passes its races so far and a `confidence` below 1
  * (`seasonConfidence`): every change the season makes, fades included,
- * counts by it, and its leaders carry a provisional share of a title. This
- * is reputation so far, a preview read on the way, never a checkpoint.
+ * counts by it, and its leaders carry a provisional share of a title; a
+ * team's results part moves by `teamResults` (`teamConfidence`), the rest of it by
+ * `confidence`. This is reputation so far, a preview read on the way, never a
+ * checkpoint.
  */
 export function seasonReputations(
   before: Reputations,
@@ -564,6 +580,7 @@ export function seasonReputations(
   skill: SkillOf,
   constants: MarketConstants = MARKET_CONSTANTS,
   confidence = 1,
+  teamResults = confidence,
 ): Reputations {
   const races = racesIn(season);
   const driverPoints = totalPoints(season.drivers);
@@ -631,6 +648,7 @@ export function seasonReputations(
       pointsShare,
       confidence,
       constants.prestige,
+      teamResults,
     );
   }
   return { drivers, teams };

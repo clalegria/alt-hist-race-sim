@@ -204,6 +204,14 @@ export interface InSeasonConstants {
    * 0-1; the leader carries the rest by the confidence.
    */
   readonly sealedTitleShare: number;
+  /**
+   * How much faster a team's season clock runs than a driver's, 1 or more:
+   * its prestige so far reads the confidence as if this many times the races
+   * had run, capped at the whole season, so a team's current car shows in its
+   * prestige by the signing ticks. Only its results part; titles fade as a
+   * driver's do. A starting value for the author to judge; not fitted.
+   */
+  readonly teamClock: number;
 }
 
 /**
@@ -285,8 +293,55 @@ export interface PoachingConstants {
   readonly gap: number;
   /** What a team asks on top of its bar, in reputation points, for a driver it must buy out. */
   readonly premium: number;
-  /** The chance, 0-1, that a driver's contract can be bought out this season: one draw a season. */
+  /**
+   * How far, in reputation points 1-100, a driver must stand above the best
+   * free driver the team could sign instead before his contract can be bought
+   * out at all, and the gap at which the odds reach `odds`, rising in a
+   * straight line between (`buyoutOdds`). One draw a driver a season.
+   */
+  readonly qualityFrom: number;
+  readonly qualityFull: number;
+  /** The highest chance, 0-1, that a contract can be bought out. */
   readonly odds: number;
+}
+
+/** One era's usual rookie age, for the drivers who would debut from `from` on. */
+export interface RookieAgeEra {
+  readonly from: number;
+  readonly age: number;
+}
+
+/**
+ * How much less a team wants a driver who has never started a race and is
+ * younger than his era's usual rookie age (`seasonMarket.ts`): its score
+ * for him loses `weight × (years under)^steepness` reputation points, so a
+ * year or two under costs little and a prodigy a lot. Starting values for the
+ * author to judge in the report; none is fitted.
+ */
+export interface RookieAgeConstants {
+  /**
+   * The eras, earliest first; a year before the first reads the first. Each
+   * age is the median real debut age of the drivers whose debut season
+   * (`drivers.json`) falls in that decade, worked out once and written here.
+   */
+  readonly eras: readonly RookieAgeEra[];
+  readonly weight: number;
+  readonly steepness: number;
+}
+
+/**
+ * Returning to a former team (`seasonMarket.ts`): a driver asks more
+ * prestige, in points 1-100, of a team he raced for before but not this
+ * season. Never barred. Starting values for the author to judge in the
+ * report; none is fitted.
+ */
+export interface ReturnConstants {
+  /** Added to his bar for any former team he has been away from for one season. */
+  readonly reluctance: number;
+  /** Added on top for a team he won a title with. */
+  readonly titleReluctance: number;
+  /** The share of it left for each further season away, 0-1. */
+  readonly keep: number;
 }
 
 /**
@@ -310,17 +365,57 @@ export interface NewChallengeConstants {
  * none is fitted.
  */
 export interface RumourConstants {
-  /** The chance talks get out: a turned-down offer, or a top team's approach for a driver under contract. Once a pair a season. */
+  /**
+   * The most a talk gets out, 0-1, once a pair a season: a turned-down offer
+   * at his bar, or an approach for a driver as likely to be bought out as
+   * anyone. Less the further from agreeing (`talkRange`, the approach's odds).
+   */
   readonly talkOdds: number;
+  /** How far, in prestige points 1-100, an offer under a driver's bar can fall before it makes no talk. */
+  readonly talkRange: number;
   /** The chance a driver racing at or past his era's youngest retirement age is rumoured to stop. */
   readonly retirementOdds: number;
-  /** How many of the season's least prestigious teams can be rumoured to fold, and the chance each is. */
-  readonly foldTeams: number;
-  readonly foldOdds: number;
   /** The chance a team new next season is rumoured to be entering. */
   readonly entryOdds: number;
-  /** The share of the season, 0-1, by which a rumour of a retirement, fold or new team surfaces. */
+  /** The share of the season, 0-1, by which a rumour of a retirement or new team surfaces. */
   readonly earlyShare: number;
+}
+
+/** One era's false fold rumours, for the seasons from `from` on. */
+export interface FoldEra {
+  readonly from: number;
+  /** How many teams a season are said to be in trouble without folding, on average. */
+  readonly perSeason: number;
+}
+
+/**
+ * A team folding (`folds.ts`): a team racing this season but not the next
+ * announces it during the season, and from then its contracts for next season
+ * are void. Talk of a fold, true or false, comes first, and drivers shy away
+ * from a team it names. Starting values for the author to judge in the
+ * report; none is fitted.
+ */
+export interface FoldConstants {
+  /** The share of the season, 0-1, by which a fold is announced; talk of one surfaces in it too. */
+  readonly announceShare: number;
+  /** The chance, 0-1, a team folding keeps it quiet until after the last race. */
+  readonly lateOdds: number;
+  /** The chance, 0-1, a team folding is talked about at a race before it announces. */
+  readonly rumourOdds: number;
+  /**
+   * The eras, earliest first; a year before the first reads the first. Each
+   * figure is the teams a season in that decade's season files missing from
+   * the next season's, worked out once and written here, so false talk runs
+   * about as often as real folds did; a decade with none gets a little, never none.
+   */
+  readonly falseRumours: readonly FoldEra[];
+  /**
+   * How fast false talk falls off up the prestige order, 0-1: each team
+   * above the least prestigious is this share as likely as the one below it.
+   */
+  readonly falloff: number;
+  /** What a driver adds to his bar, in prestige points 1-100, for a team talked of as folding. */
+  readonly reluctance: number;
 }
 
 /** One era's retirement ages, for the drivers who turn `eraAge` from `from` on. */
@@ -402,7 +497,10 @@ export interface MarketConstants {
   readonly reservation: ReservationConstants;
   readonly poaching: PoachingConstants;
   readonly newChallenge: NewChallengeConstants;
+  readonly rookieAge: RookieAgeConstants;
+  readonly returns: ReturnConstants;
   readonly rumours: RumourConstants;
+  readonly folds: FoldConstants;
   /** A driver's reputation, from results, titles and team-mates. */
   readonly reputation: StandingConstants;
   readonly duels: DuelConstants;
@@ -434,15 +532,46 @@ export const MARKET_CONSTANTS: MarketConstants = {
     retirementShare: 0.5,
     lateRetirementOdds: 0.15,
   },
-  poaching: { topTeams: 3, gap: 15, premium: 5, odds: 0.1 },
+  poaching: { topTeams: 3, gap: 15, premium: 5, qualityFrom: 0, qualityFull: 20, odds: 0.5 },
   newChallenge: { from: 5, odds: 0.1, perSeason: 0.05, discount: 10 },
+  rookieAge: {
+    eras: [
+      { from: 1950, age: 31 },
+      { from: 1960, age: 27 },
+      { from: 1970, age: 28 },
+      { from: 1980, age: 27 },
+      { from: 1990, age: 25 },
+      { from: 2000, age: 23 },
+      { from: 2010, age: 23 },
+      { from: 2020, age: 21 },
+    ],
+    weight: 1,
+    steepness: 2,
+  },
+  returns: { reluctance: 5, titleReluctance: 5, keep: 0.8 },
   rumours: {
     talkOdds: 0.5,
+    talkRange: 10,
     retirementOdds: 0.25,
-    foldTeams: 3,
-    foldOdds: 0.25,
     entryOdds: 0.75,
     earlyShare: 0.4,
+  },
+  folds: {
+    announceShare: 0.75,
+    lateOdds: 0.2,
+    rumourOdds: 0.75,
+    falseRumours: [
+      { from: 1950, perSeason: 2.1 },
+      { from: 1960, perSeason: 2.2 },
+      { from: 1970, perSeason: 2.2 },
+      { from: 1980, perSeason: 1.4 },
+      { from: 1990, perSeason: 1.5 },
+      { from: 2000, perSeason: 0.4 },
+      { from: 2010, perSeason: 0.3 },
+      { from: 2020, perSeason: 0.1 },
+    ],
+    falloff: 0.5,
+    reluctance: 10,
   },
   reputation: {
     unknown: 22,
@@ -477,7 +606,7 @@ export const MARKET_CONSTANTS: MarketConstants = {
     secondSeason: 0.5,
   },
   headToHead: { race: 0.6, qualifying: 0.4, points: 0.25 },
-  inSeason: { steepness: 2, sealedTitleShare: 0.33 },
+  inSeason: { steepness: 2, sealedTitleShare: 0.33, teamClock: 1.5 },
   disappointment: {
     expectationScale: 15,
     teammateWeight: 50,
@@ -496,7 +625,7 @@ export const MARKET_CONSTANTS: MarketConstants = {
     poleWeight: 20,
     pointsWeight: 200,
     resultsSoftening: 0,
-    resultsPull: 0.4,
+    resultsPull: 0.6,
     titleWeight: 25,
     titleStep: 0.75,
     titleKeep: 0.94,

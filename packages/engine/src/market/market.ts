@@ -35,7 +35,9 @@ export function emptyMarket(since: number): MarketState {
     retired: {},
     careers: NO_CAREERS,
     stints: {},
+    formerTeams: {},
     rumours: [],
+    folds: [],
   };
 }
 
@@ -154,5 +156,6 @@ export function signGrid(
     lastTeams,
     stints,
     rumours: [],
+    folds: [],
   };
 }

@@ -7,6 +7,7 @@
 
 import {
   authoredSeasons,
+  careerYears,
   type Driver,
   drivers,
   FIRST_AUTHORED_SEASON,
@@ -23,6 +24,7 @@ import {
   canRace,
   contractedLineup,
   type Eligibility,
+  openingFormerTeams,
   openingReputations,
   openingStints,
   ownerSeats,
@@ -487,5 +489,172 @@ describe("openingStints", () => {
       }
     }
     expect(found).toBe(true);
+  });
+});
+
+describe("openingFormerTeams", () => {
+  const seatsOf = (year: number) =>
+    seasonSeed(year).entries.flatMap((entry) =>
+      entry.drivers.map((driverId) => ({ driverId, teamId: entry.teamId })),
+    );
+  const titlesIn = (year: number, driverId: string) =>
+    (careerYears.find((record) => record.year === year)?.drivers[driverId]?.titles ?? 0) > 0
+      ? 1
+      : 0;
+  const years = authoredSeasons.filter((year) => hasSeason(year - 1));
+  const last = years.at(-1) ?? FIRST_AUTHORED_SEASON + 1;
+
+  it("is empty for the first authored season, with nothing before it", () => {
+    expect(openingFormerTeams(FIRST_AUTHORED_SEASON)).toEqual({});
+  });
+
+  it("lists every team a driver raced for before the year, last season within the files", () => {
+    let listed = 0;
+    for (const year of years) {
+      const former = openingFormerTeams(year);
+      for (let season = FIRST_AUTHORED_SEASON; season < year; season += 1) {
+        for (const { driverId, teamId } of seatsOf(season)) {
+          const record = former[driverId]?.[teamId];
+          expect(record).toBeDefined();
+          expect(record?.last).toBeGreaterThanOrEqual(season);
+          expect(record?.last).toBeLessThan(year);
+          listed += 1;
+        }
+      }
+    }
+    expect(listed).toBeGreaterThan(0);
+  });
+
+  it("gives as last season the latest the driver raced for the team before the year", () => {
+    const former = openingFormerTeams(last);
+    for (const [driverId, byTeam] of Object.entries(former)) {
+      for (const [teamId, record] of Object.entries(byTeam)) {
+        const seasons = authoredSeasons.filter(
+          (season) =>
+            season < last &&
+            seatsOf(season).some((s) => s.driverId === driverId && s.teamId === teamId),
+        );
+        expect(record.last).toBe(Math.max(...seasons));
+      }
+    }
+  });
+
+  it("lists no team a driver never raced for before the year", () => {
+    const year = last;
+    const former = openingFormerTeams(year);
+    for (const [driverId, byTeam] of Object.entries(former)) {
+      for (const teamId of Object.keys(byTeam)) {
+        const raced = authoredSeasons.some(
+          (season) =>
+            season < year &&
+            seatsOf(season).some((s) => s.driverId === driverId && s.teamId === teamId),
+        );
+        expect(raced).toBe(true);
+      }
+    }
+  });
+
+  it("counts a title for the driver and team of each season the career records give it", () => {
+    const year = last;
+    const former = openingFormerTeams(year);
+    for (const [driverId, byTeam] of Object.entries(former)) {
+      for (const [teamId, record] of Object.entries(byTeam)) {
+        const expected = authoredSeasons
+          .filter((season) => season < year)
+          .filter((season) =>
+            seatsOf(season).some((s) => s.driverId === driverId && s.teamId === teamId),
+          )
+          .reduce((sum, season) => sum + titlesIn(season, driverId), 0);
+        expect(record.titles).toBe(expected);
+      }
+    }
+  });
+
+  it("only ever adds as the year moves on: more teams, later last seasons, more titles", () => {
+    for (const year of years.slice(1)) {
+      const earlier = openingFormerTeams(year - 1);
+      const later = openingFormerTeams(year);
+      for (const [driverId, byTeam] of Object.entries(earlier)) {
+        for (const [teamId, record] of Object.entries(byTeam)) {
+          expect(later[driverId]?.[teamId]?.last).toBeGreaterThanOrEqual(record.last);
+          expect(later[driverId]?.[teamId]?.titles).toBeGreaterThanOrEqual(record.titles);
+        }
+      }
+    }
+  });
+});
+
+describe("a team folding in an advanced era", () => {
+  const advanced = (year: number, seed = 5) =>
+    createWorld(seed, year, ERA_RATING_MODE, null, null, undefined, null, HISTORICAL_SETTINGS, {
+      advanced: true,
+    });
+  /** The teams racing `year` and not the season after it, from the season files. */
+  const missingAfter = (year: number): string[] => {
+    const next = new Set(seasonSeed(year + 1).entries.map((entry) => entry.teamId));
+    return [...new Set(seasonSeed(year).entries.map((entry) => entry.teamId))]
+      .filter((teamId) => !next.has(teamId))
+      .sort();
+  };
+  const years = authoredSeasons.filter((year) => hasSeason(year + 1));
+  const folding = years.find((year) => missingAfter(year).length > 0);
+  const steady = years.find((year) => missingAfter(year).length === 0);
+
+  it("folds exactly the teams missing next season, announced within the season", () => {
+    expect(folding).toBeDefined();
+    const year = folding ?? 0;
+    const w = advanced(year);
+    const rounds = w.season.races.length;
+    const folds = w.market?.folds ?? [];
+    expect(folds.map((fold) => fold.teamId).sort()).toEqual(missingAfter(year));
+    for (const fold of folds) {
+      expect(fold.year).toBe(year);
+      expect(fold.afterRace).toBeGreaterThanOrEqual(1);
+      expect(fold.afterRace).toBeLessThanOrEqual(rounds);
+    }
+  });
+
+  it("leaves none of its drivers a contract with it for next season", () => {
+    const year = folding ?? 0;
+    const w = advanced(year);
+    for (const fold of w.market?.folds ?? []) {
+      const kept = (w.market?.contracts ?? []).filter(
+        (c) => c.teamId === fold.teamId && c.lastSeason > year,
+      );
+      expect(kept, fold.teamId).toEqual([]);
+    }
+  });
+
+  it("releases each of its drivers at the announcement or earlier and no later", () => {
+    const year = folding ?? 0;
+    const w = advanced(year);
+    const folds = new Map((w.market?.folds ?? []).map((fold) => [fold.teamId, fold.afterRace]));
+    const released = (w.market?.events ?? []).filter(
+      (e) => e.year === year && e.kind === "released" && folds.has(e.teamId),
+    );
+    for (const event of released) {
+      expect(event.afterRace, event.driverId).toBe(folds.get(event.teamId));
+    }
+  });
+
+  it("names only teams that race the season, and every fold rumour a team of its year", () => {
+    const year = folding ?? 0;
+    const w = advanced(year);
+    const racing = new Set(w.season.races.flatMap((race) => race.entries.map((e) => e.teamId)));
+    for (const rumour of w.market?.rumours ?? []) {
+      if (rumour.kind === "fold") {
+        expect(racing.has(rumour.teamId), rumour.teamId).toBe(true);
+      }
+    }
+  });
+
+  it("keeps the year's folds only, empty when every team races on", () => {
+    expect(steady).toBeDefined();
+    expect(advanced(steady ?? 0).market?.folds).toEqual([]);
+    const first = advanced(folding ?? 0);
+    const later = nextEraWorld(first, (folding ?? 0) + 1);
+    for (const fold of later.market?.folds ?? []) {
+      expect(fold.year).toBe(later.year);
+    }
   });
 });

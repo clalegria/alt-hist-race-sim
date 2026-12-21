@@ -70,6 +70,7 @@ import { openingCareers, openingMarket } from "../lib/careers.js";
 import {
   contractedLineup,
   marketSkill,
+  openingFormerTeams,
   openingReputations,
   openingStints,
   reputationSeason,
@@ -804,6 +805,7 @@ export function marketInputsOf(
         driverPoolOf(world.settings),
       ),
       stints: openingStints(world.year, world.field),
+      formerTeams: openingFormerTeams(world.year),
     },
     before: world.reputationsFrom ?? openingReputations(world.year, ERA_RATING_MODE),
     after: world.reputations,

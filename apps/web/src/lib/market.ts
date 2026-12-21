@@ -32,6 +32,8 @@ import {
   type Disappointment,
   disappointments,
   driversTitleClinchedBy,
+  type FormerTeam,
+  foldRng,
   giveUps,
   MARKET_CONSTANTS,
   type MarketReading,
@@ -62,6 +64,7 @@ import {
   type Stint,
   scaledStanding,
   seasonConfidence,
+  seasonFolds,
   seasonMarket,
   seasonReadings,
   seasonReputations,
@@ -69,6 +72,7 @@ import {
   signGrid,
   standingOf,
   type TeammateFigures,
+  teamConfidence,
   unsigned,
 } from "@alt-hist/engine";
 import type { World } from "../store/season.js";
@@ -265,7 +269,7 @@ export function reputationSeason(
 /**
  * Reputation so far: everyone's standing with `season`'s races counted, a
  * season of `rounds` still running, its change counting by its confidence
- * (`seasonConfidence`). Once every round has run it is the season's own
+ * (`seasonConfidence`, a team's results part by `teamConfidence`). Once every round has run it is the season's own
  * checkpoint, the standings `createWorld` keeps.
  */
 export function reputationSoFar(
@@ -283,6 +287,7 @@ export function reputationSoFar(
     marketSkill(mode, pool),
     MARKET_CONSTANTS,
     seasonConfidence(season.races.length, rounds),
+    teamConfidence(season.races.length, rounds),
   );
 }
 
@@ -440,6 +445,47 @@ export function openingStints(year: number, seats: readonly Seat[]): Record<stri
   return stints;
 }
 
+const formerTeamsBefore = new Map<number, Record<string, Record<string, FormerTeam>>>();
+
+/**
+ * Every team each driver really raced for before `year`, the run's first
+ * (the season files), with the titles he won with it (the career records).
+ * Memoised.
+ */
+export function openingFormerTeams(year: number): Record<string, Record<string, FormerTeam>> {
+  const known = formerTeamsBefore.get(year);
+  if (known !== undefined) {
+    return known;
+  }
+  const titlesIn = new Map(
+    careerYears.map((record) => [
+      record.year,
+      new Set(
+        Object.entries(record.drivers)
+          .filter(([, tally]) => tally.titles > 0)
+          .map(([driverId]) => driverId),
+      ),
+    ]),
+  );
+  const former: Record<string, Record<string, FormerTeam>> = {};
+  let first = year;
+  while (hasSeason(first - 1)) {
+    first -= 1;
+  }
+  for (let season = first; season < year; season += 1) {
+    const champions = titlesIn.get(season);
+    for (const entry of seasonSeed(season).entries) {
+      for (const driverId of entry.drivers) {
+        const titles =
+          (former[driverId]?.[entry.teamId]?.titles ?? 0) + (champions?.has(driverId) ? 1 : 0);
+        former[driverId] = { ...former[driverId], [entry.teamId]: { last: season, titles } };
+      }
+    }
+  }
+  formerTeamsBefore.set(year, former);
+  return former;
+}
+
 /** Owner-drivers held to their own team in `year` (`Team.owners`). */
 export function ownerSeats(year: number): Seat[] {
   return teams.flatMap((team) =>
@@ -477,9 +523,11 @@ export interface YearMarketInputs {
  * any year after the first finds everyone already signed), then, when the
  * run has a next season, the season's market (`seasonMarket`): a reading
  * after each race but the last, from reputation so far, then the end's, with
- * the year's retirements; then those without a drive who give up (`giveUps`);
- * then the year's rumours, on their own stream (`seasonRumours`), read by
- * nothing in the market; then the careers' rolls for the season it signed
+ * the year's retirements, and the folds and fold talk drawn before it on
+ * their own stream (`seasonFolds`), a team folding signing like any other
+ * until it says so; then those without a drive who give up (`giveUps`);
+ * then the year's other rumours, on their own stream (`seasonRumours`), read
+ * by nothing in the market; then the careers' rolls for the season it signed
  * (`withNextCareers`).
  * Under random retirement, a driver gets his retirement age the first year he
  * can be signed (`rollRetirementAges`). Retirement draws come from their own
@@ -536,6 +584,26 @@ export function yearMarket(inputs: YearMarketInputs): {
   const openedWith = (teamId: string) =>
     standingOf(before.teams[teamId] ?? newcomer(skill.team(teamId, year), prestige));
 
+  // The season's teams as it opened; any missing next season folds (`seasonFolds`).
+  const cars = new Map<string, number>();
+  for (const { teamId } of inputs.seats) {
+    cars.set(teamId, (cars.get(teamId) ?? 0) + 1);
+  }
+  const seasonTeams = [...cars.keys()].map((teamId) => ({
+    teamId,
+    prestige: scaled(before.teams[teamId], () => skill.team(teamId, year), prestige),
+  }));
+  const nextIds = nextTeams.map((team) => team.teamId);
+  const folds = seasonFolds(
+    { year, afterRace: rounds, teams: seasonTeams, nextTeams: nextIds },
+    foldRng(inputs.seed),
+  );
+  const folding = folds.folds.map(({ teamId, afterRace }) => ({
+    teamId,
+    afterRace,
+    seats: cars.get(teamId) ?? 0,
+  }));
+
   /** What the market sees after `racesRun` races: standings so far, and disappointment so far. */
   const readingAt = (racesRun: number) => {
     const sofar =
@@ -562,7 +630,9 @@ export function yearMarket(inputs: YearMarketInputs): {
         .sort((a, b) => openedWith(b) - openedWith(a) || (a < b ? -1 : 1))
         .map((teamId, index) => [teamId, index + 1]),
     );
-    const teams: MarketTeam[] = nextTeams.map(({ teamId, seats }) => {
+    // A team folding is read until the end, the market dropping it once it says so.
+    const listed = racesRun >= rounds ? nextTeams : [...nextTeams, ...folding];
+    const teams: MarketTeam[] = listed.map(({ teamId, seats }) => {
       const place = standingOrder.indexOf(teamId);
       return {
         teamId,
@@ -586,6 +656,15 @@ export function yearMarket(inputs: YearMarketInputs): {
     return { reading, disappointment };
   };
 
+  // Who has never started a race, real or in the run, and is not on this grid.
+  const raced = new Set(inputs.seats.map((seat) => seat.driverId));
+  const rookieAges = Object.fromEntries(
+    pool
+      .filter((driverId) => !raced.has(driverId) && (before.drivers[driverId]?.seasons ?? 0) === 0)
+      .map((driverId) => [driverId, ratedAge(driverOf(driverId), next, "aged")]),
+  );
+  const champion = championshipStandings(inputs.season, inputs.points)[0]?.driverId ?? null;
+
   const ticks: MarketTick[] = Array.from({ length: Math.max(0, rounds - 1) }, (_, index) => ({
     afterRace: index + 1,
     ...readingAt(index + 1).reading,
@@ -600,6 +679,14 @@ export function yearMarket(inputs: YearMarketInputs): {
       ticks,
       ...end.reading,
       retiring: retiringAfter(year, eligibility),
+      rookieAges,
+      champion,
+      folds: folding,
+      foldTalk: Object.fromEntries(
+        folds.rumours.flatMap((rumour) =>
+          rumour.kind === "fold" ? [[rumour.teamId, rumour.afterRace]] : [],
+        ),
+      ),
     },
     rng,
   );
@@ -620,11 +707,8 @@ export function yearMarket(inputs: YearMarketInputs): {
     {
       year,
       afterRace: rounds,
-      teams: [...new Set(inputs.seats.map((seat) => seat.teamId))].map((teamId) => ({
-        teamId,
-        prestige: scaled(before.teams[teamId], () => skill.team(teamId, year), prestige),
-      })),
-      nextTeams: nextTeams.map((team) => team.teamId),
+      teams: seasonTeams,
+      nextTeams: nextIds,
       drivers: inputs.seats.map(({ driverId }) => {
         const driver = driverOf(driverId);
         return { driverId, birthYear: driver.birthYear, age: ratedAge(driver, year, "aged") };
@@ -634,7 +718,11 @@ export function yearMarket(inputs: YearMarketInputs): {
   );
   return {
     market: withNextCareers(
-      { ...market, rumours },
+      {
+        ...market,
+        rumours: [...rumours, ...folds.rumours].sort((a, b) => a.afterRace - b.afterRace),
+        folds: folds.folds,
+      },
       inputs.seed,
       next,
       inputs.careers,
