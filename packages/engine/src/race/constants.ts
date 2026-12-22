@@ -68,10 +68,15 @@ export interface RaceConstants {
 
   /**
    * Standard deviation of qualifying noise, in rating points, before
-   * modulation. `weekendNoiseShare` and `teamNoiseShare` cross to split it four
+   * modulation. `weekendNoiseShare` and `teamNoiseShareQualifying` cross to split it four
    * ways - team noise for the weekend, car noise for the weekend, team luck on
    * the day, car luck on the day - by weights whose squares sum to 1, so this
    * sigma remains each session's total spread however the split moves.
+   *
+   * This, not `weightDriverQualifying`, is the lever for how often the best
+   * qualifier takes pole. Weight taken off the driver goes to the car, so a great
+   * qualifier who also has the best car loses little by it. Too small a sigma and
+   * one driver sweeps a season's poles against rivals in cars as good as his.
    */
   readonly qualifyingNoise: number;
   /** Standard deviation of race noise, in rating points, before modulation. */
@@ -118,7 +123,7 @@ export interface RaceConstants {
    * steeply the driver's own consistency is priced, which is the point of
    * splitting them. Driver consistency reaches a result through this penalty
    * and almost nowhere else - its other channel, the spread multiplier, scales
-   * only `1 - teamNoiseShare` of the variance and is nearly inert at the share
+   * only `1 - teamNoiseShareRacing` of the variance and is nearly inert at the share
    * the model runs - so this slope is effectively the whole rating.
    *
    * This is what makes consistency a genuine handicap rather than a lottery
@@ -143,7 +148,9 @@ export interface RaceConstants {
    * `sqrt(share)`, with a fresh draw per session weighted `sqrt(1 - share)`.
    * That leaves each session's total sigma exactly as `qualifyingNoise` /
    * `racingNoise` specify, and makes the correlation between the two noise
-   * terms equal to this value.
+   * terms equal to this value when both sessions split team from car alike, and
+   * a little under it when `teamNoiseShareQualifying` and
+   * `teamNoiseShareRacing` differ.
    *
    * 0 restores fully independent sessions. 1 makes the race a deterministic
    * function of qualifying - every race processional - so it is a bound to stay
@@ -159,8 +166,9 @@ export interface RaceConstants {
   readonly weekendNoiseShare: number;
 
   /**
-   * How much of each session's noise belongs to the *team* rather than to the
-   * individual car, as a share of variance in [0, 1].
+   * How much of the race's noise belongs to the *team* rather than to the
+   * individual car, as a share of variance in [0, 1]. Qualifying has its own,
+   * `teamNoiseShareQualifying`.
    *
    * This is the second and independent axis of the same noise.
    * `weekendNoiseShare` decides how much of it carries from Saturday to Sunday;
@@ -168,7 +176,7 @@ export interface RaceConstants {
    * gives four draws per session - team noise for the weekend, car noise for the
    * weekend, team luck on the day, car luck on the day - weighted by the square
    * roots of the four products, which sum to 1. The session sigma is therefore
-   * untouched by either share, and so is the correlation between sessions.
+   * untouched by either share.
    *
    * It is high on purpose. Most of what swings a car's level from one
    * weekend to the next belongs to the team rather than the driver: the circuit
@@ -187,7 +195,18 @@ export interface RaceConstants {
    * says so without touching the spread across the field, which is what the
    * constants describe.
    */
-  readonly teamNoiseShare: number;
+  readonly teamNoiseShareRacing: number;
+
+  /**
+   * The same share for qualifying, and lower: one flying lap is the driver's own
+   * to nail or to spoil, where a race distance averages his laps out and leaves
+   * the car. What is not shared is what lets a teammate take pole off a better
+   * qualifier now and then; at the race's share he almost never could.
+   *
+   * Lowering it moves noise from the garage to its drivers without adding any,
+   * so a rival in another team is about as likely to beat him as before.
+   */
+  readonly teamNoiseShareQualifying: number;
 
   /**
    * Multiplier on the two team-noise weights alone, above and beyond whatever
@@ -473,7 +492,7 @@ export interface RaceConstants {
  * on: what they set is the spread of penalties across the field, not its level,
  * since a penalty the whole grid shares is invisible. The driver's span is the
  * steeper of the two because the driver's *other* channel into a result is all
- * but closed - the spread multiplier scales only `1 - teamNoiseShare` of the
+ * but closed - the spread multiplier scales only `1 - teamNoiseShareRacing` of the
  * variance - while the car keeps both.
  *
  * The same argument, one level up, is why `composureSpreadGain` exists: a
@@ -495,7 +514,7 @@ export const RACE_CONSTANTS: RaceConstants = Object.freeze({
   weightCarConsistency: 0.5,
   weightDriverConsistency: 0.5,
 
-  qualifyingNoise: 3.4,
+  qualifyingNoise: 4.2,
   racingNoise: 5.6,
 
   consistencyNoiseMultiplierAtZero: 1.3,
@@ -506,7 +525,8 @@ export const RACE_CONSTANTS: RaceConstants = Object.freeze({
   consistencyPacePenaltyAtHundred: 0.0,
 
   weekendNoiseShare: 0.5,
-  teamNoiseShare: 0.85,
+  teamNoiseShareRacing: 0.85,
+  teamNoiseShareQualifying: 0.55,
   teamNoiseBoost: 1.0,
 
   maxStarters: 26,

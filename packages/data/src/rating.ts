@@ -63,7 +63,7 @@ import {
  *
  * Consistency is real but small, and smaller than it looks. It reaches a result
  * mainly through the driver's half of the consistency pace penalty; its other
- * channel, the spread multiplier, scales only `1 - teamNoiseShare` of the
+ * channel, the spread multiplier, scales only `1 - teamNoiseShareRacing` of the
  * variance and is close to inert at the share the model runs.
  *
  * Wet weather is the smallest of the five that count. Not because it does not

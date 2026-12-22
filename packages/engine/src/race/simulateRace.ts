@@ -63,6 +63,14 @@ interface TeamDraws {
   readonly fragility: number;
 }
 
+/** How one session's noise divides, as weights whose squares sum to 1 before the boost. */
+interface NoiseWeights {
+  readonly teamWeekend: number;
+  readonly carWeekend: number;
+  readonly teamSession: number;
+  readonly carSession: number;
+}
+
 /** Working record for one car as it moves through the race weekend. */
 interface Runner {
   readonly entrant: RaceEntrant;
@@ -163,24 +171,32 @@ export function simulateRace(
 
   // Each session's noise is split on two independent axes at once: how much of
   // it carries from Saturday to Sunday (`weekendNoiseShare`), and how much of it
-  // belongs to the team rather than to the individual car (`teamNoiseShare`).
+  // belongs to the team rather than to the individual car, which each session
+  // sets for itself (`teamNoiseShareQualifying`, `teamNoiseShareRacing`).
   // Crossing them gives four draws, weighted by the square roots of the four
   // products — square roots because variances, not standard deviations, add,
   // and the four products sum to 1, so the total sigma is exactly what the
   // constants say however either share moves.
   //
-  // The team half is much the larger, and that is the point: what swings a
-  // car's level between weekends mostly belongs to the garage, so it moves both
-  // of its cars together and cannot decide which one finishes ahead. Both team
+  // In the race the team half is much the larger, and that is the point: what
+  // swings a car's level between weekends mostly belongs to the garage, so it
+  // moves both of its cars together and cannot decide which one finishes ahead. Both team
   // terms cancel out of a teammate comparison, which is what leaves that battle
-  // to the ratings while the spread across the field is untouched.
+  // to the ratings while the spread across the field is untouched. Qualifying
+  // gives the driver more of it: a single lap is his to nail or to spoil.
   const weekendShare = Math.min(Math.max(constants.weekendNoiseShare, 0), 1);
-  const teamShare = Math.min(Math.max(constants.teamNoiseShare, 0), 1);
   const boost = Math.max(constants.teamNoiseBoost, 0);
-  const teamWeekendWeight = Math.sqrt(weekendShare * teamShare) * boost;
-  const carWeekendWeight = Math.sqrt(weekendShare * (1 - teamShare));
-  const teamSessionWeight = Math.sqrt((1 - weekendShare) * teamShare) * boost;
-  const carSessionWeight = Math.sqrt((1 - weekendShare) * (1 - teamShare));
+  const noiseWeights = (share: number): NoiseWeights => {
+    const teamShare = Math.min(Math.max(share, 0), 1);
+    return {
+      teamWeekend: Math.sqrt(weekendShare * teamShare) * boost,
+      carWeekend: Math.sqrt(weekendShare * (1 - teamShare)),
+      teamSession: Math.sqrt((1 - weekendShare) * teamShare) * boost,
+      carSession: Math.sqrt((1 - weekendShare) * (1 - teamShare)),
+    };
+  };
+  const qualifyingWeights = noiseWeights(constants.teamNoiseShareQualifying);
+  const racingWeights = noiseWeights(constants.teamNoiseShareRacing);
 
   // What a team draws once per weekend and both its cars read: its weekend noise, its
   // luck in each of the two sessions, and how fragile its car is today. Taken
@@ -268,8 +284,11 @@ export function simulateRace(
     const qualifyingNoise =
       constants.qualifyingNoise *
       (teamNoiseScale *
-        (teamWeekendWeight * team.weekendNoise + teamSessionWeight * team.qualifyingLuck) +
-        carNoiseScale * (carWeekendWeight * carWeekendNoise + carSessionWeight * rng.gaussian()));
+        (qualifyingWeights.teamWeekend * team.weekendNoise +
+          qualifyingWeights.teamSession * team.qualifyingLuck) +
+        carNoiseScale *
+          (qualifyingWeights.carWeekend * carWeekendNoise +
+            qualifyingWeights.carSession * rng.gaussian()));
 
     // Where the race is, not who is in it: the same number is added to both
     // sessions, so a home crowd is worth as much on Saturday as on Sunday.
@@ -324,9 +343,11 @@ export function simulateRace(
     const racingNoise =
       constants.racingNoise *
       (runner.teamNoiseScale *
-        (teamWeekendWeight * runner.team.weekendNoise + teamSessionWeight * runner.team.raceLuck) +
+        (racingWeights.teamWeekend * runner.team.weekendNoise +
+          racingWeights.teamSession * runner.team.raceLuck) +
         runner.carNoiseScale *
-          (carWeekendWeight * runner.carWeekendNoise + carSessionWeight * rng.gaussian()));
+          (racingWeights.carWeekend * runner.carWeekendNoise +
+            racingWeights.carSession * rng.gaussian()));
 
     // A non-qualifier draws its noise and throws it away. Skipping the draw
     // would make every later car's stream position depend on who made the cut.

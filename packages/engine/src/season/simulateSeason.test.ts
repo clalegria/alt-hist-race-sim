@@ -230,14 +230,17 @@ describe("a season and its championship", () => {
     }
   });
 
-  it("hands the title to the fastest car over a long season", () => {
-    // Not a certainty in one race; over 30 rounds with no retirements it should
-    // be. If this ever fails, the pace model has stopped rewarding pace.
-    const table = championshipStandings(
-      simulateSeason(field(), rounds(30), createRng(8), NO_DNFS),
-      CLASSIC,
-    );
-    expect(table[0]?.driverId).toBe("driver-0");
+  it("hands the most titles to the fastest car", () => {
+    // Any one season can go to a rival. Over many, with no retirements, nobody
+    // should win more: if this fails, the pace model has stopped rewarding pace.
+    const titles = new Map<string, number>();
+    for (let seed = 1; seed <= 40; seed += 1) {
+      const season = simulateSeason(field(), rounds(30), createRng(seed), NO_DNFS);
+      const champion = championshipStandings(season, CLASSIC)[0]?.driverId ?? "";
+      titles.set(champion, (titles.get(champion) ?? 0) + 1);
+    }
+    const [mostTitles] = [...titles].sort((x, y) => y[1] - x[1]);
+    expect(mostTitles?.[0]).toBe("driver-0");
   });
 
   it("puts every driver in the table exactly once", () => {

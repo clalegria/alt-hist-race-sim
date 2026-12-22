@@ -859,9 +859,9 @@ describe("consistency", () => {
     // steady driver and a wild one in the same car have identically shaped
     // weekends, and the rating means nothing but lost pace.
     //
-    // The effect is deliberately modest, and the reason is `teamNoiseShare`: a
+    // The effect is deliberately modest, and the reason is `teamNoiseShareRacing`: a
     // driver's consistency scales only his entry's own scatter, which is
-    // `1 - teamNoiseShare` of the variance. The rest belongs to the team and is
+    // `1 - teamNoiseShareRacing` of the variance. The rest belongs to the team and is
     // scaled by the *car's* consistency, which these two share. So this asserts
     // a real but small widening — pushing the multipliers far enough apart to
     // make it large again is the wildcards-versus-dominance trade, not a bug.
@@ -1019,7 +1019,12 @@ describe("weekend noise", () => {
   });
 
   it("ties the race to qualifying at a share of one", () => {
-    const correlation = noiseCorrelation({ ...RACE_CONSTANTS, weekendNoiseShare: 1 });
+    const correlation = noiseCorrelation({
+      ...RACE_CONSTANTS,
+      weekendNoiseShare: 1,
+      teamNoiseShareRacing: 0.5,
+      teamNoiseShareQualifying: 0.5,
+    });
     expect(correlation).toBeGreaterThan(0.95);
   });
 
@@ -1027,8 +1032,16 @@ describe("weekend noise", () => {
     // The two axes are independent by construction. Moving variance into the
     // team must not change how much of a car's Saturday carries into Sunday,
     // or the team split would be silently re-tuning weekend noise as well.
-    const allTeam = noiseCorrelation({ ...RACE_CONSTANTS, teamNoiseShare: 1 });
-    const allCar = noiseCorrelation({ ...RACE_CONSTANTS, teamNoiseShare: 0 });
+    const allTeam = noiseCorrelation({
+      ...RACE_CONSTANTS,
+      teamNoiseShareRacing: 1,
+      teamNoiseShareQualifying: 1,
+    });
+    const allCar = noiseCorrelation({
+      ...RACE_CONSTANTS,
+      teamNoiseShareRacing: 0,
+      teamNoiseShareQualifying: 0,
+    });
     expect(allTeam).toBeCloseTo(allCar, 1);
     expect(allTeam).toBeCloseTo(RACE_CONSTANTS.weekendNoiseShare, 1);
   });
@@ -1044,7 +1057,7 @@ describe("weekend noise", () => {
         const entry = simulateRace(field, createRng(seed), {
           ...RACE_CONSTANTS,
           weekendNoiseShare,
-          teamNoiseShare,
+          teamNoiseShareQualifying: teamNoiseShare,
         }).entries[5];
         scores.push(entry?.qualifyingScore ?? 0);
       }
@@ -1094,6 +1107,34 @@ describe("team noise", () => {
     return upsets / counted;
   }
 
+  it("lets teammates swap grid places by qualifying's own share, leaving race noise alone", () => {
+    const weekends = (teamNoiseShareQualifying: number) => {
+      let swaps = 0;
+      const raceNoise: number[] = [];
+      for (let seed = 1; seed <= 2000; seed += 1) {
+        const { entries } = simulateRace(garageField(), createRng(seed), {
+          ...RACE_CONSTANTS,
+          teamNoiseShareQualifying,
+          gridAdvantagePole: 0,
+        });
+        const lead = entries.find((e) => e.driverId === "lead-0");
+        const two = entries.find((e) => e.driverId === "number-two-0");
+        if ((two?.qualifyingScore ?? 0) > (lead?.qualifyingScore ?? 0)) {
+          swaps += 1;
+        }
+        raceNoise.push(lead?.raceScore ?? 0);
+      }
+      return { swaps, raceNoise };
+    };
+    const shared = weekends(1);
+    const split = weekends(0.2);
+    // Everything shared cancels between two identical cars, so the better
+    // qualifier is always ahead.
+    expect(shared.swaps).toBe(0);
+    expect(split.swaps).toBeGreaterThan(0);
+    expect(split.raceNoise).toEqual(shared.raceNoise);
+  });
+
   it("correlates the race scores of two cars in the same garage", () => {
     // The whole point of the share: a team that has brought a working car has
     // brought two of them.
@@ -1103,7 +1144,7 @@ describe("team noise", () => {
       for (let seed = 1; seed <= 3000; seed += 1) {
         const result = simulateRace(garageField(), createRng(seed), {
           ...RACE_CONSTANTS,
-          teamNoiseShare,
+          teamNoiseShareRacing: teamNoiseShare,
         });
         const lead = result.entries.find((e) => e.driverId === "lead-0");
         const two = result.entries.find((e) => e.driverId === "number-two-0");
@@ -1125,8 +1166,16 @@ describe("team noise", () => {
     // The behaviour the share exists for. Noise a team shares cannot separate
     // its two cars, so moving variance into it hands the teammate battle back
     // to the ratings — while the field-wide spread is left exactly alone.
-    const flat = teammateUpsetRate({ ...RACE_CONSTANTS, teamNoiseShare: 0 });
-    const shared = teammateUpsetRate({ ...RACE_CONSTANTS, teamNoiseShare: 0.8 });
+    const flat = teammateUpsetRate({
+      ...RACE_CONSTANTS,
+      teamNoiseShareRacing: 0,
+      teamNoiseShareQualifying: 0,
+    });
+    const shared = teammateUpsetRate({
+      ...RACE_CONSTANTS,
+      teamNoiseShareRacing: 0.8,
+      teamNoiseShareQualifying: 0.8,
+    });
     expect(flat).toBeGreaterThan(shared + 0.05);
   });
 
