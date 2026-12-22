@@ -1,7 +1,8 @@
 // Parse a `pnpm market` report (tools/market/out/<year>.txt) into per-season JSON.
 // Usage: node parse.mjs <report.txt> <out.json>
 // Each season: drivers' and constructors' final standings, contracts, events,
-// rumours, folds, buy-outs, new challenges, sackings, pecking order, and the next
+// rumours, folds, buy-outs, new challenges, reputations, sackings, pecking order, the
+// end's forced fills, and the next
 // year's grid (ages and NEW/ROOKIE flags). Seasons without standings are dropped.
 // If the report's layout changes, fix the matching section here.
 import { readFileSync, writeFileSync } from "node:fs";
@@ -72,8 +73,23 @@ for (let i = 0; i < lines.length; i++) {
       });
   } else if (/^Bought out of a contract \(\d+\)/.test(l)) {
     cur.buyouts = block(i + 2).filter((r) => r !== "None");
+  } else if (/^Paid off for a better driver \(\d+\)/.test(l)) {
+    cur.payoffs = block(i + 2).filter((r) => r !== "None");
   } else if (/^Wanted a new challenge \(\d+\)/.test(l)) {
     cur.challenges = block(i + 2).filter((r) => r !== "None");
+  } else if (l.startsWith("Reputation so far")) {
+    cur.reputations = block(i + 3).map((r) => {
+      const c = cols(r);
+      return { driver: c[0], team: c[1], open: +c[2], end: +c.at(-1) };
+    });
+  } else if (l.startsWith("End of season: forced fill")) {
+    cur.fills = block(i + 3)
+      .filter((r) => r !== "None")
+      .map((r) => {
+        const c = cols(r);
+        const via = c.at(-1).match(/^(bought out of|pushed out) .+$/);
+        return { team: c[0], driver: c[1], reputation: +c[2], via: via ? via[0] : "" };
+      });
   } else if (l.startsWith("End of season: sacked")) {
     cur.sacked = block(i + 2).filter((r) => r !== "None");
   } else if (l.startsWith("End of season: pecking order")) {

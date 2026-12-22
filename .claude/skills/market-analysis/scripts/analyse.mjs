@@ -1,9 +1,10 @@
 // Baseline checks of a parsed market run against real history.
 // Usage: node analyse.mjs <run.json> <repo root> [section ...]
-// Sections: rookies gaps returns prestige moves rumours opportunities (default: all).
+// Sections: rookies gaps returns prestige moves rumours opportunities stacking timing
+// late retirements (default: all). stacking's real side needs `pnpm reputations`' file.
 // Real baselines come from packages/data (drivers.json, seasons/*.json); market
 // odds from packages/engine/src/market/constants.ts, read at run time.
-import { readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 
 const [, , runPath, root, ...wanted] = process.argv;
 if (!runPath || !root) {
@@ -58,6 +59,17 @@ const careersOf = (grids) => {
   return c;
 };
 const simCareers = careersOf(sim);
+// The report names teams; the id is what stays through a rename (Tyrrell, BAR, Honda...).
+const teamData = JSON.parse(readFileSync(`${data}/teams.json`, "utf8"));
+const idOfTeam = (name, year) => {
+  const named = teamData.filter(
+    (t) => t.identity.filter((i) => i.from <= year).at(-1)?.name === name,
+  );
+  const racing = new Set([...(real[year]?.values() ?? [])].map((v) => v.team));
+  return (named.find((t) => racing.has(t.id)) ?? named[0])?.id ?? name;
+};
+for (const [y, m] of Object.entries(sim)) for (const v of m.values()) v.id = idOfTeam(v.team, +y);
+for (const m of Object.values(real)) for (const v of m.values()) v.id = v.team;
 const head = (t) => console.log(`\n== ${t} ==`);
 
 if (want("rookies")) {
@@ -65,9 +77,10 @@ if (want("rookies")) {
   const simAges = {},
     realAges = {},
     early = {};
+  // A real debutant of the first season is no rookie on either side: its file misses some.
   for (const [y, m] of Object.entries(sim))
     for (const [n, v] of m)
-      if (v.flag.includes("ROOKIE")) {
+      if (v.flag.includes("ROOKIE") && !(byName[n]?.debutSeason <= first)) {
         push(simAges, decade(+y), v.age);
         if (byName[n]) push(early, decade(+y), byName[n].debutSeason - +y);
       }
@@ -137,7 +150,7 @@ if (want("gaps")) {
 if (want("returns")) {
   head("Returns to a former team, against the real grids");
   const champ = Object.fromEntries(
-    run.map((s) => [s.year, `${s.drivers[0].driver}|${s.drivers[0].team}`]),
+    run.map((s) => [s.year, `${s.drivers[0].driver}|${idOfTeam(s.drivers[0].team, s.year)}`]),
   );
   const moves = (grids, titles) => {
     const hist = {};
@@ -153,18 +166,17 @@ if (want("returns")) {
         if (!(n in hist)) hist[n] = [];
         const h = hist[n];
         const prev = h.at(-1);
-        if (prev && prev.team !== v.team && prev.year === y - 1) {
+        if (prev && prev.id !== v.id && prev.year === y - 1) {
           mv++;
-          if (h.some((x) => x.team === v.team)) {
+          if (h.some((x) => x.id === v.id)) {
             back++;
-            if (h.at(-2)?.team === v.team && h.at(-2).year === y - 2) pingPong++;
-            const won =
-              titles && h.some((x) => x.team === v.team && titles[x.year] === `${n}|${v.team}`);
+            if (h.at(-2)?.id === v.id && h.at(-2).year === y - 2) pingPong++;
+            const won = titles && h.some((x) => x.id === v.id && titles[x.year] === `${n}|${v.id}`);
             if (won) backTitle++;
             list.push(`${y} ${n} -> ${v.team}${won ? " (won a title there)" : ""}`);
           }
         }
-        h.push({ year: y, team: v.team });
+        h.push({ year: y, id: v.id });
       }
     return { mv, back, backTitle, pingPong, list };
   };
@@ -174,7 +186,7 @@ if (want("returns")) {
     `run:  ${r.back}/${r.mv} moves (${Math.round((100 * r.back) / r.mv)}%) back to a former team; A->B->A in two seasons ${r.pingPong}; to a team he won a title with ${r.backTitle}`,
   );
   console.log(
-    `real: ${b.back}/${b.mv} (${Math.round((100 * b.back) / b.mv)}%); A->B->A ${b.pingPong} (team ids, so a rename is no move). Real title-team returns: count by hand.`,
+    `real: ${b.back}/${b.mv} (${Math.round((100 * b.back) / b.mv)}%); A->B->A ${b.pingPong} (both by team id, so a rename is no move). Real title-team returns: count by hand.`,
   );
   console.log(r.list.join("\n"));
 }
@@ -256,9 +268,9 @@ if (want("opportunities")) {
     po = obj("poaching");
   console.log(`constants: newChallenge ${JSON.stringify(nc)}, poaching ${JSON.stringify(po)}`);
   const tenure = (n, y) => {
-    const t = sim[y]?.get(n)?.team;
+    const t = sim[y]?.get(n)?.id;
     let k = 0;
-    while (t && sim[y - k]?.get(n)?.team === t) k++;
+    while (t && sim[y - k]?.get(n)?.id === t) k++;
     return k;
   };
   let cand = 0,
@@ -271,7 +283,9 @@ if (want("opportunities")) {
         const t = tenure(c.driver, s.year);
         if (t >= nc.from) {
           cand++;
-          expected += nc.odds + nc.perSeason * (t - nc.from);
+          // Every tenure counts, though only the grid's `topShare` may want one: read it as a
+          // ceiling, except for champions, whose `titlePerSeason` is left out.
+          expected += Math.min(nc.most, nc.odds + nc.perSeason * (t - nc.from));
           list.push(`${s.year} ${c.driver} ${c.team} ${t}y`);
         }
       }
@@ -284,10 +298,152 @@ if (want("opportunities")) {
   }
   const actual = (k) => run.reduce((n, s) => n + (s[k]?.length ?? 0), 0);
   console.log(
-    `new challenge: ${cand} contract-ending seasons at ${nc.from}+ years' tenure, ~${expected.toFixed(1)} expected, ${actual("challenges")} happened`,
+    `new challenge: ${cand} contract-ending seasons at ${nc.from}+ years' tenure, ~${expected.toFixed(1)} expected if any driver could want one (only the grid's top ${nc.topShare} by reputation do), ${actual("challenges")} happened`,
   );
   console.log(`  ${list.join("; ")}`);
   console.log(
     `buy-out: ${buyable} driver-seasons under contract at a team ${po.gap}+ below the top ${po.topTeams} (end-of-season prestige), at most ~${Math.round(buyable * po.odds)} buyable at the top odds (they rise with his lead over the free drivers), ${actual("buyouts")} happened`,
   );
+}
+
+if (want("stacking")) {
+  head("Two of the top 5 by reputation at one of the top 4 teams by prestige, as the season opens");
+  /** year -> { drivers: [{ name, id }] best first, teams: [id] most prestigious first } */
+  const count = (opening, grids) => {
+    const list = [];
+    let seasons = 0,
+      hired = 0;
+    for (const [y, o] of Object.entries(opening)) {
+      const pairs = o.teams
+        .slice(0, 4)
+        .map((id) => ({ id, pair: o.drivers.slice(0, 5).filter((d) => d.id === id) }))
+        .filter((t) => t.pair.length > 1);
+      if (pairs.length > 0) seasons++;
+      for (const { id, pair } of pairs) {
+        const isNew = (d) => grids[y - 1]?.get(d.name)?.id !== id;
+        if (pair.some(isNew)) {
+          hired++;
+          list.push(
+            `${y} ${id}: ${pair.map((d) => `${d.name}${isNew(d) ? " (hired)" : ""}`).join(", ")}`,
+          );
+        } else list.push(null);
+      }
+    }
+    const of = Object.keys(opening).length;
+    return {
+      text: `${list.length} pairs in ${seasons} of ${of} seasons; ${hired} by a hire, ${list.length - hired} already together`,
+      list: list.filter(Boolean),
+    };
+  };
+  const simOpen = {};
+  for (const [i, s] of run.entries())
+    if (i > 0 && s.reputations)
+      simOpen[s.year] = {
+        drivers: [...s.reputations]
+          .sort((a, b) => b.open - a.open)
+          .map((d) => ({ name: d.driver, id: idOfTeam(d.team, s.year) })),
+        teams: [...(run[i - 1].pecking ?? [])]
+          .sort((a, b) => b.prestige - a.prestige)
+          .map((t) => idOfTeam(t.team, s.year - 1)),
+      };
+  const r = count(simOpen, sim);
+  console.log(`run:  ${r.text}`);
+  const file = `${root}/tools/market/out/reputations.txt`;
+  if (existsSync(file)) {
+    const open = {};
+    let year = 0,
+      part = "";
+    for (const l of readFileSync(file, "utf8").split(/\r?\n/)) {
+      const h = l.match(/^== (\d{4}) ==/);
+      if (h) {
+        year = +h[1];
+        part = "";
+        open[year] = { drivers: [], teams: [] };
+      } else if (/^(Drivers|Teams) \(/.test(l)) part = l.startsWith("D") ? "drivers" : "teams";
+      else if (year && /^\s*\d+\s{2}/.test(l)) {
+        const c = l.trim().split(/\s{2,}/);
+        open[year][part].push(
+          part === "teams" ? idOfTeam(c[1], year) : { name: c[1], id: idOfTeam(c[2], year) },
+        );
+      }
+    }
+    for (const y of Object.keys(open)) if (+y <= first || +y > run.at(-1).year) delete open[y];
+    const byRealName = {};
+    const names = Object.fromEntries(people.map((d) => [d.id, d.name]));
+    for (const [y, m] of Object.entries(real))
+      byRealName[y] = new Map([...m].map(([id, v]) => [names[id], v]));
+    console.log(`real: ${count(open, byRealName).text}`);
+  } else console.log("real: run `pnpm reputations` first");
+  console.log(r.list.join("\n"));
+}
+
+const raceOf = (e) => +(e.when.match(/\d+/)?.[0] ?? 0);
+const roundsOf = (s) => Math.max(...(s.events ?? []).map(raceOf), 1);
+
+if (want("timing")) {
+  head("When teams settle a seat, by prestige: share of the season run (signings and renewals)");
+  const bands = { "top 3": [], "4-6": [], "7+": [] };
+  let early = 0,
+    weak = 0,
+    renewals = 0;
+  for (const s of run) {
+    const order = [...(s.pecking ?? [])].sort((a, b) => b.prestige - a.prestige).map((t) => t.team);
+    const reps = [...(s.reputations ?? [])].sort((a, b) => b.open - a.open).map((r) => r.driver);
+    for (const e of s.events ?? []) {
+      if (e.kind !== "Signed" && e.kind !== "Renewed") continue;
+      const place = order.indexOf(e.team) + 1;
+      if (place > 0)
+        bands[place <= 3 ? "top 3" : place <= 6 ? "4-6" : "7+"].push(raceOf(e) / roundsOf(s));
+      if (e.kind === "Renewed") {
+        renewals++;
+        if (raceOf(e) <= 2) {
+          early++;
+          if (reps.indexOf(e.driver) + 1 > reps.length * 0.7) weak++;
+        }
+      }
+    }
+  }
+  for (const [k, a] of Object.entries(bands))
+    console.log(
+      `${k.padEnd(6)} ${String(a.length).padStart(4)} seats, median ${median(a).toFixed(2)}, in the first quarter ${pct(a, (x) => x <= 0.25)}%, after the last race ${pct(a, (x) => x >= 1)}%`,
+    );
+  console.log(
+    `${early} of ${renewals} renewals come after race 1 or 2, ${weak} of them for the bottom 30% by reputation`,
+  );
+}
+
+if (want("late")) {
+  head("Top 4 teams' seats that open after the last race, and who fills them");
+  for (const s of run) {
+    const top = [...(s.pecking ?? [])].sort((a, b) => b.prestige - a.prestige).slice(0, 4);
+    const reputation = (n) => s.reputations?.find((r) => r.driver === n)?.end;
+    for (const [i, { team }] of top.entries()) {
+      const left = (s.events ?? []).filter(
+        (e) =>
+          raceOf(e) === roundsOf(s) &&
+          e.team === team &&
+          reputation(e.driver) !== undefined &&
+          (e.kind === "Sacked" || (e.kind === "Retired" && !e.detail.includes("gave up"))),
+      );
+      const fills = (s.fills ?? []).filter((f) => f.team === team);
+      if (left.length > 0)
+        console.log(
+          `${s.year} P${i + 1} ${team}: ${left.map((e) => `${e.driver} ${reputation(e.driver)} ${e.kind.toLowerCase()}`).join(", ")} -> ${fills.map((f) => `${f.driver} ${f.reputation}${f.via ? ` (${f.via})` : ""}`).join(", ") || "no late signing"}`,
+        );
+    }
+  }
+}
+
+if (want("retirements")) {
+  head("Drivers who retire from a drive, by championship place that season");
+  const places = { champion: [], "2-3": [], "4-6": [], "7+": [] };
+  for (const s of run)
+    for (const e of s.events ?? []) {
+      const d = s.drivers.find((x) => x.driver === e.driver);
+      if (e.kind !== "Retired" || !d) continue;
+      const k = d.pos === 1 ? "champion" : d.pos <= 3 ? "2-3" : d.pos <= 6 ? "4-6" : "7+";
+      places[k].push(`${s.year} ${d.driver} ${s.year - (byName[d.driver]?.birthYear ?? 0)}`);
+    }
+  for (const [k, a] of Object.entries(places))
+    console.log(`${k.padEnd(9)} ${a.length}${k === "7+" ? "" : `: ${a.join("; ")}`}`);
 }

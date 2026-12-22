@@ -7,7 +7,7 @@
 // real peak timing); pass the same --seed the report used. Check the replay against the
 // report (the same signing at the same race) before trusting anything it prints.
 // Prints: new challenges and late retirements; every pick to the season's end, with
-// prestige, both bars and whom the team passed over; refusals and approaches for the
+// prestige, both bars and whom the team passed over; refusals, approaches and soundings for the
 // driver or team; cars' overall and drivers' aged overall that year.
 import { parseArgs } from "node:util";
 import {
@@ -94,9 +94,15 @@ console.log(
 );
 for (const p of turns.picks)
   console.log(
-    `  ${String(p.afterRace).padStart(2)} ${p.teamId.padEnd(14)} ${name(p.driverId).padEnd(24)} rep ${f(p.reputation)}  prestige ${f(p.prestige)}  teamBar ${f(p.teamBar)}  driverBar ${f(p.driverBar)}  passed over ${name(p.passedOver)}${p.poachedFrom ? `  from ${p.poachedFrom}` : ""}${p.bonus ? `  bonus ${f(p.bonus)}` : ""}${p.penalty ? `  penalty ${f(p.penalty)}` : ""}${p.youth ? `  youth ${f(p.youth)}` : ""}`,
+    `  ${String(p.afterRace).padStart(2)} ${p.teamId.padEnd(14)} ${name(p.driverId).padEnd(24)} rep ${f(p.reputation)}  prestige ${f(p.prestige)}  teamBar ${f(p.teamBar)}  driverBar ${f(p.driverBar)}  passed over ${name(p.passedOver)}${p.poachedFrom ? `  from ${p.poachedFrom}` : ""}${p.bonus ? `  bonus ${f(p.bonus)}` : ""}${p.penalty ? `  penalty ${f(p.penalty)}` : ""}${p.youth ? `  youth ${f(p.youth)}` : ""}${p.memory ? `  let go ${f(p.memory)}` : ""}${p.numberOne ? `  second no. 1 ${f(p.numberOne)}` : ""}`,
   );
-console.log("\nTicks (premiums; refusals and approaches for --driver/--team, else all):");
+console.log(
+  "\nStarted to sign:",
+  turns.openings.map((o) => `${o.teamId} ${o.afterRace}`).join(", "),
+);
+console.log(
+  "\nTicks (premiums; refusals, approaches and soundings for --driver/--team, else all):",
+);
 for (const k of turns.ticks) {
   const hit = (d: string, t: string) => (!driverId && !team) || d === driverId || t === team;
   const refusals = k.refusals
@@ -105,9 +111,12 @@ for (const k of turns.ticks) {
   const approaches = k.approaches
     .filter((a) => hit(a.driverId, a.teamId))
     .map((a) => `${a.teamId} approached ${name(a.driverId)}`);
-  if (refusals.length || approaches.length)
+  const soundings = k.soundings
+    .filter((s) => hit(s.driverId, s.teamId))
+    .map((s) => `${s.teamId} sounded out ${name(s.driverId)}`);
+  if (refusals.length || approaches.length || soundings.length)
     console.log(
-      `  after ${k.afterRace} (team premium ${f(k.teamPremium)}, driver ${f(k.driverPremium)}, unsigned ${k.unsigned}): ${[...refusals, ...approaches].join("; ")}`,
+      `  after ${k.afterRace} (team premium ${f(k.teamPremium)}, driver ${f(k.driverPremium)}, unsigned ${k.unsigned}): ${[...refusals, ...approaches, ...soundings].join("; ")}`,
     );
 }
 console.log(
@@ -115,7 +124,7 @@ console.log(
   turns.sackings
     .map(
       (s) =>
-        `${name(s.driverId)} by ${s.teamId} (${f(s.disappointment)}, odds ${f(s.odds)}${s.fedUp ? ", fed up" : ""})`,
+        `${name(s.driverId)} by ${s.teamId} (${f(s.disappointment)}, odds ${f(s.odds)}${s.fedUp ? ", fed up" : ""}${s.pushedOutBy === null ? "" : `, pushed out by ${name(s.replacement)} +${f(s.pushedOutBy)}`})`,
     )
     .join("; ") || "none",
 );

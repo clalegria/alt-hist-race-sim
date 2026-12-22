@@ -22,7 +22,11 @@ here changes code or numbers: the fix is the author's decision (`CLAUDE.md`).
   careers), `returns` (former and title teams against the real grids), `prestige` (against
   the constructors' order), `moves` (where the top 6 go), `rumours` (outcome by kind and
   source), `opportunities` (buy-outs and new challenges against their odds, read off
-  `constants.ts`).
+  `constants.ts`), `stacking` (two top-5 drivers at a top-4 team, hired or already
+  together; the real side reads `pnpm reputations`' file:
+  rerun it if the reputation rules changed since), `timing` (when seats are settled,
+  by prestige), `late` (top seats opening after the last race), `retirements` (by
+  championship place).
 
 ## 2. Each flag: is it real?
 - Count it across every season and set it beside the real baseline from `packages/data`
@@ -35,7 +39,8 @@ here changes code or numbers: the fix is the author's decision (`CLAUDE.md`).
 - Read the report's section for the season (`grep -n "^==== <year>"`), its events,
   contracts, rumours and pecking order, then the engine module behind it
   (`packages/engine/src/market/`, `apps/web/src/lib/market.ts`) and the constants, with
-  file:line. `.claude/rules/market.md` and `rumours.md` say how the pieces fit.
+  file:line. `.claude/rules/market.md`, `market-season.md`, `market-leans.md` and `rumours.md` say how
+  the pieces fit.
 - For one signing, replay the season. `trace.ts` prints every pick with both bars, the
   prestige at signing and who was passed over, plus refusals and approaches per tick and
   the year's car and driver ratings:
@@ -58,24 +63,50 @@ scratchpad paths of the full output. Delete any temporary file in the repo.
 
 ## Known mechanisms
 Check these first; remove one when a change retires it, add one when a trace finds it.
-- **Idle reputation is frozen**: unraced drivers are priced at this year's skill, raced
-  ones keep their standing while out of a drive, however they mature (`afterSeason`).
+- **Idle reputation**: unraced drivers are priced at this year's skill; raced ones without a
+  drive keep their results while titles and won duels fade (`duelsKept`), and one below a
+  newcomer's start for his skill climbs `recovery` of the way back to it a season (`recovered`),
+  so a good one may return after a few years.
 - **Age shows only before a debut**: a team scores a never-started driver young for his
   era lower (`rookiePenalty`, the `youth` on a pick); once he has raced, age is invisible.
 - **Prestige runs on a faster clock** mid-season (`teamConfidence`), results only: titles
   still weigh heavily and fade slowly.
-- **Returns**: a driver asks more of a former team (`returnReluctance`), more of a title
-  team, less the longer away; `formerTeams` is the memory.
+- **Returns**: a driver counts a former team's seat for less (`returnReluctance`), a title
+  team's less still, fading the longer away; a team marks down one it let go (`memoryPenalty`,
+  *Let go* in the report). `formerTeams` is the memory of both.
+- **Nationality leans both ways** (`nationality.ts`, *Home* and *His* in the report): a team
+  toward its own or its engine's, a driver toward a team of his. Weaker the more of the grid
+  shares it, and stronger before 1990. The end's fill and buy-outs never ask the driver.
 - **Buy-outs follow quality**: a season's one draw, under the `buyoutOdds` of his lead over
   the best free driver; a top team also needs an open seat at that tick.
+- **New challenges**: only the best reputed of the grid (`topShare`) want one, and sign before
+  the openings (`movesFrom`); one nobody has signed by `givesUp` stays on the market as usual.
+- **New and returning teams** start at, or fade to, the weakest teams' prestige (`newTeam`,
+  `afterAway`), however good the car.
+- **Comebacks**: a star retired a few seasons may look for a drive again (`seekComebacks`, the
+  report's *Looked to come out of retirement*); one nobody signs stays retired.
+- **Pay-offs**: one of the top teams, full, may drop its weakest held driver at a tick for a
+  far better free one who would come (`payOffWeakest`, the report's *Paid off for a better
+  driver*). The gap counts his disappointment, which the newcomer has none of, so the man
+  coming in must be better reputed as well (`leadFrom`). A full junior's driver takes his
+  senior team's weakest seat the same way, under contract or not (`takeOverWeakest`).
+- **Kept from a rival** (the report's section): a team answers an offer for its own driver, its
+  championship place lifting its prestige (`answering`); a full senior claims its junior's
+  (`claimOn`). A star leaving the leaders means the rival's prestige still beat that.
 - **Folds**: a team missing next season signs as usual until it announces (`seasonFolds`,
   the report's *Teams folding*), then its contracts for next season are released; fold
-  talk, true or false, raises a driver's bar for it by `folds.reluctance`. A driver released at a
+  talk, true or false, makes a driver count its seat for `folds.reluctance` less. A driver released at a
   tick, by a fold or otherwise, is off the market until the next one.
-- **Rumour sources**: links come from refusals, likelier the nearer his bar, or approaches,
-  by their buy-out odds.
-- **A team's premium is capped** at the best score free to join it, so the top seat signs
-  the best free driver as soon as his own bar lets him.
+- **Rumour sources**: links come from refusals, likelier the nearer his bar, approaches, by
+  their buy-out odds, or a waiting team sounding a driver out.
+- **Both premiums are capped** at the best partner there is, so the best open seat and the
+  best free driver agree at once: when a seat is signed is its team's opening (*When teams
+  start signing*), hardly the premiums. Many bottom teams sign only in the end's fill.
+- **A top seat open after the last race** is raided for (the forced fill's *bought out of*); a
+  star left with lesser seats only may push a driver out (*pushed out*, in *sacked* and the
+  forced fill).
+- **A second top-5 driver at a top-4 team** is marked down (*No. 1*), more the better
+  the lesser one is, yet still signs when the next best is further behind than the mark.
 - **Lead, untraced**: a champion team's prestige so far can sag mid-season (McLaren 1985
   at race 7 well under its opening and end figures).
 
