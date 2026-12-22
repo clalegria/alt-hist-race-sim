@@ -124,3 +124,14 @@ export function liveryFor(teamId: string, year?: number): Livery | undefined {
 export function legible(color: string): string {
   return `color-mix(in oklab, ${color}, var(--color-foreground) var(--line-pull))`;
 }
+
+/** A car's paint by role: primary colour, stripe 1 and stripe 2 (`CarRole`). */
+export type Paint = Record<"P" | "1" | "2", string>;
+
+/** The colours a car is painted. A stripe its badge does not have is the colour beside it. */
+export function carPaint(livery: Livery): Paint {
+  const { primaryColor, secondaryColor1, secondaryColor2, badgeStripes } = livery;
+  const stripe1 = badgeStripes >= 1 ? secondaryColor1 : primaryColor;
+  const stripe2 = badgeStripes >= 2 ? secondaryColor2 : stripe1;
+  return { P: primaryColor, "1": stripe1, "2": stripe2 };
+}

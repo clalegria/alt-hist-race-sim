@@ -543,7 +543,7 @@ describe("the starting grid layout", () => {
     expect(html).not.toContain("odd:translate-y-");
 
     const grid = html.slice(0, html.indexOf("Did not qualify"));
-    const slots = grid.split("<li").slice(1);
+    const slots = grid.split("<li ").slice(1);
     expect(slots).toHaveLength(STARTERS);
     for (const [index, slot] of slots.entries()) {
       expect(slot.includes("even:translate-y"), `slot ${index + 1} is not in formation`).toBe(true);

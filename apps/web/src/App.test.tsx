@@ -194,7 +194,7 @@ describe("a qualifying session", () => {
   it("forms up the whole entry list, pole first", () => {
     expect(html).toContain("pole");
     // Everyone who entered gets a slot: those who start, and the DNQs beside.
-    expect(html.split("<li").length - 1).toBe(SEATS);
+    expect(html.split("<li ").length - 1).toBe(SEATS);
     expect(html.includes("Did not qualify")).toBe(SEATS > STARTERS);
   });
 
@@ -409,7 +409,7 @@ describe("flags", () => {
     expect(started).toBeLessThan(oversubscribed.field.length);
     const html = render({ kind: "qualifying", round: 0 }, oversubscribed);
     const grid = html.slice(0, html.indexOf("Did not qualify"));
-    expect(grid.split("<li").length - 1).toBe(started);
+    expect(grid.split("<li ").length - 1).toBe(started);
   });
 
   it("flies a flag on both champion cards", () => {

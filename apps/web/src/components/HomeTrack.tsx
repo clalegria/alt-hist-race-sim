@@ -1,5 +1,4 @@
-import type { Livery } from "@alt-hist/data";
-import { memo, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   carLabel,
   nextGame,
@@ -10,67 +9,63 @@ import {
 import {
   carAt,
   type Field,
-  refitField,
   START_LINE,
+  START_LINE_WIDTH_PX,
   spreadField,
   startField,
   stepField,
 } from "../lib/track.js";
+import { carBox } from "../lib/track-view.js";
 import { cn } from "../lib/utils.js";
 import { CarTooltip, type Point } from "./CarTooltip.js";
-import { LiveryCar } from "./TeamCar.js";
+import { TrackSprite } from "./TrackSprite.js";
 
 /**
- * One car's sprite. Memoised, since the track re-renders every frame to move
- * the cars and a sprite never changes once it is on.
- */
-const Sprite = memo(function Sprite({ livery, year }: { livery: Livery; year: number }) {
-  return <LiveryCar livery={livery} year={year} size="large" animated />;
-});
-
-/**
- * The track as drawn: verge, kerb, tarmac with its dashed line and chequered
- * start/finish line, kerb, verge, and the field on the tarmac where `field`
- * puts it. A screen reader skips the whole band: it is decoration.
+ * The track as drawn: a strip of guard rail, verge, kerbs and road seen from a
+ * raised camera (`lib/track-view.ts`), its picture laid end to end, with the
+ * start/finish line across it and the field where `field` puts it. A screen
+ * reader skips the whole strip: it is decoration.
  *
- * Thinner all through on a short window, so the page above keeps the room; the
- * field reads the tarmac's height off the page (`refitField`).
+ * A short window crops the strip to the road and its kerbs, so the page above
+ * keeps the room; the field on it is none the wiser.
  *
  * Props-driven, so it renders without a DOM; `HomeTrack` drives it.
  */
 export function Track({
   field,
   game = PARADE_START,
-  tarmac,
+  strip,
   scale = 1,
 }: {
   field: Field | null;
   game?: ParadeGame;
-  tarmac?: React.Ref<HTMLDivElement>;
+  strip?: React.Ref<HTMLDivElement>;
   /** Screen pixels per field pixel: the page's rem over 16px (`pageScale`). */
   scale?: number;
 }) {
   return (
-    <div aria-hidden="true" className="border-border border-t select-none">
-      <div className="track-verge short:h-1 h-2" />
-      <div className="track-kerb short:h-1.5 h-2" />
+    <div
+      aria-hidden="true"
+      className="border-border short:h-33 relative h-41.5 overflow-hidden border-t select-none"
+    >
       <div
-        ref={tarmac}
+        ref={strip}
         className={cn(
-          // 112px and 96px at 16px to the rem: `TARMAC_HEIGHT_PX`, and the short window's, which `laneTops` fits two lanes into.
-          "track-tarmac short:h-24 relative h-28 overflow-hidden",
+          // `SCENE_HEIGHT_PX` at 16px to the rem, whatever the window crops.
+          "track-strip short:-top-8.5 absolute inset-x-0 top-0 h-41.5",
           // A held car stops the whole field, wheels too.
           game.pressed && "[&_*]:[animation-play-state:paused]",
         )}
       >
         <span
-          className="track-start absolute inset-y-0 w-3"
-          style={{ left: `${START_LINE * 100}%` }}
+          className="track-start absolute -translate-x-1/2"
+          style={{ left: `${START_LINE * 100}%`, width: `${START_LINE_WIDTH_PX / 16}rem` }}
         />
         {/* 10.5px: a map label tucked in a thin band; the scale has no size this small. */}
         <span
-          className="track-label absolute top-1.5 font-mono text-[10.5px] tracking-widest"
-          style={{ left: `calc(${START_LINE * 100}% + 18px)` }}
+          className="track-label absolute top-13 font-mono text-[10.5px] tracking-widest"
+          // Clear of the line's far end, which leans this way.
+          style={{ left: `calc(${START_LINE * 100}% + 3.5rem)` }}
         >
           S/F
         </span>
@@ -78,30 +73,28 @@ export function Track({
           <div
             key={car.id}
             className="absolute top-0 left-0"
-            // Whole px, so the pixel art stays sharp; the lower lane drawn over the upper.
+            // Whole px, so the pictures stay sharp; the near lane drawn over the far.
             style={{
-              transform: `translate(${Math.round(car.x * scale)}px, ${Math.round(car.y * scale)}px)`,
+              transform: `translate(${Math.round(car.x * scale)}px, ${Math.round((car.y + carBox(car.year).top) * scale)}px)`,
               zIndex: Math.round(car.y) + 1,
             }}
           >
             <div className={cn(game.reversed && "-scale-x-100")}>
-              <Sprite livery={car.livery} year={car.year} />
+              <TrackSprite livery={car.livery} year={car.year} scale={scale} />
             </div>
           </div>
         ))}
       </div>
-      <div className="track-kerb short:h-1.5 h-2" />
-      <div className="track-verge short:h-1 h-2" />
     </div>
   );
 }
 
 /**
  * How much larger than 16px the page's rem is: a wide window's root size, or
- * the reader's own browser text size. The field is modelled at 16px to the rem
- * (`CAR_WIDTH_PX` is the sprite's `w-36`), so the tarmac is measured into the
- * model's pixels and the cars drawn back out of them; otherwise the sprites,
- * sized in rem, outgrow the gaps the model keeps between them.
+ * the reader's own browser text size. The field is modelled at 16px to the rem,
+ * so the strip is measured into the model's pixels and the cars drawn back out
+ * of them; otherwise the sprites, sized in rem, outgrow the gaps the model
+ * keeps between them.
  */
 function pageScale(): number {
   return Number.parseFloat(getComputedStyle(document.documentElement).fontSize) / 16 || 1;
@@ -121,17 +114,17 @@ function pageScale(): number {
  * stops the field and pins the name where it was pressed; letting go turns the
  * cars round. The cars move under a still pointer, so what is under it is
  * checked every frame, not only when it moves. The pointer counts as on a car
- * only where the tarmac is the top thing there, so an open dialog keeps it.
+ * only where the strip is the top thing there, so an open dialog keeps it.
  */
 export function HomeTrack() {
-  const tarmac = useRef<HTMLDivElement>(null);
+  const strip = useRef<HTMLDivElement>(null);
   const [field, setField] = useState<Field | null>(null);
   const [game, setGame] = useState<ParadeGame>(PARADE_START);
   const [tooltip, setTooltip] = useState<{ car: ParadeCar; at: Point } | null>(null);
   const [scale, setScale] = useState(1);
 
   useEffect(() => {
-    const element = tarmac.current;
+    const element = strip.current;
     if (element === null) {
       return;
     }
@@ -143,11 +136,7 @@ export function HomeTrack() {
       setScale(ratio);
     };
     const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    let current = (still ? spreadField : startField)(
-      Math.random,
-      element.clientWidth / ratio,
-      element.clientHeight / ratio,
-    );
+    let current = (still ? spreadField : startField)(Math.random, element.clientWidth / ratio);
     setField(current);
     let state = PARADE_START;
     // The pointer's last place in the window, or null when it has left it (or a finger lifted).
@@ -157,7 +146,7 @@ export function HomeTrack() {
     let last = performance.now();
     let frame = 0;
 
-    // The car under a point in the window, if the tarmac is what is there.
+    // The car under a point in the window, if the strip is what is there.
     const under = (at: Point, target: Element | null) => {
       if (target === null || !element.contains(target)) {
         return undefined;
@@ -177,12 +166,6 @@ export function HomeTrack() {
     const tick = (time: number) => {
       const dt = (time - last) / 1000;
       last = time;
-      // The window crossed into or out of short, so the tarmac changed height.
-      const refitted = refitField(current, element.clientHeight / ratio);
-      if (refitted !== current) {
-        current = refitted;
-        setField(current);
-      }
       if (!still && !state.pressed) {
         current = stepField(current, {
           dt,
@@ -271,7 +254,7 @@ export function HomeTrack() {
 
   return (
     <>
-      <Track field={field} game={game} tarmac={tarmac} scale={scale} />
+      <Track field={field} game={game} strip={strip} scale={scale} />
       {tooltip === null ? null : <CarTooltip line={carLabel(tooltip.car)} at={tooltip.at} />}
     </>
   );

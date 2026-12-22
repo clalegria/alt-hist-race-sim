@@ -28,7 +28,7 @@ function podiumOf(html: string): string {
 
 /** Each step of the podium, in the order the list holds them. */
 function stepsOf(html: string): string[] {
-  return podiumOf(html).split("<li").slice(1);
+  return podiumOf(html).split("<li ").slice(1);
 }
 
 /** The table's body rows: the rows with cells rather than column heads. */

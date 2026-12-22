@@ -1,0 +1,22 @@
+{
+  "name": "@alt-hist/cars",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "license": "UNLICENSED",
+  "scripts": {
+    "start": "playwright install --only-shell chromium && tsx src/main.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@alt-hist/web": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/node": "^26.2.0",
+    "@types/three": "0.160.0",
+    "playwright": "1.63.0",
+    "three": "0.160.0",
+    "tsx": "^4.20.6",
+    "vite": "^8.2.1"
+  }
+}

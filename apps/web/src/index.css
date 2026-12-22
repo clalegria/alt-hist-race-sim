@@ -191,8 +191,8 @@
   --radius-4xl: 0;
 
   /*
-   * A car's wheels (`TeamCar.tsx`): a smooth, steady spin. The cars are
-   * drawn in vector, so a wheel stays sharp at any angle.
+   * A car's wheels (`TeamCar.tsx`): a smooth, steady spin. A wheel's face is
+   * drawn in vector everywhere, so it stays sharp at any angle.
    */
   --animate-wheel: wheel-turn 0.55s linear infinite;
 
@@ -422,30 +422,34 @@ body {
 }
 
 /*
- * The track along the foot of Home (`HomeTrack.tsx`): verge, kerbs, tarmac with
- * a dashed line, and a chequered start/finish line. Its colours are the track's
- * own, not `--color-` tokens, so no component can reach for them as `bg-*`.
- * Graphite tarmac at the neutrals' hue so it reads as the same app, and a grass
- * green verge, darker on dark so it does not glare; on light, a paler verge and
- * tarmac, so the band does not sit like a black bar under a white page. The red
- * and white of the kerbs are the same in both themes.
+ * The track along the foot of Home (`HomeTrack.tsx`): a picture of the road
+ * and all beside it, which `pnpm cars` renders, laid end to end. Night under
+ * floodlights on dark; on light a paler road by day, so the strip does not sit
+ * like a black bar under a white page. The colours are the track's own, not
+ * `--color-` tokens, so no component can reach for them as `bg-*`: the road's,
+ * shown until its picture arrives, what is painted on it, and the grass at the
+ * picture's foot, which the footer carries on below it (`SiteFooter.tsx`).
  */
 :root {
-  --track-verge: oklch(48% 0.1 145);
-  --track-tarmac: oklch(25% 0.008 250);
-  --track-line: oklch(70% 0.01 250);
-  --track-kerb-red: oklch(58% 0.19 27);
-  --track-kerb-white: oklch(93% 0.005 250);
-  --track-chequer-dark: oklch(15% 0.01 250);
+  --track-road: url("./assets/track/road-dark.webp");
+  --track-grass: url("./assets/track/verge-dark.webp");
+  --board-top: oklch(46% 0.012 250);
+  --board-side: oklch(12% 0.008 250);
+  --board-post: oklch(58% 0.01 250);
+  --track-verge: oklch(48.0% 0.086 149);
+  --track-tarmac: oklch(33% 0.012 260);
+  --track-line: oklch(82% 0.01 250);
 }
 
 :root[data-theme="light"] {
-  --track-verge: oklch(72% 0.09 145);
-  --track-tarmac: oklch(42% 0.008 250);
-  --track-line: oklch(92% 0.004 250);
-  --track-kerb-red: oklch(57% 0.2 27);
-  --track-kerb-white: oklch(99% 0.002 250);
-  --track-chequer-dark: oklch(20% 0.01 250);
+  --track-road: url("./assets/track/road-light.webp");
+  --track-grass: url("./assets/track/verge-light.webp");
+  --board-top: oklch(90% 0.004 250);
+  --board-side: oklch(62% 0.01 250);
+  --board-post: oklch(45% 0.01 250);
+  --track-verge: oklch(66.2% 0.094 144);
+  --track-tarmac: oklch(56% 0.005 250);
+  --track-line: oklch(98% 0.004 250);
 }
 
 /*
@@ -469,40 +473,83 @@ body {
   --line-pull: 28%;
 }
 
+/* The picture's size is `SCENE_LENGTH_M` by `SCENE_HEIGHT_PX` (`lib/track-view.ts`). */
+.track-strip {
+  background: var(--track-tarmac) var(--track-road) 0 0 / 43.875rem 10.375rem repeat-x;
+}
+
+/* The grass on from the strip's foot, `VERGE_HEIGHT_PX` of it, in step with the strip's picture. */
 .track-verge {
-  background-color: var(--track-verge);
+  background: var(--track-verge) var(--track-grass) 0 0 / 43.875rem 12.5rem repeat-x;
 }
 
-.track-kerb {
-  background-image: repeating-linear-gradient(
-    90deg,
-    var(--track-kerb-red) 0 18px,
-    var(--track-kerb-white) 18px 36px
-  );
+/*
+ * A billboard standing on the verge (`SiteFooter.tsx`): a face on two posts,
+ * with its top and its right side showing, since the track's camera looks down
+ * and from ahead. Their slant is `.track-start`'s, so it stands in the same scene.
+ */
+.billboard {
+  --board-depth: 4px;
+  --post-height: 8px;
+  position: relative;
+  isolation: isolate;
+  margin-top: var(--board-depth);
+  padding-bottom: var(--post-height);
+  background:
+    linear-gradient(90deg, var(--board-post) 55%, var(--board-side) 0) 14% 100% / 5px
+    var(--post-height) no-repeat,
+    linear-gradient(90deg, var(--board-post) 55%, var(--board-side) 0) 86% 100% / 5px
+    var(--post-height) no-repeat;
 }
 
-.track-tarmac {
-  background-color: var(--track-tarmac);
-}
-
-.track-tarmac::after {
+/* Its shadow on the grass, thrown to the right as the cars' are. */
+.billboard::before {
   content: "";
   position: absolute;
-  inset-inline: 0;
-  top: calc(50% - 1px);
-  height: 2px;
-  background-image: repeating-linear-gradient(
-    90deg,
-    var(--track-line) 0 22px,
-    transparent 22px 50px
-  );
-  opacity: 0.55;
+  z-index: -1;
+  inset: auto -7px -3px 4px;
+  height: 9px;
+  background: oklch(0% 0 0 / 0.5);
+  filter: blur(3px);
+  transform: skewX(-34.3deg);
 }
 
+.billboard-face {
+  position: relative;
+  display: block;
+}
+
+.billboard-face::before,
+.billboard-face::after {
+  content: "";
+  position: absolute;
+}
+
+.billboard-face::before {
+  inset: auto 0 100%;
+  height: var(--board-depth);
+  background: var(--board-top);
+  transform: skewX(-34.3deg);
+  transform-origin: bottom;
+}
+
+/* As wide as the top's slant carries it: the depth times the tangent of the angle. */
+.billboard-face::after {
+  inset: 0 auto 0 100%;
+  width: calc(var(--board-depth) * 0.682);
+  background: var(--board-side);
+  transform: skewY(-55.7deg);
+  transform-origin: left;
+}
+
+/* Across the road between its white lines, slanting as the camera sees it: `LEAN` over `TILT`. */
 .track-start {
+  top: 3.0625rem;
+  height: 6.1rem;
+  transform: skewX(-34.3deg);
   background:
-    repeating-conic-gradient(var(--track-kerb-white) 0% 25%, var(--track-chequer-dark) 0% 50%) 0 0 /
-    12px 12px;
+    repeating-conic-gradient(oklch(93% 0.005 250) 0% 25%, oklch(17% 0.01 250) 0% 50%) 0 0 /
+    0.84375rem 0.7625rem;
   opacity: 0.9;
 }
 

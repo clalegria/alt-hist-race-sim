@@ -1,9 +1,9 @@
 /**
- * The team cars as data: that every drawing is well formed, that every decade
- * the app covers has one, and that cars side by side stand level.
+ * The team cars from the side: that every drawing is well formed, that every
+ * decade the app covers has one, and that cars side by side stand level.
  *
- * Nothing here asserts what a car looks like — the drawings are the author's
- * to redraw. Only the rules a redraw must keep.
+ * Nothing here asserts what a car looks like: the models are the author's to
+ * change. Only the rules a change must keep.
  */
 
 import { describe, expect, it } from "vitest";
@@ -12,59 +12,32 @@ import {
   CANVAS_WIDTH,
   CAR_DRAWINGS,
   type CarDrawing,
-  type CarRole,
   carDrawingFor,
   GROUND,
 } from "./car-drawings.js";
 import { decadeOf, SEASON_DECADES, SEASON_YEARS } from "./seasons.js";
 
-const ROLES = new Set<CarRole>(["o", "P", "p", "1", "2", "h", "v", "c", "x", "m", "w"]);
-
-/** Every part of a drawing, in the order it is painted. */
-function partsOf(drawing: CarDrawing) {
-  return [...drawing.under, ...drawing.over, ...drawing.top];
-}
-
-/** Every number in a path. Its x and y are not told apart, so only the wider bound holds. */
-function numbersIn(d: string): number[] {
-  return (d.match(/-?\d+(\.\d+)?/g) ?? []).map(Number);
+function shapesOf(drawing: CarDrawing) {
+  return [...drawing.behind, ...drawing.front, ...drawing.over];
 }
 
 describe("the drawings", () => {
   it.each(CAR_DRAWINGS.map((drawing) => [drawing.decade, drawing] as const))(
     "%i is a well-formed drawing",
     (_, drawing) => {
-      for (const d of [drawing.body, ...partsOf(drawing).map((part) => part.d)]) {
-        expect(d, "a path uses only path commands and numbers").toMatch(
-          /^[MLHVCQAZmlhvcqaz\d\s,.-]+$/,
+      for (const d of [drawing.silhouette, ...shapesOf(drawing).map((shape) => shape.d)]) {
+        expect(d, "a path uses only path commands and finite numbers").toMatch(
+          /^M[MLHVCQAZmlhvcqaz\d\s,.-]+$/,
         );
       }
-      for (const part of partsOf(drawing)) {
-        expect(ROLES.has(part.role), `unknown role "${part.role}"`).toBe(true);
-      }
-      const [stripe1, stripe2, end] = drawing.stripes;
-      expect(stripe1).toBeLessThan(stripe2);
-      expect(stripe2).toBeLessThan(end);
-      // The stripes run above the shadow, so a shadow never paints over one.
-      expect(end).toBeLessThanOrEqual(drawing.shade);
-      expect(drawing.shade).toBeLessThan(CANVAS_HEIGHT);
-      if (drawing.stripeSpan !== undefined) {
-        const [from, to] = drawing.stripeSpan;
-        expect(from).toBeGreaterThanOrEqual(0);
-        expect(to).toBeGreaterThan(from);
-        expect(to).toBeLessThanOrEqual(CANVAS_WIDTH);
+      for (const shape of shapesOf(drawing)) {
+        expect(
+          shape.role !== undefined || shape.shine !== undefined,
+          "a shape has a colour, or light to lay over one",
+        ).toBe(true);
       }
     },
   );
-
-  it("keeps every body on the canvas", () => {
-    for (const { body } of CAR_DRAWINGS) {
-      for (const n of numbersIn(body)) {
-        expect(n).toBeGreaterThanOrEqual(0);
-        expect(n).toBeLessThanOrEqual(CANVAS_WIDTH);
-      }
-    }
-  });
 
   it("keeps every helmet and wheel on the canvas", () => {
     for (const { helmet, wheels } of CAR_DRAWINGS) {
@@ -82,22 +55,23 @@ describe("the drawings", () => {
     // two cards sit side by side from different decades.
     for (const { wheels } of CAR_DRAWINGS) {
       for (const wheel of wheels) {
-        expect(wheel.cy + wheel.r).toBe(GROUND);
+        expect(wheel.cy + wheel.r).toBeCloseTo(GROUND);
       }
     }
   });
 
-  it("gives every wheel a rim inside its tyre and spokes to see it turn by", () => {
-    for (const wheel of CAR_DRAWINGS.flatMap((drawing) => drawing.wheels)) {
-      expect(wheel.rim).toBeGreaterThan(0);
-      expect(wheel.rim).toBeLessThan(1);
-      expect(wheel.spokes).toBeGreaterThan(0);
+  it("wears the livery's three colours on every car", () => {
+    for (const drawing of CAR_DRAWINGS) {
+      const roles = new Set(shapesOf(drawing).map((shape) => shape.role));
+      for (const role of ["P", "1", "2"] as const) {
+        expect(roles, `the ${drawing.decade} car has no "${role}"`).toContain(role);
+      }
     }
   });
 
   it("draws every decade differently", () => {
-    const bodies = new Set(CAR_DRAWINGS.map((drawing) => drawing.body));
-    expect(bodies.size).toBe(CAR_DRAWINGS.length);
+    const outlines = new Set(CAR_DRAWINGS.map((drawing) => drawing.silhouette));
+    expect(outlines.size).toBe(CAR_DRAWINGS.length);
   });
 });
 

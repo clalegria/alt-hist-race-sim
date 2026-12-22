@@ -55,3 +55,19 @@ export function applyTheme(theme: Theme): void {
     // Remembering is a convenience; failing to is not worth surfacing.
   }
 }
+
+/** The theme the page is in now, read off the document, where `applyTheme` puts it. */
+export function currentTheme(): Theme {
+  return parseTheme(document.documentElement.getAttribute("data-theme"));
+}
+
+/**
+ * Calls back whenever the page's theme changes; returns how to stop. For what
+ * CSS cannot restyle, such as a picture: with `currentTheme`, it is what
+ * React's `useSyncExternalStore` takes.
+ */
+export function onThemeChange(changed: () => void): () => void {
+  const observer = new MutationObserver(changed);
+  observer.observe(document.documentElement, { attributeFilter: ["data-theme"] });
+  return () => observer.disconnect();
+}

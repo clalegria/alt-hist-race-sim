@@ -3,26 +3,28 @@ import { useId } from "react";
 import {
   CANVAS_HEIGHT,
   CANVAS_WIDTH,
-  type CarDrawing,
-  type CarPart,
-  type CarRole,
+  type CarShape,
   carDrawingFor,
   circlePath,
-  type Wheel,
+  GROUND,
+  type Shine,
 } from "../lib/car-drawings.js";
+import { type CarRole, carModelFor, type Wheels } from "../lib/car-models.js";
+import { carPaint } from "../lib/livery.js";
 import { cn } from "../lib/utils.js";
 import { useLivery, useSeasonYear } from "./Liveries.js";
 
 /**
- * A team's car: its decade's drawing painted in the team's livery, in ink
- * outline — flat colour inside one bold near-black outline, with a gloss
- * along the top of the bodywork.
+ * A team's car from the side: its decade's drawing painted in the team's
+ * livery, with light on it — a bright shoulder, dark sills, chrome, and a
+ * shadow on the road — inside a thin near-black outline.
  *
  * **Two sizes in the app, and only two.** Every row, slot and panel that shows
  * a car uses `small`, so a car is the same size wherever it is met; only the
- * champion cards, the team and driver pages, the podium and the home screen's
- * track use `large`, and only the champion cards and the track turn the wheels.
- * The share card's `card` is the one exception: sized by its car band.
+ * champion cards, the team and driver pages and the podium use `large`, and
+ * only the champion cards turn the wheels. The share card's `card` is the one
+ * exception: sized by its car band. Home's track draws its own cars, from the
+ * same models at their true sizes (`TrackSprite.tsx`).
  *
  * **An inline SVG** rather than an `<img>`, because the colours are the team's
  * and are only known at render time, and because the page's own stylesheet can
@@ -31,175 +33,170 @@ import { useLivery, useSeasonYear } from "./Liveries.js";
  *
  * **The outline is a fixed width on screen, not on the canvas**
  * (`vector-effect: non-scaling-stroke`), set per size: scaled with the drawing
- * it would be a hairline in a row and a slab on a card. It is drawn as one
- * shape under everything else — every part stroked and filled near-black — so
- * it rings the car's silhouette rather than every part inside it.
+ * it would be a hairline in a row and a slab on a card. It is the car's
+ * silhouette stroked under everything else, so it rings the car rather than
+ * every part inside it.
  *
  * The livery is used as authored, not pulled toward the theme as a chart's line
- * is (`.claude/rules/web-liveries.md`): this is a picture of the car, and every
- * colour of it sits inside the near-black outline, which is what keeps a white
- * car visible on the light theme. The outline is one colour in both themes;
- * dark against the dark card is still a clear step.
+ * is (`.claude/rules/web-liveries.md`): this is a picture of the car, and the
+ * near-black outline is what keeps a white car visible on the light theme.
  */
 
 /** The colours that do not come from the livery. */
 const FIXED = {
-  o: "#16181a",
-  v: "#1f2a3d",
-  c: "#2c2e31",
-  x: "#5b5f64",
-  m: "#bcc0c5",
+  c: "#26282b",
+  x: "#4b4f54",
+  m: "#c3c8cd",
   w: "#f4f3ef",
-  // The helmet is the driver's, not the team's: one neutral colour on every car.
-  h: "#d9dcdf",
+  k: "#0b0c0d",
+  r: "#ff2a1f",
+  s: "#3a4252",
+  g: "#cfe3eebf",
 } as const;
 
-/** How far a primary colour is darkened for the underside of the body. */
-const SHADE = 72;
+const INK = "#121416";
+/** The helmet is the driver's, not the team's: one neutral colour on every car. */
+const HELMET = "#e3e6e8";
+const VISOR = "#16202e";
+const TYRE = "#1b1c1e";
+/** The ring on a tyre's wall, where the model gives it no colour of its own. */
+const TYRE_WALL = "#34373a";
 
-/** The gloss along the top of the bodywork: how deep, in canvas units, and how strong. */
-const GLOSS_DEPTH = 3;
-const GLOSS_OPACITY = 0.42;
-
-/** The glint on the helmet: its size as a share of the helmet, and its strength. */
-const GLINT_SIZE = 0.22;
-const GLINT_OPACITY = 0.55;
-
-/** The visor's height as a share of the helmet's radius. */
-const VISOR_HEIGHT = 0.48;
-
-/** Spoke widths in canvas units: wire, and cast. */
-const SPOKE_WIDTH = { wire: 0.7, cast: 2.4 } as const;
-
-/** The hub's radius as a share of the rim's: a wire wheel's spinner is smaller. */
-const HUB_SIZE = { wire: 0.24, cast: 0.3 } as const;
+/** Each metal's rim, spokes, hub and what shows between the spokes. */
+const METAL = {
+  bright: { spoke: "#dfe3e6", hub: "#6b7076", behind: "#54595e" },
+  dark: { spoke: "#737a81", hub: "#a5abb1", behind: "#15171a" },
+} as const;
 
 /**
- * A wire wheel's knock-off: a bar across the hub, its reach as a share of the
- * rim and its width in canvas units. Many identical thin spokes give the eye
- * nothing to follow, so the spokes are softened toward the rim and this is
- * what shows the wheel turning.
+ * How each kind of wheel is spoked: how many, and as shares of the rim's radius
+ * how thick and how big the hub is. Many identical wire spokes give the eye
+ * nothing to follow, so a wire wheel also has a knock-off: a bar across its hub.
  */
-const KNOCK_OFF = { reach: 0.55, width: 3.2 } as const;
+const SPOKES = {
+  wire: { count: 20, width: 0.06, hub: 0.24, knockOff: 0.42 },
+  cast: { count: 5, width: 0.25, hub: 0.2, knockOff: 0 },
+  cover: { count: 10, width: 0.08, hub: 0.2, knockOff: 0 },
+} as const;
 
-/** How far a wire wheel's spokes are mixed toward the rim's colour. */
-const WIRE_SPOKE_MIX = 50;
-
-/** Each role's colour for this livery. Stripes follow the badge's count. */
-function coloursFor(livery: Livery): Record<CarRole, string> {
-  const { primaryColor, secondaryColor1, secondaryColor2, badgeStripes } = livery;
-  const stripe1 = badgeStripes >= 1 ? secondaryColor1 : primaryColor;
-  const stripe2 = badgeStripes >= 2 ? secondaryColor2 : stripe1;
-  return {
-    ...FIXED,
-    P: primaryColor,
-    p: `color-mix(in oklab, ${primaryColor} ${SHADE}%, black)`,
-    "1": stripe1,
-    "2": stripe2,
-  };
-}
+/** The light as gradients: offset, black or white, and strength. Laid over any colour. */
+const SHINES: Record<Shine | "tyre", readonly (readonly [number, "#fff" | "#000", number])[]> = {
+  lit: [
+    [0, "#fff", 0.5],
+    [0.22, "#fff", 0.1],
+    [0.45, "#000", 0],
+    [0.62, "#000", 0.2],
+    [1, "#000", 0.58],
+  ],
+  dull: [
+    [0, "#fff", 0.22],
+    [1, "#000", 0.4],
+  ],
+  chrome: [
+    [0, "#fff", 0.7],
+    [0.5, "#000", 0.4],
+    [0.6, "#fff", 0.25],
+    [1, "#000", 0.5],
+  ],
+  pipe: [
+    [0, "#000", 0.35],
+    [0.35, "#fff", 0.8],
+    [1, "#000", 0.55],
+  ],
+  tyre: [
+    [0, "#fff", 0.26],
+    [0.3, "#fff", 0],
+    [0.6, "#000", 0],
+    [1, "#000", 0.5],
+  ],
+};
 
 /**
  * What a car looks like, as a string: its decade's drawing and the colours it
  * is painted. Two years with the same look draw the same picture.
  */
 export function carLook(livery: Livery, year: number): string {
-  const colours = coloursFor(livery);
+  const colours = carPaint(livery);
   return [carDrawingFor(year).decade, colours.P, colours[1], colours[2]].join(" ");
 }
 
-function rect(x: number, y: number, width: number, height: number): string {
-  return `M${x},${y}h${width}v${height}h${-width}Z`;
-}
-
-function Part({ part, colours }: { part: CarPart; colours: Record<CarRole, string> }) {
-  // `style` rather than the `fill` attribute: an SVG presentation attribute
-  // does not take `color-mix()`, a CSS property does.
-  if (part.line !== undefined) {
+function Shape({
+  shape: { d, role, shine, line, opacity },
+  colours,
+  shineUrl,
+}: {
+  shape: CarShape;
+  colours: Record<CarRole, string>;
+  shineUrl: (shine: Shine) => string;
+}) {
+  const colour = role === undefined ? "none" : colours[role];
+  if (line !== undefined) {
     return (
       <path
-        d={part.d}
+        d={d}
+        opacity={opacity}
         strokeLinecap="round"
-        style={{ fill: "none", stroke: colours[part.role], strokeWidth: part.line }}
+        strokeLinejoin="round"
+        style={{ fill: "none", stroke: colour, strokeWidth: line }}
       />
     );
   }
-  return <path d={part.d} style={{ fill: colours[part.role] }} />;
-}
-
-/**
- * The car's silhouette in near-black, stroked wide: drawn first, so what shows
- * of it is the band around the edge. Lines (`line`) are left out: the only
- * one is dark already.
- */
-function Outline({
-  drawing,
-  outline: { width, scales },
-}: {
-  drawing: CarDrawing;
-  outline: (typeof OUTLINE)[CarSize];
-}) {
-  const { helmet } = drawing;
-  const shapes = [
-    ...drawing.under.filter((part) => part.line === undefined).map((part) => part.d),
-    drawing.body,
-    ...drawing.over.filter((part) => part.line === undefined).map((part) => part.d),
-    circlePath(helmet.cx, helmet.cy, helmet.r),
-    ...drawing.wheels.map((wheel) => circlePath(wheel.cx, wheel.cy, wheel.r)),
-  ];
   return (
-    <g>
-      {shapes.map((d) => (
-        <path
-          key={d}
-          d={d}
-          vectorEffect={scales ? undefined : "non-scaling-stroke"}
-          strokeLinejoin="round"
-          style={{ fill: FIXED.o, stroke: FIXED.o, strokeWidth: `${width}px` }}
-        />
-      ))}
-    </g>
+    <>
+      {role === undefined ? null : <path d={d} opacity={opacity} style={{ fill: colour }} />}
+      {shine === undefined ? null : <path d={d} fill={shineUrl(shine)} />}
+    </>
   );
 }
 
 /**
- * A wheel, centred on the origin so it turns about its own hub: tyre, rim,
- * spokes in the metal the rim is not (dark on a bright rim, bright on a dark
- * one) and a hub, and on a wire wheel a knock-off across it.
+ * The part of a wheel that turns, centred on the origin: rim, spokes, hub, and
+ * on a wire wheel its knock-off. The rim's circle is what keeps the group's box
+ * centred, so it turns about its own middle. Home's track lays it over its
+ * pictures too.
  */
-function WheelShape({ wheel, colours }: { wheel: Wheel; colours: Record<CarRole, string> }) {
-  const rim = wheel.r * wheel.rim;
-  const kind = wheel.wire ? "wire" : "cast";
-  const metal = wheel.rimRole === "m" ? colours.x : colours.m;
-  const spoke = wheel.wire
-    ? `color-mix(in oklab, ${metal} ${WIRE_SPOKE_MIX}%, ${colours[wheel.rimRole]})`
-    : metal;
-  const knockOff = rim * KNOCK_OFF.reach;
-  // Every spoke in one path, out from the hub; the first points straight up.
-  const spokes = Array.from({ length: wheel.spokes }, (_, i) => {
-    const angle = (i / wheel.spokes) * 2 * Math.PI - Math.PI / 2;
-    return `M0,0L${(rim * Math.cos(angle)).toFixed(2)},${(rim * Math.sin(angle)).toFixed(2)}`;
+export function WheelFace({
+  kind,
+  bright,
+  rim,
+}: Pick<Wheels, "kind" | "bright"> & {
+  /** The rim's radius. */
+  rim: number;
+}) {
+  const { count, width, hub, knockOff } = SPOKES[kind];
+  const metal = bright ? METAL.bright : METAL.dark;
+  // Every spoke in one path; a wire one leaves the hub at a slant.
+  const spokes = Array.from({ length: count }, (_, i) => {
+    const angle = (i / count) * 2 * Math.PI;
+    const root = kind === "wire" ? angle + (i % 2 === 0 ? -0.5 : 0.5) : angle;
+    const point = (a: number, r: number) =>
+      `${(Math.cos(a) * r).toFixed(2)},${(Math.sin(a) * r).toFixed(2)}`;
+    return `M${point(root, rim * hub)}L${point(angle, rim * 0.96)}`;
   }).join("");
   return (
     <>
-      <circle r={wheel.r} style={{ fill: colours.o }} />
-      <circle r={rim} style={{ fill: colours[wheel.rimRole] }} />
+      <circle r={rim} style={{ fill: metal.behind }} />
       <path
         d={spokes}
         strokeLinecap="round"
-        style={{ fill: "none", stroke: spoke, strokeWidth: SPOKE_WIDTH[kind] }}
+        style={{ fill: "none", stroke: metal.spoke, strokeWidth: rim * width }}
       />
-      <circle r={rim * HUB_SIZE[kind]} style={{ fill: wheel.wire ? colours.m : colours.c }} />
-      {wheel.wire && (
+      <circle r={rim} style={{ fill: "none", stroke: metal.spoke, strokeWidth: rim * 0.1 }} />
+      <circle r={rim * hub} style={{ fill: kind === "wire" ? metal.spoke : metal.hub }} />
+      {knockOff === 0 ? null : (
         <path
-          d={`M${-knockOff},0L${knockOff},0`}
+          d={`M${-rim * knockOff},0H${rim * knockOff}`}
           strokeLinecap="round"
-          style={{ fill: "none", stroke: metal, strokeWidth: KNOCK_OFF.width }}
+          style={{ fill: "none", stroke: METAL.dark.spoke, strokeWidth: rim * 0.19 }}
         />
       )}
     </>
   );
 }
+
+/** Turns what it is given, for a reader who has not asked for less motion. */
+export const TURNING =
+  "motion-safe:animate-wheel [transform-box:fill-box] [transform-origin:center]";
 
 /**
  * Width and height at each size, and the outline's width on screen. Exported
@@ -223,9 +220,9 @@ const LARGE_WIDTH_PX = 144;
  * car drawn as large as its band allows, at the large car's proportion.
  */
 const OUTLINE = {
-  small: { width: 1.4, scales: false },
-  large: { width: 3.2, scales: false },
-  card: { width: (3.2 * CANVAS_WIDTH) / LARGE_WIDTH_PX, scales: true },
+  small: { width: 1.2, scales: false },
+  large: { width: 1.6, scales: false },
+  card: { width: (1.6 * CANVAS_WIDTH) / LARGE_WIDTH_PX, scales: true },
 } as const satisfies Record<CarSize, { width: number; scales: boolean }>;
 
 /**
@@ -247,19 +244,28 @@ export function LiveryCar({
   /** Which decade's car. Outside a season, the newest. */
   year?: number | undefined;
   size?: CarSize;
-  /** Turn the wheels. The champion cards and the track only. */
+  /** Turn the wheels. The champion cards only. */
   animated?: boolean;
   className?: string | undefined;
 }) {
-  // Clip paths need ids unique on the page; `useId`'s own characters are not
+  // Gradients need ids unique on the page; `useId`'s own characters are not
   // all safe inside `url(#…)`.
   const id = useId().replace(/[^\w-]/g, "");
-  const drawing = carDrawingFor(year ?? Number.POSITIVE_INFINITY);
-  const colours = coloursFor(livery);
+  const season = year ?? Number.POSITIVE_INFINITY;
+  const drawing = carDrawingFor(season);
+  const wheels = carModelFor(season).wheels;
+  const colours = { ...FIXED, ...carPaint(livery) };
   const { helmet } = drawing;
-  const [stripe1, stripe2, stripeEnd] = drawing.stripes;
-  const [from, to] = drawing.stripeSpan ?? [0, CANVAS_WIDTH];
-  const bodyClip = `url(#${id}-body)`;
+  const outline = OUTLINE[size];
+  const url = (name: string) => `url(#${id}-${name})`;
+  const shapes = (list: readonly CarShape[]) =>
+    list
+      .filter((shape) => size !== "small" || !shape.fine)
+      .map((shape, i) => (
+        // The list never changes for a decade, and two shapes may share a path.
+        // biome-ignore lint/suspicious/noArrayIndexKey: a fixed list
+        <Shape key={i} shape={shape} colours={colours} shineUrl={url} />
+      ));
   return (
     <svg
       // Decorative: wherever a car appears, the team is named in words beside it.
@@ -270,72 +276,76 @@ export function LiveryCar({
       style={size === "card" ? { aspectRatio: `${CANVAS_WIDTH} / ${CANVAS_HEIGHT}` } : undefined}
     >
       <defs>
-        <clipPath id={`${id}-body`}>
-          <path d={drawing.body} />
-        </clipPath>
-        <clipPath id={`${id}-helmet`}>
-          <circle cx={helmet.cx} cy={helmet.cy} r={helmet.r} />
-        </clipPath>
+        {Object.entries(SHINES).map(([name, stops]) => (
+          <linearGradient
+            key={name}
+            id={`${id}-${name}`}
+            x2={name === "pipe" ? 1 : 0}
+            y2={name === "pipe" ? 0 : 1}
+          >
+            {stops.map(([offset, colour, strength]) => (
+              <stop key={offset} offset={offset} stopColor={colour} stopOpacity={strength} />
+            ))}
+          </linearGradient>
+        ))}
+        <radialGradient id={`${id}-ball`} cx={0.38} cy={0.25} r={0.85}>
+          <stop offset={0} stopColor="#fff" stopOpacity={0.9} />
+          <stop offset={0.35} stopColor="#fff" stopOpacity={0} />
+          <stop offset={1} stopColor="#000" stopOpacity={0.55} />
+        </radialGradient>
+        <radialGradient id={`${id}-shadow`}>
+          <stop offset={0} stopOpacity={0.75} />
+          <stop offset={0.6} stopOpacity={0.5} />
+          <stop offset={1} stopOpacity={0} />
+        </radialGradient>
       </defs>
-      <Outline drawing={drawing} outline={OUTLINE[size]} />
-      {drawing.under.map((part) => (
-        <Part key={part.d} part={part} colours={colours} />
-      ))}
-      <path d={drawing.body} style={{ fill: colours.P }} />
-      <g clipPath={bodyClip}>
-        {/* The gloss: the body lightened, then repainted one step lower. */}
-        <path d={drawing.body} opacity={GLOSS_OPACITY} style={{ fill: FIXED.w }} />
-        <path
-          d={drawing.body}
-          transform={`translate(0 ${GLOSS_DEPTH})`}
-          style={{ fill: colours.P }}
+      {/* The share card's car is tilted across its livery, on no road to shade. */}
+      {size === "card" ? null : (
+        <ellipse
+          cx={CANVAS_WIDTH / 2}
+          cy={GROUND - 1}
+          rx={CANVAS_WIDTH * 0.52}
+          ry={4}
+          fill={url("shadow")}
         />
-        <path
-          d={rect(0, drawing.shade, CANVAS_WIDTH, CANVAS_HEIGHT - drawing.shade)}
-          style={{ fill: colours.p }}
-        />
-        <path d={rect(from, stripe1, to - from, stripe2 - stripe1)} style={{ fill: colours[1] }} />
-        <path
-          d={rect(from, stripe2, to - from, stripeEnd - stripe2)}
-          style={{ fill: colours[2] }}
-        />
-      </g>
-      {drawing.over.map((part) => (
-        <Part key={part.d} part={part} colours={colours} />
-      ))}
-      <circle cx={helmet.cx} cy={helmet.cy} r={helmet.r} style={{ fill: colours.h }} />
+      )}
       <path
-        d={rect(helmet.cx, helmet.cy - helmet.r / 2, helmet.r, helmet.r * VISOR_HEIGHT)}
-        clipPath={`url(#${id}-helmet)`}
-        style={{ fill: colours.v }}
+        d={drawing.silhouette}
+        vectorEffect={outline.scales ? undefined : "non-scaling-stroke"}
+        strokeLinejoin="round"
+        style={{ fill: INK, stroke: INK, strokeWidth: `${outline.width}px` }}
       />
-      <circle
-        cx={helmet.cx - helmet.r / 3}
-        cy={helmet.cy - helmet.r / 2}
-        r={helmet.r * GLINT_SIZE}
-        opacity={GLINT_OPACITY}
-        style={{ fill: FIXED.w }}
+      {shapes(drawing.behind)}
+      <circle cx={helmet.cx} cy={helmet.cy} r={helmet.r} style={{ fill: HELMET }} />
+      <path
+        d={`M${helmet.cx + helmet.r * 0.1},${helmet.cy - helmet.r * 0.42}h${helmet.r * 0.8}v${helmet.r * 0.62}h${-helmet.r * 0.66}Z`}
+        style={{ fill: VISOR }}
       />
-      {drawing.top.map((part) => (
-        <Part key={part.d} part={part} colours={colours} />
-      ))}
-      {drawing.wheels.map((wheel) => (
-        <g key={wheel.cx} transform={`translate(${wheel.cx} ${wheel.cy})`}>
+      <circle cx={helmet.cx} cy={helmet.cy} r={helmet.r} fill={url("ball")} />
+      {shapes(drawing.front)}
+      {drawing.wheels.map(({ cx, cy, r }) => (
+        <g key={cx} transform={`translate(${cx} ${cy})`}>
+          <circle r={r} style={{ fill: TYRE }} />
+          <circle
+            r={(r * (1 + wheels.rim)) / 2}
+            opacity={0.8}
+            style={{
+              fill: "none",
+              stroke: wheels.band ?? TYRE_WALL,
+              strokeWidth: r * (wheels.band === undefined ? 0.4 * (1 - wheels.rim) : 0.06),
+            }}
+          />
           {/*
             The turning is on an inner group so it pivots about the wheel's
             own centre (`fill-box`) rather than the corner of the canvas.
           */}
-          <g
-            className={
-              animated
-                ? "motion-safe:animate-wheel [transform-box:fill-box] [transform-origin:center]"
-                : undefined
-            }
-          >
-            <WheelShape wheel={wheel} colours={colours} />
+          <g className={animated ? TURNING : undefined}>
+            <WheelFace kind={wheels.kind} bright={wheels.bright} rim={r * wheels.rim} />
           </g>
+          <path d={circlePath(0, 0, r)} fill={url("tyre")} />
         </g>
       ))}
+      {shapes(drawing.over)}
     </svg>
   );
 }

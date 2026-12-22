@@ -51,7 +51,7 @@ describe("the footer", () => {
 
   it("is the lower verge of Home's track, straight after it", async () => {
     const { html } = await renderRoute("/");
-    const track = html.indexOf("track-tarmac");
+    const track = html.indexOf("track-strip");
     const footer = html.indexOf("<footer");
     expect(track).toBeGreaterThan(-1);
     expect(footer).toBeGreaterThan(track);

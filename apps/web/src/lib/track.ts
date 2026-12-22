@@ -10,42 +10,57 @@
  * browser. Like the picks (`parade.ts`), it never reads the world and takes
  * its random source as a parameter.
  *
- * Positions are in px on the tarmac: `x` is a car's left edge from the
- * tarmac's left, `y` its top from the tarmac's top. A car's sprite faces right;
- * driving right to left, it is drawn mirrored in the same box.
+ * Positions are in px on the strip: `x` is the left edge of a car's box
+ * (`carBox`) from the strip's left, `y` the middle of its lane, where the car
+ * stands, from the strip's top. A car's picture faces right; driving right to
+ * left, it is drawn mirrored in the same box. Cars keep their true sizes, so
+ * every gap is measured with each car's own width.
  */
 
+import { CAR_MODELS } from "./car-models.js";
 import { below, type ParadeCar, pickCars } from "./parade.js";
 import { PLAYABLE_SEASONS } from "./seasons.js";
-
-/** The `large` car's size in px (`w-36 h-10.5`, 3× the sprite's 48×14 pixels). */
-export const CAR_WIDTH_PX = 144;
-export const CAR_HEIGHT_PX = 42;
-
-/**
- * The tarmac's height in px: `h-28` in `HomeTrack`, `h-24` on a short window.
- * The page measures it; this is the height a field is laid out for when not told.
- */
-export const TARMAC_HEIGHT_PX = 112;
-
-/** Of the tarmac the two lanes leave free, the gap between them gets this many times each edge's share. */
-export const LANE_GAP_TO_EDGE = 1.5;
-
-/** Each lane's top in px on tarmac `height` high: either side of the dashed line down its middle. */
-export function laneTops(height: number): LaneTops {
-  const edge = Math.round((height - 2 * CAR_HEIGHT_PX) / (2 + LANE_GAP_TO_EDGE));
-  return [edge, height - edge - CAR_HEIGHT_PX];
-}
-
-/** Each lane's top on the tarmac at its full height. */
-export const LANE_TOPS = laneTops(TARMAC_HEIGHT_PX);
+import { carBox, LANE_OFFSET_M, project, ROAD_MIDDLE_PX } from "./track-view.js";
 
 export type Lane = 0 | 1;
 
-export type LaneTops = readonly [number, number];
+/** How far a season's car runs along the track, in px. */
+export function carWidth(year: number): number {
+  const { left, right } = carBox(year);
+  return right - left;
+}
 
-/** Where the start/finish line is, as a share of the track's width. */
+const BOXES = CAR_MODELS.map(({ decade }) => carBox(decade));
+
+/** The longest car's width in px. */
+const LONGEST_PX = Math.max(...BOXES.map(({ left, right }) => right - left));
+
+/** How far apart two cars must stand across the road for neither to touch the other, in px. */
+export const CLEARANCE_PX =
+  Math.max(...BOXES.map(({ bottom }) => bottom)) - Math.min(...BOXES.map(({ top }) => top));
+
+/** The middle of each lane from the middle of the road, in px: the camera leans, so across too. */
+const LANE_MIDDLES = [project([0, 0, -LANE_OFFSET_M]), project([0, 0, LANE_OFFSET_M])] as const;
+
+/** Where cars in each lane stand, in px down the strip: the far lane, then the near. */
+export const LANE_Y: readonly [number, number] = [
+  ROAD_MIDDLE_PX + LANE_MIDDLES[0].y,
+  ROAD_MIDDLE_PX + LANE_MIDDLES[1].y,
+];
+
+/** Where the start/finish line crosses the middle of the road, as a share of the track's width. */
 export const START_LINE = 0.22;
+
+/** How much of the road the start/finish line covers, in px. */
+export const START_LINE_WIDTH_PX = 27;
+
+/** How far short of the start/finish line a car on the grid stops, in px. */
+export const START_GAP_PX = 8;
+
+/** Where the front of the grid is in a lane, on a track this wide: the line slants with the camera. */
+export function gridFront(lane: Lane, width: number): number {
+  return START_LINE * width + LANE_MIDDLES[lane].x - START_LINE_WIDTH_PX / 2 - START_GAP_PX;
+}
 
 /** How much of the track's width each car on it has, in px, and the fewest and most cars. */
 export const PX_PER_CAR = 250;
@@ -109,8 +124,6 @@ export interface Field {
   cars: readonly TrackCar[];
   /** The next car's `id`. */
   nextId: number;
-  /** Each lane's top, for the tarmac the field is on (`laneTops`). */
-  lanes: LaneTops;
 }
 
 /** How many cars run on a track this wide. */
@@ -127,21 +140,17 @@ export function paceFor(year: number, random: () => number): number {
   return pace * (1 + PACE_SPREAD * (2 * random() - 1));
 }
 
-/** A field of freshly picked cars, each placed by its index. */
+/** A field of freshly picked cars at rest, each placed by its index and its width. */
 function fieldOf(
   random: () => number,
   count: number,
-  height: number,
-  place: (index: number) => { lane: Lane; x: number },
-  speed: (pace: number) => number,
+  place: (index: number, carWidth: number) => { lane: Lane; x: number },
 ): Field {
-  const lanes = laneTops(height);
   const cars = pickCars(random, count).map((car, id): TrackCar => {
-    const { lane, x } = place(id);
-    const pace = paceFor(car.year, random);
-    return { ...car, id, lane, x, y: lanes[lane], pace, speed: speed(pace) };
+    const { lane, x } = place(id, carWidth(car.year));
+    return { ...car, id, lane, x, y: LANE_Y[lane], pace: paceFor(car.year, random), speed: 0 };
   });
-  return { cars, nextId: cars.length, lanes };
+  return { cars, nextId: cars.length };
 }
 
 /**
@@ -149,59 +158,38 @@ function fieldOf(
  * nose to tail in one lane, or each car half a length behind the one before,
  * in the other lane. The grid runs back off the left of a narrow track.
  */
-export function gridField(
-  random: () => number,
-  width: number,
-  formation: Formation,
-  height = TARMAC_HEIGHT_PX,
-): Field {
-  const front = START_LINE * width - CAR_WIDTH_PX;
+export function gridField(random: () => number, width: number, formation: Formation): Field {
   const first: Lane = random() < 0.5 ? 0 : 1;
-  return fieldOf(
-    random,
-    carsFor(width),
-    height,
-    (i) =>
-      formation === "file"
-        ? { lane: first, x: front - i * (CAR_WIDTH_PX + GRID_GAP_PX) }
-        : { lane: ((first + i) % 2) as Lane, x: front - i * (CAR_WIDTH_PX / 2 + GRID_GAP_PX) },
-    () => 0,
-  );
+  // Where the next car's nose goes in a file.
+  let nose = gridFront(first, width);
+  return fieldOf(random, carsFor(width), (i, length) => {
+    if (formation === "file") {
+      const x = nose - length;
+      nose = x - GRID_GAP_PX;
+      return { lane: first, x };
+    }
+    const lane = ((first + i) % 2) as Lane;
+    return { lane, x: gridFront(lane, width) - i * (LONGEST_PX / 2 + GRID_GAP_PX) - length };
+  });
 }
 
 /** The field on the grid in either formation, as the track first shows it. */
-export function startField(random: () => number, width: number, height = TARMAC_HEIGHT_PX): Field {
-  return gridField(random, width, FORMATIONS[below(FORMATIONS.length, random)] ?? "file", height);
+export function startField(random: () => number, width: number): Field {
+  return gridField(random, width, FORMATIONS[below(FORMATIONS.length, random)] ?? "file");
 }
 
 /** The field standing still, spread evenly along the track in alternate lanes: for reduced motion. */
-export function spreadField(random: () => number, width: number, height = TARMAC_HEIGHT_PX): Field {
+export function spreadField(random: () => number, width: number): Field {
   const count = carsFor(width);
-  return fieldOf(
-    random,
-    count,
-    height,
-    (i) => ({ lane: (i % 2) as Lane, x: ((i + 0.5) * width) / count - CAR_WIDTH_PX / 2 }),
-    () => 0,
-  );
-}
-
-/**
- * The field moved onto tarmac `height` high, when the window makes the track
- * taller or shorter: every car straight into its lane, the same field if
- * nothing changes.
- */
-export function refitField(field: Field, height: number): Field {
-  const lanes = laneTops(height);
-  if (lanes[0] === field.lanes[0] && lanes[1] === field.lanes[1]) {
-    return field;
-  }
-  return { ...field, lanes, cars: field.cars.map((car) => ({ ...car, y: lanes[car.lane] })) };
+  return fieldOf(random, count, (i, length) => ({
+    lane: (i % 2) as Lane,
+    x: ((i + 0.5) * width) / count - length / 2,
+  }));
 }
 
 /** Whether a car takes up any of a lane: in it, moving into it, or still partly across it. */
-function occupies(car: TrackCar, lane: Lane, lanes: LaneTops): boolean {
-  return car.lane === lane || Math.abs(car.y - lanes[lane]) < CAR_HEIGHT_PX;
+function occupies(car: TrackCar, lane: Lane): boolean {
+  return car.lane === lane || Math.abs(car.y - LANE_Y[lane]) < CLEARANCE_PX;
 }
 
 const LANES: readonly Lane[] = [0, 1];
@@ -222,20 +210,20 @@ export function stepField(
   }: { dt: number; width: number; direction: 1 | -1; random: () => number },
 ): Field {
   const step = Math.min(Math.max(0, dt), MAX_STEP_S);
-  const { lanes } = field;
   // Distances along the direction of travel: a car's rear, measured so that
   // ahead is always larger, whichever way the field is driving.
-  const rear = (car: TrackCar) => (direction === 1 ? car.x : -(car.x + CAR_WIDTH_PX));
+  const rear = (car: TrackCar) => (direction === 1 ? car.x : -(car.x + carWidth(car.year)));
+  const nose = (car: TrackCar) => rear(car) + carWidth(car.year);
   const now = new Map(field.cars.map((car) => [car.id, car]));
   const others = (car: TrackCar) => [...now.values()].filter((other) => other.id !== car.id);
   // The nearest car ahead taking up any of these lanes, with the gap to it.
   const leader = (car: TrackCar, among: readonly Lane[]) => {
     let nearest: { car: TrackCar; gap: number } | undefined;
     for (const other of others(car)) {
-      const gap = rear(other) - rear(car) - CAR_WIDTH_PX;
+      const gap = rear(other) - nose(car);
       if (
         rear(other) > rear(car) &&
-        among.some((lane) => occupies(other, lane, lanes)) &&
+        among.some((lane) => occupies(other, lane)) &&
         (nearest === undefined || gap < nearest.gap)
       ) {
         nearest = { car: other, gap };
@@ -256,11 +244,10 @@ export function stepField(
     }
     return front;
   };
-  // Whether no other car takes up any of `lane` between these two rears.
+  // Whether no other car takes up any of `lane` between these two points.
   const clear = (car: TrackCar, lane: Lane, from: number, to: number) =>
     others(car).every(
-      (other) =>
-        !occupies(other, lane, lanes) || rear(other) + CAR_WIDTH_PX <= from || rear(other) >= to,
+      (other) => !occupies(other, lane) || nose(other) <= from || rear(other) >= to,
     );
 
   // Front first, so each car sees the cars ahead where they have just moved to.
@@ -269,7 +256,7 @@ export function stepField(
   const order = [...field.cars].sort((a, b) => rear(b) - rear(a));
   for (const start of order) {
     let car = start;
-    const across = car.y !== lanes[car.lane];
+    const across = car.y !== LANE_Y[car.lane];
     const ahead = leader(car, [car.lane]);
     if (
       !across &&
@@ -280,8 +267,8 @@ export function stepField(
       clear(
         car,
         car.lane === 0 ? 1 : 0,
-        rear(car) - CAR_WIDTH_PX - FOLLOW_GAP_PX,
-        rear(car) + 2 * CAR_WIDTH_PX + PASS_LOOK_PX,
+        rear(car) - LONGEST_PX - FOLLOW_GAP_PX,
+        nose(car) + LONGEST_PX + PASS_LOOK_PX,
       )
     ) {
       car = { ...car, lane: car.lane === 0 ? 1 : 0 };
@@ -289,7 +276,7 @@ export function stepField(
     // Whatever is ahead in any lane the car takes up, so it never runs into a car mid-move.
     const queue = leader(
       car,
-      LANES.filter((lane) => occupies(car, lane, lanes)),
+      LANES.filter((lane) => occupies(car, lane)),
     );
     const limit =
       queue === undefined
@@ -298,26 +285,27 @@ export function stepField(
     const target = Math.max(0, limit);
     const speed =
       target < car.speed ? target : Math.min(target, car.speed + ACCELERATION_PX_PER_S2 * step);
-    const laneTop = lanes[car.lane];
+    const laneY = LANE_Y[car.lane];
     const y =
-      car.y < laneTop
-        ? Math.min(laneTop, car.y + LANE_CHANGE_PX_PER_S * step)
-        : Math.max(laneTop, car.y - LANE_CHANGE_PX_PER_S * step);
+      car.y < laneY
+        ? Math.min(laneY, car.y + LANE_CHANGE_PX_PER_S * step)
+        : Math.max(laneY, car.y - LANE_CHANGE_PX_PER_S * step);
     now.set(car.id, { ...car, speed, y, x: car.x + direction * speed * step });
   }
 
   const cars = [...now.values()].filter((car) =>
-    direction === 1 ? car.x < width : car.x + CAR_WIDTH_PX > 0,
+    direction === 1 ? car.x < width : car.x + carWidth(car.year) > 0,
   );
   let nextId = field.nextId;
   if (cars.length < carsFor(width)) {
-    const entry = direction === 1 ? -CAR_WIDTH_PX : width;
+    // Just off the near side, with room for the longest car.
+    const entry = direction === 1 ? -LONGEST_PX : width;
     const open = LANES.filter((lane) =>
       cars.every(
         (car) =>
-          !occupies(car, lane, lanes) ||
-          car.x + CAR_WIDTH_PX + ENTRY_GAP_PX <= entry ||
-          car.x >= entry + CAR_WIDTH_PX + ENTRY_GAP_PX,
+          !occupies(car, lane) ||
+          car.x + carWidth(car.year) + ENTRY_GAP_PX <= entry ||
+          car.x >= entry + LONGEST_PX + ENTRY_GAP_PX,
       ),
     );
     const lane = open[below(open.length, random)];
@@ -335,29 +323,30 @@ export function stepField(
         ...pick,
         id: nextId,
         lane,
-        x: entry,
-        y: lanes[lane],
+        x: direction === 1 ? -carWidth(pick.year) : width,
+        y: LANE_Y[lane],
         pace,
         speed: pace,
       });
       nextId += 1;
     }
   }
-  return { cars, nextId, lanes };
+  return { cars, nextId };
 }
 
 /**
- * The car under a point on the tarmac (px from its top left), if any: of two
- * overlapping, the lower one, which is drawn on top.
+ * The car under a point on the strip (px from its top left), if any: of two
+ * overlapping, the nearer one, which is drawn on top.
  */
 export function carAt(field: Field, point: { x: number; y: number }): TrackCar | undefined {
   let hit: TrackCar | undefined;
   for (const car of field.cars) {
+    const { top, bottom } = carBox(car.year);
     if (
       point.x >= car.x &&
-      point.x <= car.x + CAR_WIDTH_PX &&
-      point.y >= car.y &&
-      point.y <= car.y + CAR_HEIGHT_PX &&
+      point.x <= car.x + carWidth(car.year) &&
+      point.y >= car.y + top &&
+      point.y <= car.y + bottom &&
       (hit === undefined || car.y > hit.y)
     ) {
       hit = car;

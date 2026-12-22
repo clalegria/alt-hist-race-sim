@@ -24,9 +24,12 @@ function Part({
   className?: string;
   children: React.ReactNode;
 }) {
+  if (!onVerge) {
+    return <span className={className}>{children}</span>;
+  }
   return (
-    <span className={cn(onVerge && "bg-card border-border border px-2 py-0.5", className)}>
-      {children}
+    <span className={cn("billboard", className)}>
+      <span className="billboard-face bg-card px-2 py-0.5">{children}</span>
     </span>
   );
 }

@@ -19,6 +19,7 @@ pnpm typecheck     # tsc --noEmit across all packages
 pnpm lint          # biome check .
 pnpm format        # biome check --write .
 pnpm screenshots   # screens to PNGs; pass step names, --phone/--desktop/--wide, --light/--dark
+pnpm cars          # the pictures of the cars and road on Home's track, from the 3D models
 pnpm tunnel        # the dev server on a public https URL, for any device (.claude/rules/tunnel.md)
 ```
 Calibration harnesses (`pnpm race`, `season`, `tune`, `fit`, …): `.claude/rules/calibration.md`.

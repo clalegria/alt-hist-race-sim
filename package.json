@@ -29,6 +29,7 @@
     "careers": "pnpm --filter @alt-hist/careers start",
     "market": "pnpm --filter @alt-hist/market start",
     "reputations": "pnpm --filter @alt-hist/market reputations",
+    "cars": "pnpm --filter @alt-hist/cars start",
     "screenshots": "pnpm --filter @alt-hist/screenshots start",
     "tunnel": "pnpm --filter @alt-hist/tunnel start"
   },
