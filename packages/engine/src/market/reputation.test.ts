@@ -3,6 +3,7 @@ import { MARKET_CONSTANTS, type MarketConstants, type StandingConstants } from "
 import {
   NO_REPUTATIONS,
   newcomer,
+  newTeam,
   onScale,
   pairingShare,
   provisionalTitle,
@@ -49,16 +50,50 @@ const C: MarketConstants = {
     retirementShare: 0.5,
     lateRetirementOdds: 0,
   },
-  poaching: { topTeams: 3, gap: 15, premium: 5, qualityFrom: 0, qualityFull: 20, odds: 0 },
-  newChallenge: { from: 5, odds: 0, perSeason: 0, discount: 10 },
+  opening: { top: 0, bottom: 0, spread: 0 },
+  poaching: {
+    topTeams: 3,
+    gap: 15,
+    premium: 5,
+    qualityFrom: 0,
+    qualityFull: 20,
+    odds: 0,
+    clearLead: 10,
+  },
+  payOff: { topTeams: 3, leadFrom: 0, gapFrom: 20, gapFull: 40, odds: 0 },
+  pushOut: { gapFrom: 20, gapFull: 40, odds: 0 },
+  memory: { penalty: 0, keep: 1 },
+  numberOnes: { topTeams: 0, topDrivers: 0, penalty: 0, from: 0, perPoint: 0 },
+  answer: { leading: 0, second: 0 },
+  starDeals: { topTeams: 0, topDrivers: 0, lengthWeights: [1] },
+  newChallenge: {
+    from: 5,
+    odds: 0,
+    perSeason: 0,
+    titlePerSeason: 0,
+    most: 1,
+    discount: 10,
+    topShare: 1,
+    movesFrom: 0,
+    givesUp: 1,
+  },
   rookieAge: { eras: [{ from: 1950, age: 25 }], weight: 0, steepness: 2 },
   returns: { reluctance: 0, titleReluctance: 0, keep: 1 },
-  nationality: { lean: 0 },
+  nationality: {
+    team: 0,
+    engine: 0,
+    driver: 0,
+    crowding: 0,
+    early: { from: 1950, until: 1990, times: 1 },
+  },
   partnerships: {
     looseShare: 0,
     youngSeasons: 0,
     youth: 0,
+    veteran: { after: 0, perSeason: 0, most: 0 },
     promotion: 0,
+    takeover: { leadFrom: 0, leadFull: 1, odds: 0 },
+    claim: { within: -100, after: 0, perSeason: 0 },
     demotion: 0,
     away: 0,
     topTeams: 0,
@@ -67,7 +102,8 @@ const C: MarketConstants = {
   rumours: {
     talkOdds: 0,
     talkRange: 10,
-    retirementOdds: 0,
+    retirementOdds: { atYoungest: 0, atOldest: 0 },
+    comebackOdds: { looking: 0, idle: 0 },
     entryOdds: 0,
     earlyShare: 0.4,
   },
@@ -84,6 +120,7 @@ const C: MarketConstants = {
     spread: 40,
     marginSoftening: 0,
     pull: 0.5,
+    excuse: 0,
     fullStake: 0.5,
     tierBonus: 0,
     tierDecay: 0.5,
@@ -91,6 +128,7 @@ const C: MarketConstants = {
     tierSteepness: 1,
     keep: 0.8,
   },
+  idle: { recovery: 0.25 },
   // No lift here, so the other rules are tested on their own; "rookies" sets one.
   rookies: { boost: 0, cushion: 0, floorShare: 0.4, secondSeason: 0.5 },
   headToHead: { race: 0.6, qualifying: 0.4, points: 0.25 },
@@ -105,6 +143,7 @@ const C: MarketConstants = {
     fedUpShare: 0.2,
   },
   prestige: STANDING,
+  teamStanding: { forgottenAfter: 4 },
   retirement: MARKET_CONSTANTS.retirement,
   careers: MARKET_CONSTANTS.careers,
 };
@@ -219,6 +258,45 @@ describe("fading", () => {
     expect(later.drivers.a?.results).toBe(champion.drivers.a?.results);
     expect(later.drivers.a?.titles).toBeLessThan(champion.drivers.a?.titles ?? 0);
     expect(later.drivers.a?.titles).toBeGreaterThan(0);
+  });
+
+  it("lets a beaten driver away make up part of the way to a newcomer's start each season, never past it", () => {
+    const beaten = after(
+      season(
+        { a: figures({ points: 60 }), b: figures({ points: 20 }) },
+        { teammates: [pairing("a", "b", [60, 20])] },
+      ),
+    );
+    expect(beaten.drivers.b?.duels).toBeLessThan(0);
+    const start = standingOf(newcomer(SKILL.driver("b", 2001), STANDING));
+    const others = season({ c: figures({ points: 10 }) }, { year: 2001 });
+    const without = after(others, beaten);
+    const gap = start - total(beaten, "b");
+    expect(gap).toBeGreaterThan(0);
+    expect(start - total(without, "b")).toBeCloseTo(gap * (1 - C.idle.recovery), 9);
+    let reps = without;
+    for (let season = 0; season < 50; season += 1) {
+      reps = after(others, reps);
+    }
+    expect(total(reps, "b")).toBeCloseTo(start, 3);
+    expect(total(reps, "b")).toBeLessThanOrEqual(start + 1e-9);
+    // At no recovery he is stuck where he was.
+    const stuck = seasonReputations(beaten, others, SKILL, { ...C, idle: { recovery: 0 } });
+    expect(total(stuck, "b")).toBe(total(beaten, "b"));
+    expect(without.drivers.a?.duels).toBeLessThan(beaten.drivers.a?.duels ?? 0);
+    expect(total(without, "a")).toBeLessThan(total(beaten, "a"));
+  });
+
+  it("fades a lost duel for a driver who raced on", () => {
+    const beaten = after(
+      season(
+        { a: figures({ points: 60 }), b: figures({ points: 20 }) },
+        { teammates: [pairing("a", "b", [60, 20])] },
+      ),
+    );
+    const raced = after(season({ b: figures({ points: 10 }) }, { year: 2001 }), beaten);
+    expect(raced.drivers.b?.duels).toBeGreaterThan(beaten.drivers.b?.duels ?? 0);
+    expect(raced.drivers.b?.duels).toBeLessThan(0);
   });
 
   it("fades a title more slowly than the results of the season that won it", () => {
@@ -377,6 +455,61 @@ describe("team-mates", () => {
     const spell = (races: number) => change(duel([9, 1], level, { races }), level, "a");
     expect(spell(10)).toBeGreaterThan(spell(3));
     expect(spell(3)).toBeGreaterThan(0);
+  });
+});
+
+describe("the excuse for losing to a better driver", () => {
+  const excusing = (excuse: number): MarketConstants => ({ ...C, duels: { ...C.duels, excuse } });
+  const known = (id: string, titles: number) => ({
+    [id]: { ...newcomer(70, STANDING), titles, seasons: 5 },
+  });
+  /** One season of `a` beaten by `b`, who arrives `above` points better on titles won before. */
+  const beaten = (excuse: number, above: number) => {
+    const before: Reputations = { drivers: { ...known("a", 0), ...known("b", above) }, teams: {} };
+    return seasonReputations(
+      before,
+      season(
+        { a: figures({ points: 20 }), b: figures({ points: 60 }) },
+        { teammates: [pairing("a", "b", [20, 60])] },
+      ),
+      SKILL,
+      excusing(excuse),
+    ).drivers;
+  };
+
+  it("costs a loser less the better the winner, and leaves the winner's gain alone", () => {
+    let last = beaten(0, 10).a?.duels ?? 0;
+    expect(last).toBeLessThan(0);
+    for (const excuse of [0.25, 0.5]) {
+      const now = beaten(excuse, 10);
+      expect(now.a?.duels).toBeGreaterThan(last);
+      expect(now.b?.duels).toBeCloseTo(beaten(0, 10).b?.duels ?? 0, 9);
+      last = now.a?.duels ?? 0;
+    }
+    expect(beaten(0.5, 15).a?.duels).toBeGreaterThan(beaten(0.5, 10).a?.duels ?? 0);
+  });
+
+  it("never turns a loss into a gain", () => {
+    expect(beaten(1, 500).a?.duels).toBeCloseTo(0, 9);
+  });
+
+  it("excuses nothing for losing to a driver who stands no higher", () => {
+    // The loser stands far above the winner on titles.
+    expect(beaten(1, -500).a?.duels).toBeCloseTo(beaten(0, -500).a?.duels ?? 0, 9);
+  });
+
+  it("counts the season itself, so a winner who breaks through excuses the loser too", () => {
+    const run = (wins: number) =>
+      seasonReputations(
+        NO_REPUTATIONS,
+        season(
+          { a: figures({ points: 20 }), b: figures({ points: 60, wins }) },
+          { teammates: [pairing("a", "b", [20, 60])] },
+        ),
+        SKILL,
+        excusing(0.5),
+      ).drivers.a?.duels ?? 0;
+    expect(run(8)).toBeGreaterThan(run(0));
   });
 });
 
@@ -574,6 +707,50 @@ describe("teams", () => {
       standingOf(reps.teams.low ?? newcomer(100, STANDING)),
     );
     expect(reps.teams.top?.duels).toBe(0);
+  });
+
+  const car = figures({ starts: 20 });
+  const winner = figures({ titles: 1, wins: 8, starts: 20, points: 90 });
+  /** A season with the given teams in it. */
+  const raced = (year: number, teams: Record<string, SeasonFigures>, before = NO_REPUTATIONS) =>
+    after(season({ a: figures({ points: 90 }) }, { year, teams }), before);
+  const level = (reps: Reputations, id: string) =>
+    standingOf(reps.teams[id] ?? newcomer(0, STANDING));
+
+  it("arrive level with a team that scores nothing, however good the car, once a grid has raced", () => {
+    const skilled = (value: number) =>
+      newTeam({ old: newcomer(70, STANDING) }, () => value, STANDING);
+    expect(skilled(99)).toEqual(skilled(40));
+    expect(standingOf(skilled(99))).toBe(STANDING.seasonFloor);
+    // The very first grid has no order yet but its cars'.
+    const first = (value: number) => newTeam({}, () => value, STANDING);
+    expect(standingOf(first(99))).toBeGreaterThan(standingOf(first(40)));
+  });
+
+  it("fade in equal steps to a new team's standing over the seasons away, titles too", () => {
+    let reps = raced(2000, { gone: winner, stays: car });
+    const levels = [level(reps, "gone")];
+    const { forgottenAfter } = C.teamStanding;
+    for (let away = 1; away <= forgottenAfter + 2; away += 1) {
+      reps = raced(2000 + away, { stays: car }, reps);
+      levels.push(level(reps, "gone"));
+    }
+    const step = ((levels[0] ?? 0) - STANDING.seasonFloor) / forgottenAfter;
+    expect(step).toBeGreaterThan(0);
+    for (const [away, value] of levels.entries()) {
+      const left = Math.max(0, forgottenAfter - away);
+      expect(value).toBeCloseTo(STANDING.seasonFloor + step * left, 9);
+    }
+    expect(reps.teams.gone?.titles).toBeCloseTo(0, 9);
+  });
+
+  it("count a new spell away from the start, once a team has come back", () => {
+    const left = raced(2000, { gone: winner, stays: car });
+    const away = raced(2001, { stays: car }, left);
+    expect(away.teams.gone?.away).toBe(1);
+    const back = raced(2002, { gone: winner, stays: car }, away);
+    expect(back.teams.gone).not.toHaveProperty("away");
+    expect(raced(2003, { stays: car }, back).teams.gone?.away).toBe(1);
   });
 });
 

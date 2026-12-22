@@ -32,6 +32,8 @@ export function emptyMarket(since: number): MarketState {
     events: [],
     lastTeams: {},
     retirementAges: {},
+    racedOn: {},
+    comebacks: {},
     retired: {},
     careers: NO_CAREERS,
     stints: {},

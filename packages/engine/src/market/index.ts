@@ -60,9 +60,16 @@ export {
   unsigned,
 } from "./market.js";
 export {
+  type GridNationalities,
+  gridShare,
+  nationalityLeans,
+  nationalityStrength,
+} from "./nationality.js";
+export {
   type HeadToHead,
   NO_REPUTATIONS,
   newcomer,
+  newTeam,
   onScale,
   pairingShare,
   provisionalTitle,
@@ -81,13 +88,21 @@ export {
   teamConfidence,
 } from "./reputation.js";
 export {
+  type ComebackCandidate,
+  type ComebackSeekers,
+  comebackOdds,
   type GiveUpInputs,
   giveUps,
+  type RaceOnCandidate,
   type RetirementCandidate,
+  raceOn,
+  raceOnOdds,
   retirementAge,
   retirementEra,
   retirementRng,
   rollRetirementAges,
+  seekComebacks,
+  settleComebacks,
 } from "./retirement.js";
 export {
   type RumourInputs,
@@ -104,11 +119,16 @@ export {
   type MarketReading,
   type MarketTeam,
   type MarketTick,
+  memoryPenalty,
+  openingShare,
   type Partnership,
+  type PayOff,
   type Pick,
   partnershipShare,
   patienceOf,
+  payOffOdds,
   premium,
+  pushOutOdds,
   type Refusal,
   renewalBonus,
   returnReluctance,
@@ -117,9 +137,12 @@ export {
   type Sacking,
   type SeasonMarket,
   type SeasonMarketInputs,
+  type Sounding,
   seasonMarket,
+  type TeamOpening,
   type TeamTurn,
   type TickLog,
+  takeoverOdds,
 } from "./seasonMarket.js";
 export type {
   Careers,

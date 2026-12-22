@@ -5,22 +5,28 @@
  * and a signing happens only where both sides clear their reservation value,
  * the least each takes at that point of the season. Early the bars are high
  * and nobody signs; late they fall below what each side expected and the
- * cascade runs. After the last race, teams that fold or shrink release
- * drivers, a team may sack a driver who disappointed it badly, and every seat
- * left is filled by force, so no car starts a season empty.
+ * cascade runs, from the top of the prestige order down: a team signs nobody
+ * before its own point of the season. After the last race, teams that fold or
+ * shrink release drivers, a team may sack a driver who disappointed it badly,
+ * a top team left with a seat raids the midfield, a star left without one may
+ * push someone out, and every seat left is filled by force, so no car starts a
+ * season empty.
  *
  * Pure: plain figures in, the year's market and a log of the turns out. It
  * reads no rating: teams judge only what they can see.
  */
 
-import { sameCountry } from "../race/home.js";
 import type { Rng } from "../rng/types.js";
 import {
   MARKET_CONSTANTS,
   type MarketConstants,
+  type MemoryConstants,
   type NewChallengeConstants,
+  type OpeningConstants,
   type PartnershipConstants,
+  type PayOffConstants,
   type PoachingConstants,
+  type PushOutConstants,
   type ReservationConstants,
   type ReturnConstants,
   type RookieAgeConstants,
@@ -28,6 +34,7 @@ import {
 } from "./constants.js";
 import { sackOdds } from "./disappointment.js";
 import { contractLength, contractOf, coversSeason } from "./market.js";
+import { nationalityLeans } from "./nationality.js";
 import type {
   Contract,
   FormerTeam,
@@ -51,6 +58,8 @@ export interface MarketTeam {
    * that is not racing the season.
    */
   readonly shortfall: number;
+  /** Its place in the Constructors' Championship so far; none for a team not in it. */
+  readonly place?: number;
 }
 
 /** What the market can see of everyone after some of the season's races. */
@@ -101,10 +110,12 @@ export interface SeasonMarketInputs extends MarketReading {
   readonly rookieAges?: Readonly<Record<string, number>>;
   /** How many seasons each driver has started a race in, this one counted; missing is none. */
   readonly seasonsRaced?: Readonly<Record<string, number>>;
-  /** Each driver's nationality, a country code; a team leans toward its own (`nationality`). */
+  /** Each driver's nationality, a country code; teams and drivers lean toward their own (`nationalityLeans`). */
   readonly nationalities?: Readonly<Record<string, string>>;
   /** Each team's base next season, a country code: its nationality to the market. */
   readonly teamBases?: Readonly<Record<string, string>>;
+  /** The base of each team's engine next season, as `teamBases`. */
+  readonly engineBases?: Readonly<Record<string, string>>;
   /** The junior partnerships in force next season (`Team.juniorOf`). */
   readonly partnerships?: readonly Partnership[];
   /** The season's drivers' champion, whose title joins his team's record (`formerTeams`). */
@@ -160,10 +171,16 @@ export interface Pick {
   readonly penalty: number;
   /** What the team took off a rookie for being young for his era (`rookiePenalty`); 0 for anyone else. */
   readonly youth: number;
-  /** What the team added for a driver of its own nationality; 0 for anyone else. */
+  /** What the team added for a driver of its own nationality, or its engine's; 0 for anyone else. */
   readonly home: number;
-  /** What a junior partnership added or, for another top team, took off; 0 for anyone else. */
+  /** What the driver added to the prestige of a team of his nationality, in prestige points; 0 for any other. */
+  readonly homeTeam: number;
+  /** What a junior partnership added or took off (a veteran at a junior, a junior's driver at another top team); 0 for anyone else. */
   readonly partnership: number;
+  /** What the team took off a driver it sacked or paid off in an earlier season; 0 for anyone else. */
+  readonly memory: number;
+  /** What a top team took off a second number one (`numberOnes`); 0 for anyone else. */
+  readonly numberOne: number;
   /**
    * The least score the team took and the least prestige the driver took:
    * null when either expected nothing, and at the end, where every bar is down.
@@ -176,9 +193,17 @@ export interface Pick {
   readonly poachedFrom: string | null;
   /** The junior team a driver was called up from out of his contract; null for anyone else. */
   readonly promotedFrom: string | null;
+  /**
+   * How his own team kept him from the others: by answering the offer of a
+   * rival, `teamId`, or on the claim of its senior team, `teamId`; null for anyone else.
+   */
+  readonly kept: { readonly by: "answer" | "claim"; readonly teamId: string } | null;
 }
 
-/** A top team that wanted a driver under contract it could not buy out this season. */
+/**
+ * A top team that wanted a driver under contract and did not get him: it could
+ * not buy him out this season, or was not signing yet.
+ */
 export interface Approach {
   readonly driverId: string;
   readonly teamId: string;
@@ -194,6 +219,18 @@ export interface Refusal {
   readonly bar: number;
 }
 
+/** A driver who would have said yes to a team not signing yet, his bar at or under its prestige. */
+export interface Sounding {
+  readonly driverId: string;
+  readonly teamId: string;
+}
+
+/** From when a team signed: the first tick at or past its point of the season, else the season's end. */
+export interface TeamOpening {
+  readonly teamId: string;
+  readonly afterRace: number;
+}
+
 /** One tick of the season's market. */
 export interface TickLog {
   readonly afterRace: number;
@@ -204,8 +241,10 @@ export interface TickLog {
   readonly unsigned: number;
   /** Each driver's best refused offer, in the order refused, whether he signed later or not. */
   readonly refusals: readonly Refusal[];
-  /** Each top team's approach for a driver it could not buy out, in the order made. */
+  /** Each top team's approach for a driver under contract it did not get, in the order made. */
   readonly approaches: readonly Approach[];
+  /** Whom each team not signing yet sounded out and could have had, in the order made. */
+  readonly soundings: readonly Sounding[];
 }
 
 /** A driver under contract a team sacked: how disappointed it was, and the odds that gave. */
@@ -217,10 +256,29 @@ export interface Sacking {
    * Whom the team expected to sign in his place: the driver the ranking gives
    * it with his seat open, null if nobody. When that driver is no better
    * reputed, the team sacked him only for being fed up, at the odds'
-   * `fedUpShare`.
+   * `fedUpShare`, never its own best-reputed driver. When a star pushed him out, the star, whom it signed.
    */
   readonly replacement: string | null;
   readonly fedUp: boolean;
+  /** How far the star who pushed him out stood above him, in reputation points; null if nobody did. */
+  readonly pushedOutBy: number | null;
+  readonly odds: number;
+}
+
+/** A driver under contract paid off at a tick: by a top team for a much better free one, or by a senior team for its junior's. */
+export interface PayOff {
+  readonly afterRace: number;
+  readonly teamId: string;
+  readonly driverId: string;
+  /** Whom the team signed in his place. */
+  readonly replacement: string;
+  /** The full junior the replacement raced for, when he took the seat from there; null for a free driver. */
+  readonly promotedFrom: string | null;
+  /**
+   * How far above him the team scored the replacement, his disappointment
+   * counted, or how much better reputed its junior's driver was; and the odds that gave.
+   */
+  readonly gap: number;
   readonly odds: number;
 }
 
@@ -229,8 +287,12 @@ export interface SeasonMarket {
   readonly market: MarketState;
   /** Each tick in race order. */
   readonly ticks: readonly TickLog[];
-  /** Drivers under contract sacked at the end, in id order. */
+  /** When each team started to sign, in the order they did. */
+  readonly openings: readonly TeamOpening[];
+  /** Drivers under contract sacked at the end: for disappointing, in id order, then those pushed out. */
   readonly sackings: readonly Sacking[];
+  /** Drivers paid off during the season, in the order it happened. */
+  readonly payOffs: readonly PayOff[];
   /** The pecking order at the end, first to sign first. */
   readonly order: readonly TeamTurn[];
   /** Every seat signed, in the order signed, the season's and then the end's. */
@@ -245,11 +307,20 @@ export interface SeasonMarket {
   readonly partnerships: readonly Partnership[];
 }
 
-/** The chance a driver `seasons` in a row at his team wants a new challenge. */
-export function challengeOdds(seasons: number, constants: NewChallengeConstants): number {
-  return seasons < constants.from
-    ? 0
-    : Math.min(1, constants.odds + constants.perSeason * (seasons - constants.from));
+/**
+ * The chance a driver `seasons` in a row at his team wants a new challenge,
+ * growing faster with each season for one who has `won` a title with it.
+ */
+export function challengeOdds(
+  seasons: number,
+  won: boolean,
+  constants: NewChallengeConstants,
+): number {
+  if (seasons < constants.from) {
+    return 0;
+  }
+  const perSeason = constants.perSeason + (won ? constants.titlePerSeason : 0);
+  return Math.min(constants.most, constants.odds + perSeason * (seasons - constants.from));
 }
 
 function byId(a: string, b: string): number {
@@ -262,13 +333,61 @@ function byId(a: string, b: string): number {
  * 0 up to `qualityFrom`, rising in a straight line to `odds` at `qualityFull`.
  */
 export function buyoutOdds(gap: number, constants: PoachingConstants): number {
-  if (gap <= constants.qualityFrom) {
+  return risingOdds(gap, constants.qualityFrom, constants.qualityFull, constants.odds);
+}
+
+/**
+ * The chance a top team pays off a driver, 0-1, for a free one `gap`
+ * reputation points above him: 0 up to `gapFrom`, rising in a straight line
+ * to `odds` at `gapFull`.
+ */
+export function payOffOdds(gap: number, constants: PayOffConstants): number {
+  return risingOdds(gap, constants.gapFrom, constants.gapFull, constants.odds);
+}
+
+/** The chance a full junior's driver `lead` points better reputed than his senior team's weakest takes his seat, 0-1. */
+export function takeoverOdds(lead: number, constants: PartnershipConstants["takeover"]): number {
+  return risingOdds(lead, constants.leadFrom, constants.leadFull, constants.odds);
+}
+
+/** What a free driver `gap` points above one in a seat adds to the odds of that one's sacking, 0-1. */
+export function pushOutOdds(gap: number, constants: PushOutConstants): number {
+  return risingOdds(gap, constants.gapFrom, constants.gapFull, constants.odds);
+}
+
+/**
+ * The share of the season from which a team signs: `place` in the prestige
+ * order of `count` teams, 0 the top, moved by its uniform `draw`.
+ */
+export function openingShare(
+  place: number,
+  count: number,
+  draw: number,
+  constants: OpeningConstants,
+): number {
+  const down = count > 1 ? place / (count - 1) : 0;
+  return (
+    constants.top + (constants.bottom - constants.top) * down + constants.spread * (2 * draw - 1)
+  );
+}
+
+/** What a team takes off a driver it let go, signing in the season `year`: 0 if it never did. */
+export function memoryPenalty(
+  former: FormerTeam | undefined,
+  year: number,
+  constants: MemoryConstants,
+): number {
+  return former?.letGo === undefined
+    ? 0
+    : constants.penalty * constants.keep ** Math.max(0, year - former.letGo - 1);
+}
+
+/** 0 up to `from`, then a straight line to `odds` at `full` and past it. */
+function risingOdds(gap: number, from: number, full: number, odds: number): number {
+  if (gap <= from) {
     return 0;
   }
-  const span = constants.qualityFull - constants.qualityFrom;
-  return span <= 0
-    ? constants.odds
-    : constants.odds * Math.min(1, (gap - constants.qualityFrom) / span);
+  return full <= from ? odds : odds * Math.min(1, (gap - from) / (full - from));
 }
 
 /** The usual rookie age of a driver debuting in `year`: the latest era from before it, else the first. */
@@ -379,36 +498,63 @@ function barOrNull(bar: number): number | null {
  *    contracted one may hold it back until after the last race
  *    (`lateRetirementOdds`), his seat looking taken until then.
  * 3. At every tick, teams take turns in pecking order. A team offers its
- *    open seats to the drivers it scores at or above its bar, its premium
- *    never lifting it past the best score among those free to join it, best first (its own
- *    expiring driver gaining the renewal bonus and losing his
- *    disappointment, a rookie young for his era losing `rookiePenalty`); a
- *    driver signs the first offer at or above his, raised for a former team
- *    (`returnReluctance`) and for a team talked of as folding (`foldTalk`,
- *    `reluctance`). A driver who wants a new challenge never signs
- *    with his own team and drops his bar by `discount`. One of the top
+ *    open seats to the drivers it scores at or above its bar, best first, its
+ *    premium never lifting the bar past the best score free to join it; a
+ *    driver signs the first offer at or above his. Each side expects only
+ *    whom it could have: a team ranks the free drivers by its own score, less
+ *    the renewal bonus, and a driver the open seats by prestige less what he
+ *    asks extra of a team, a former one (`returnReluctance`) or one talked of
+ *    as folding (`foldTalk`, `reluctance`); neither counts one he or it may
+ *    not sign, and his premium never lifts his bar past the best open seat.
+ *    A team's score (`scorer`) is reputation, plus the renewal bonus for its own
+ *    expiring driver and its leans, less his disappointment, a young rookie's
+ *    `rookiePenalty`, the `memory` of letting him go and, for a second number
+ *    one, `numberOnes`. A driver who wants a new challenge never signs
+ *    with his own team and drops his bar by `discount`; from `movesFrom` of
+ *    the season any team may sign him, its opening or not, and one still free
+ *    at `givesUp` drops the idea. One of the top
  *    `topTeams` may also offer for a driver under contract to a team outside
  *    them `gap` below it, at its bar plus `premium`: if his draw is under the
  *    `buyoutOdds` of his lead over the best free driver it could sign instead,
- *    he is poached, else the approach is logged.
+ *    he is poached, else the approach is logged. One of the top
+ *    `payOff.topTeams` with no open seat may pay off its weakest driver held
+ *    into next season, never an owner, to sign the best free one who would
+ *    come and is `payOff.leadFrom` better reputed, if his draw is under the
+ *    `payOffOdds` of the gap between their scores; he is on the market from the next
+ *    tick and never signs with it again this season. A full junior's senior
+ *    does the same for the junior's best driver, under contract there or not,
+ *    at the `takeoverOdds` of how much better reputed he is.
+ *    A free driver about to sign is renewed by his own team instead, open or
+ *    not, if it wants him most of the free drivers and its prestige, lifted by
+ *    `answer` near the top of the championship, is no less than the rival's.
+ *    A driver a full junior's senior team claims (`claimOn`) signs for those
+ *    two only, and the junior renews him a season at a time.
+ *    A team before its `openingShare` of the season does none of this: it only
+ *    sounds drivers out, which the tick logs.
  * 4. After the last race: the folds announced late, steps 1 and 2 if no
  *    tick ran them, and the retirements held back; a team that
  *    folds without announcing releases its drivers, one with more contracts than cars keeps its
- *    owner, then its best-reputed; a team may sack a driver under contract
- *    into next season who disappointed it badly (`sackOdds`), never an owner
- *    at his own team, and does not sign him back. Unless the ranking gives it
- *    a better-reputed driver for the seat, only a team fed up with him does,
- *    at a share of the odds (`fedUpShare`); then teams sign in pecking
- *    order with no bars, each filling all its seats. Last, the season's grid
- *    joins each driver's `formerTeams`, the champion's title with his team.
+ *    owner and then its best-reputed; then the sackings: a driver who raced
+ *    this season for the team holding him into the next may be sacked, at
+ *    the `sackOdds` of his disappointment, never an owner and never signed
+ *    back by that team this season.
+ * 5. The top teams with a seat open sign first: a driver bought out as at a
+ *    tick, each target's draw tried best first and, all failing, the last one
+ *    `clearLead` ahead of the best free driver; else the best free. Then each
+ *    free driver better than any seat still open to him may push out a team's
+ *    weakest driver who raced for it this season, a deal just renewed
+ *    included, at `pushOutOdds` on top of his `sackOdds`: the team signs him
+ *    in the same move, claimed drivers renewed before that. Then every seat left is signed, every bar down: teams in
+ *    pecking order, best score first.
  *
  * The draws are made up front: the teams' nudges, kept all season, then each
  * expiring driver's renewal draw and each free driver's patience, then a new
- * challenge for each expiring driver long enough at his team, each driver's
- * buy-out draw, and whether each contracted driver
- * retiring holds it back, all in id order, so none depends on the order the
- * inputs are listed in; a chance of 0 draws nothing. Contract
- * lengths follow in the order signed, the sackings before the end's fill; a
+ * challenge for each expiring driver long enough at his team and in the
+ * grid's `topShare` by reputation with a seat elsewhere to go to, each driver's
+ * buy-out draw, each contracted driver's pay-off draw, whether each contracted driver
+ * retiring holds it back, and how far each team's opening moves, all in id
+ * order, so none depends on the order the inputs are listed in; a chance of 0
+ * draws nothing. Contract lengths follow in the order signed, the sackings before the end's fill; a
  * sacking is drawn only for a driver whose odds are above 0.
  */
 export function seasonMarket(
@@ -462,6 +608,17 @@ export function seasonMarket(
   const openSeats = (teamId: string) =>
     Math.max(0, (racing.get(teamId)?.seats ?? 0) - holders(teamId).length);
   const isFree = (driverId: string) => !heldNext.has(driverId);
+  // How crowded a nationality is comes from the teams that do race next season, not those folding.
+  const nationality = nationalityLeans(
+    {
+      drivers: inputs.nationalities ?? {},
+      teams: inputs.teamBases ?? {},
+      engines: inputs.engineBases ?? {},
+    },
+    inputs.teams.map((team) => team.teamId),
+    next,
+    constants.nationality,
+  );
   /**
    * Every open seat, best first, and one more at `extra` if given: the n-th
    * best-reputed free driver expects the n-th, and a team the driver at its first.
@@ -507,21 +664,96 @@ export function seasonMarket(
       ? year - stint.from + 1
       : 0;
   };
+  /** Whether a driver has won a title with a team, in an earlier season, real or the run's. */
+  const wonWith = (driverId: string, teamId: string | undefined) =>
+    (state.formerTeams[driverId]?.[teamId ?? ""]?.titles ?? 0) > 0;
+  /** Whether another team has a seat open for next season that a new challenge could be. */
+  const hasElsewhere = (driverId: string) =>
+    [...racing.keys()].some(
+      (id) => id !== ownTeam(driverId) && !wonWith(driverId, id) && openSeats(id) > 0,
+    );
+  // The grid's best reputed as the season opens: only they are sure enough of a seat to want one.
+  const opened = ticks[0]?.drivers ?? drivers;
+  const grid = [...racedFor.keys()].sort(
+    (a, b) => (opened[b] ?? 0) - (opened[a] ?? 0) || byId(a, b),
+  );
+  const sought = new Set(grid.slice(0, Math.ceil(constants.newChallenge.topShare * grid.length)));
+  // An owner's next seat is his own team's, wherever he raced this season.
+  const owners = new Set(inputs.owners.map((owner) => owner.driverId));
   const wantsOut = new Set<string>();
   for (const driverId of poolIds) {
-    const odds = challengeOdds(tenure(driverId), constants.newChallenge);
+    if (!sought.has(driverId) || owners.has(driverId) || !hasElsewhere(driverId)) {
+      continue;
+    }
+    const won = wonWith(driverId, ownTeam(driverId));
+    const odds = challengeOdds(tenure(driverId), won, constants.newChallenge);
     if (renewalDraws.has(driverId) && odds > 0 && rng.next() < odds) {
       wantsOut.add(driverId);
     }
   }
-  /** Whether a team may sign the driver: never one who wants out of it. */
-  const willJoin = (teamId: string, driverId: string) =>
-    !(wantsOut.has(driverId) && ownTeam(driverId) === teamId);
+  /** The team that sacked a driver or paid him off this season. */
+  const sackedBy = new Map<string, string>();
+  /** Reputation at the reading the market stands at. */
+  let reputationNow = (driverId: string): number => drivers[driverId] ?? 0;
+  /**
+   * The full partnership whose senior team claims a driver of its junior: near
+   * enough its own weakest, with a seat at the junior or a contract for one.
+   */
+  const claimOn = (driverId: string): Partnership | undefined => {
+    const from = ownTeam(driverId);
+    const partnership = (inputs.partnerships ?? []).find(
+      ({ juniorId, kind }) => juniorId === from && kind === "full",
+    );
+    if (partnership === undefined || !racing.has(partnership.juniorId) || wantsOut.has(driverId)) {
+      return undefined;
+    }
+    const held = contractOf(contracts, driverId, next)?.teamId;
+    if (held === undefined ? openSeats(partnership.juniorId) <= 0 : held !== from) {
+      return undefined;
+    }
+    const { within, after, perSeason } = constants.partnerships.claim;
+    const past = Math.max(0, (inputs.seasonsRaced?.[driverId] ?? 0) - after);
+    const seniors = [...racedFor]
+      .filter(([, teamId]) => teamId === partnership.seniorId)
+      .map(([id]) => reputationNow(id));
+    return seniors.length > 0 &&
+      reputationNow(driverId) >= Math.min(...seniors) - within + perSeason * past
+      ? partnership
+      : undefined;
+  };
+  /**
+   * Whether a team may sign the driver: never one who wants a new challenge
+   * when it is his own or he has won a title with it, one it let go, or one
+   * another's senior team claims.
+   */
+  const willJoin = (teamId: string, driverId: string) => {
+    if (
+      (wantsOut.has(driverId) && (ownTeam(driverId) === teamId || wonWith(driverId, teamId))) ||
+      sackedBy.get(driverId) === teamId
+    ) {
+      return false;
+    }
+    const claim = claimOn(driverId);
+    return claim === undefined || teamId === claim.juniorId || teamId === claim.seniorId;
+  };
   /** Each driver's buy-out draw: bought out by a team when under its `buyoutOdds`. */
   const buyoutDraws = new Map<string, number>();
   if (poaching.odds > 0) {
     for (const driverId of poolIds) {
       buyoutDraws.set(driverId, rng.next());
+    }
+  }
+  /**
+   * The drivers a team holds into next season on a contract already running,
+   * and the draw each is paid off under (`payOffOdds`, `takeoverOdds`).
+   */
+  const payOffDraws = new Map<string, number>();
+  if (constants.payOff.odds > 0 || constants.partnerships.takeover.odds > 0) {
+    for (const driverId of poolIds) {
+      const held = contractOf(contracts, driverId, next);
+      if (held !== undefined && held.firstSeason <= year) {
+        payOffDraws.set(driverId, rng.next());
+      }
     }
   }
   // Who leaves: anyone holding a contract this season or later who cannot
@@ -540,6 +772,31 @@ export function seasonMarket(
     }
   }
 
+  /** How far each team's point to start signing moves, a uniform draw. */
+  const openingDraws = new Map<string, number>();
+  if (constants.opening.spread > 0) {
+    for (const teamId of [...racing.keys()].sort(byId)) {
+      openingDraws.set(teamId, rng.next());
+    }
+  }
+
+  /** A reading as the market orders it: teams by prestige, drivers by reputation. */
+  const viewOf = (reading: MarketReading) => {
+    const reputation = (driverId: string) => reading.drivers[driverId] ?? 0;
+    const prestiges = new Map(reading.teams.map((team) => [team.teamId, team.prestige]));
+    return {
+      reading,
+      reputation,
+      prestige: (teamId: string) => prestiges.get(teamId) ?? 0,
+      ranked: [...poolIds].sort((a, b) => reputation(b) - reputation(a) || byId(a, b)),
+      byPrestige: reading.teams
+        .filter((team) => racing.has(team.teamId))
+        .sort((a, b) => b.prestige - a.prestige || byId(a.teamId, b.teamId))
+        .map((team) => team.teamId),
+    };
+  };
+  type View = ReturnType<typeof viewOf>;
+
   const turnOrder = (reading: MarketReading): TeamTurn[] =>
     reading.teams
       .filter((team) => racing.has(team.teamId))
@@ -556,11 +813,29 @@ export function seasonMarket(
     partnershipShare(partnership.kind, constants.partnerships);
   const asJunior = (teamId: string) =>
     partnerships.find((partnership) => partnership.juniorId === teamId);
+  /** The teams that are full juniors to a team. */
+  const fullJuniorsOf = (teamId: string) =>
+    new Set(
+      partnerships
+        .filter((partnership) => partnership.seniorId === teamId && partnership.kind === "full")
+        .map((partnership) => partnership.juniorId),
+    );
   const young = (driverId: string) =>
     (inputs.seasonsRaced?.[driverId] ?? 0) < constants.partnerships.youngSeasons;
 
-  /** How a team scores a free driver at a reading, and the bonus and penalty in it. */
-  const scorer = (teamId: string, reading: MarketReading) => {
+  /** What a full junior takes off a driver for the seasons he has raced. */
+  const veteranPenalty = (driverId: string) => {
+    const { after, perSeason, most } = constants.partnerships.veteran;
+    return Math.min(most, perSeason * Math.max(0, (inputs.seasonsRaced?.[driverId] ?? 0) - after));
+  };
+
+  /**
+   * How a team scores a driver at a reading, and each term in it, as the
+   * contracts stand; `leaving` is a driver it holds and would drop for him.
+   * `value` is the score without the renewal bonus: what it expects to get.
+   */
+  const scorer = (teamId: string, view: View, leaving: string | null = null) => {
+    const { reading, reputation } = view;
     const shortfall = reading.teams.find((team) => team.teamId === teamId)?.shortfall ?? 0;
     const bonus = (driverId: string) => {
       const draw = renewalDraws.get(driverId);
@@ -581,23 +856,17 @@ export function seasonMarket(
         ? 0
         : rookiePenalty(age, next, constants.rookieAge) * (1 - juniorShare);
     };
-    const base = inputs.teamBases?.[teamId];
-    const home = (driverId: string) =>
-      sameCountry(inputs.nationalities?.[driverId], base) ? constants.nationality.lean : 0;
-    const top = new Set(
-      reading.teams
-        .filter((team) => racing.has(team.teamId))
-        .sort((a, b) => b.prestige - a.prestige || byId(a.teamId, b.teamId))
-        .slice(0, constants.partnerships.topTeams)
-        .map((team) => team.teamId),
-    );
+    const home = (driverId: string) => nationality.team(teamId, driverId);
+    const top = new Set(view.byPrestige.slice(0, constants.partnerships.topTeams));
     const lean = constants.partnerships;
     const partnership = (driverId: string) => {
       const from = ownTeam(driverId);
       let total = 0;
       if (junior !== undefined) {
         total += young(driverId) ? lean.youth * juniorShare : 0;
-        total += junior.kind === "full" && from === junior.seniorId ? lean.demotion : 0;
+        if (junior.kind === "full") {
+          total += from === junior.seniorId ? lean.demotion : -veteranPenalty(driverId);
+        }
       }
       for (const other of partnerships) {
         if (from !== other.juniorId || teamId === other.juniorId) {
@@ -611,25 +880,58 @@ export function seasonMarket(
       }
       return total;
     };
-    const reputation = (driverId: string) => reading.drivers[driverId] ?? 0;
+    const memory = (driverId: string) =>
+      memoryPenalty(state.formerTeams[driverId]?.[teamId], year, constants.memory);
+    const { numberOnes } = constants;
+    const stars = new Set(view.ranked.slice(0, numberOnes.topDrivers));
+    const held = view.byPrestige.slice(0, numberOnes.topTeams).includes(teamId)
+      ? holders(teamId).filter((driverId) => stars.has(driverId) && driverId !== leaving)
+      : [];
+    const ownJuniors = fullJuniorsOf(teamId);
+    /** A second top driver, unless he and the first both race for the team already, or he for its full junior. */
+    const numberOne = (driverId: string) => {
+      if (!stars.has(driverId) || ownJuniors.has(ownTeam(driverId) ?? "")) {
+        return 0;
+      }
+      const others = held.filter(
+        (star) => star !== driverId && !(ownTeam(driverId) === teamId && ownTeam(star) === teamId),
+      );
+      if (others.length === 0) {
+        return 0;
+      }
+      const lesser = Math.min(reputation(driverId), Math.max(...others.map(reputation)));
+      return numberOnes.penalty + numberOnes.perPoint * Math.max(0, lesser - numberOnes.from);
+    };
+    const value = (driverId: string) =>
+      reputation(driverId) -
+      penalty(driverId) -
+      youth(driverId) +
+      home(driverId) +
+      partnership(driverId) -
+      memory(driverId) -
+      numberOne(driverId);
     return {
       bonus,
       penalty,
       youth,
       home,
       partnership,
-      score: (driverId: string) =>
-        reputation(driverId) +
-        bonus(driverId) -
-        penalty(driverId) -
-        youth(driverId) +
-        home(driverId) +
-        partnership(driverId),
+      memory,
+      numberOne,
+      value,
+      score: (driverId: string) => value(driverId) + bonus(driverId),
     };
   };
 
-  /** How long a contract a team signs a driver for: a junior's rookie on its own weights. */
-  const lengthOf = (teamId: string, driverId: string) => {
+  /** How long a contract a team signs a driver for: a star at a top team, and a junior's rookie, on their own weights. */
+  const lengthOf = (teamId: string, driverId: string, view: View) => {
+    const { topTeams, topDrivers, lengthWeights } = constants.starDeals;
+    if (
+      view.byPrestige.slice(0, topTeams).includes(teamId) &&
+      view.ranked.slice(0, topDrivers).includes(driverId)
+    ) {
+      return contractLength(rng, { ...constants, contractLengthWeights: lengthWeights });
+    }
     const junior = asJunior(teamId);
     if (junior === undefined || (inputs.seasonsRaced?.[driverId] ?? 0) > 0) {
       return contractLength(rng, constants);
@@ -646,18 +948,21 @@ export function seasonMarket(
     afterRace: number,
     teamId: string,
     driverId: string,
-    reading: MarketReading,
+    view: View,
     free: readonly string[],
     bars: { teamBar: number; driverBar: number; prestige: number },
     poachedFrom: string | null = null,
     promotedFrom: string | null = null,
+    kept: Pick["kept"] = null,
   ) => {
-    const reputation = reading.drivers[driverId] ?? 0;
-    const lastSeason = next + lengthOf(teamId, driverId) - 1;
+    const reputation = view.reputation(driverId);
+    // Read before he is on the team's books, as it judged him.
+    const terms = scorer(teamId, view);
+    // A claimed driver is kept a season at a time, so his senior team is asked again each year.
+    const lastSeason = kept?.by === "claim" ? next : next + lengthOf(teamId, driverId, view) - 1;
     const renewing = poachedFrom === null && ownTeam(driverId) === teamId;
     add({ driverId, teamId, firstSeason: next, lastSeason, signedAt: reputation });
     log(afterRace, renewing ? "renewed" : "signed", driverId, teamId, lastSeason);
-    const { bonus, penalty, youth, home, partnership } = scorer(teamId, reading);
     const top = free[0];
     picks.push({
       afterRace,
@@ -665,17 +970,36 @@ export function seasonMarket(
       driverId,
       reputation,
       prestige: bars.prestige,
-      bonus: bonus(driverId),
-      penalty: penalty(driverId),
-      youth: youth(driverId),
-      home: home(driverId),
-      partnership: partnership(driverId),
+      bonus: terms.bonus(driverId),
+      penalty: terms.penalty(driverId),
+      youth: terms.youth(driverId),
+      home: terms.home(driverId),
+      homeTeam: nationality.driver(teamId, driverId),
+      partnership: terms.partnership(driverId),
+      memory: terms.memory(driverId),
+      numberOne: terms.numberOne(driverId),
       teamBar: barOrNull(bars.teamBar),
       driverBar: barOrNull(bars.driverBar),
       passedOver: top !== undefined && top !== driverId ? top : null,
       poachedFrom,
       promotedFrom,
+      kept,
     });
+  };
+  /** A junior renews the drivers its senior team claims, best first, before it looks at anyone else. */
+  const keepClaimed = (afterRace: number, teamId: string, prestige: number, view: View) => {
+    for (const driverId of view.ranked) {
+      const claim = isFree(driverId) ? claimOn(driverId) : undefined;
+      if (claim?.juniorId === teamId && willJoin(teamId, driverId)) {
+        const bars = {
+          teamBar: Number.NEGATIVE_INFINITY,
+          driverBar: Number.NEGATIVE_INFINITY,
+          prestige,
+        };
+        const kept = { by: "claim", teamId: claim.seniorId } as const;
+        sign(afterRace, teamId, driverId, view, view.ranked.filter(isFree), bars, null, null, kept);
+      }
+    }
   };
 
   // Folds: from its announcement a team's contracts for next season are void.
@@ -748,8 +1072,41 @@ export function seasonMarket(
     }
   };
 
+  /**
+   * The drivers under contract next season a top team could buy out: only out
+   * of a team `gap` below it, never another top team, nor an owner of his own.
+   */
+  const buyable = (teamId: string, view: View) => {
+    const top = view.byPrestige.slice(0, poaching.topTeams);
+    return top.includes(teamId)
+      ? view.ranked.filter((driverId) => {
+          const held = contractOf(contracts, driverId, next);
+          return (
+            held !== undefined &&
+            held.teamId !== teamId &&
+            !top.includes(held.teamId) &&
+            owned.get(held.teamId) !== driverId &&
+            willJoin(teamId, driverId) &&
+            view.prestige(teamId) >= view.prestige(held.teamId) + poaching.gap
+          );
+        })
+      : [];
+  };
+  /** The drivers a team may sign, as it values them, best first. */
+  const valued = (
+    driverIds: readonly string[],
+    teamId: string,
+    value: (driverId: string) => number,
+  ) =>
+    driverIds
+      .filter((driverId) => willJoin(teamId, driverId))
+      .map((driverId) => ({ driverId, value: value(driverId) }))
+      .sort((a, b) => b.value - a.value || byId(a.driverId, b.driverId));
+
   // The ticks.
+  const openings = new Map<string, number>();
   const tickLogs: TickLog[] = [];
+  const payOffs: PayOff[] = [];
   for (const tick of ticks) {
     const { afterRace } = tick;
     const share = rounds > 0 ? afterRace / rounds : 1;
@@ -768,44 +1125,38 @@ export function seasonMarket(
         .map((e) => e.driverId),
     );
     const onMarket = (driverId: string) => isFree(driverId) && !releasedNow.has(driverId);
-    const reputation = (driverId: string) => tick.drivers[driverId] ?? 0;
-    const prestigeOf = new Map(tick.teams.map((team) => [team.teamId, team.prestige]));
-    const top = new Set(
-      [...tick.teams]
-        .filter((team) => racing.has(team.teamId))
-        .sort((a, b) => b.prestige - a.prestige || byId(a.teamId, b.teamId))
-        .slice(0, poaching.topTeams)
-        .map((team) => team.teamId),
+    const view = viewOf(tick);
+    const { ranked } = view;
+    reputationNow = view.reputation;
+    const payers = new Set(view.byPrestige.slice(0, constants.payOff.topTeams));
+    const signing = new Set(
+      view.byPrestige.filter((teamId, place) => {
+        const draw = openingDraws.get(teamId) ?? 0.5;
+        return share >= openingShare(place, view.byPrestige.length, draw, constants.opening);
+      }),
     );
+    for (const teamId of signing) {
+      if (!openings.has(teamId)) {
+        openings.set(teamId, afterRace);
+      }
+    }
+    // Nobody has signed him by now: he is on the market like any other, his own team's too.
+    if (share >= constants.newChallenge.givesUp) {
+      for (const driverId of [...wantsOut].filter(isFree)) {
+        wantsOut.delete(driverId);
+      }
+    }
+    /** A driver after a new challenge moves early, so a team signs him before its opening. */
+    const movesNow = (driverId: string) =>
+      wantsOut.has(driverId) && share >= constants.newChallenge.movesFrom;
     const approaches = new Map<string, Approach>();
-    /**
-     * The drivers under contract next season a top team at `prestige` would
-     * offer for at `teamBar`: never at another top team, nor an owner at his own.
-     */
-    const poachable = (teamId: string, prestige: number, teamBar: number) =>
-      top.has(teamId)
-        ? ranked.filter((driverId) => {
-            const held = contractOf(contracts, driverId, next);
-            return (
-              held !== undefined &&
-              held.teamId !== teamId &&
-              !top.has(held.teamId) &&
-              owned.get(held.teamId) !== driverId &&
-              prestige >= (prestigeOf.get(held.teamId) ?? 0) + poaching.gap &&
-              reputation(driverId) >= teamBar + poaching.premium
-            );
-          })
-        : [];
+    const soundings: Sounding[] = [];
     /**
      * The drivers a senior team may call up out of a contract with its full
      * junior: racing for the junior and held by it next season, never its owner.
      */
     const callable = (teamId: string) => {
-      const juniors = new Set(
-        partnerships
-          .filter((partnership) => partnership.seniorId === teamId && partnership.kind === "full")
-          .map((partnership) => partnership.juniorId),
-      );
+      const juniors = fullJuniorsOf(teamId);
       return ranked.filter((driverId) => {
         const held = contractOf(contracts, driverId, next);
         return (
@@ -825,33 +1176,169 @@ export function seasonMarket(
         reservation,
       );
     const refusals = new Map<string, Refusal>();
-    const ranked = [...poolIds].sort((a, b) => reputation(b) - reputation(a) || byId(a, b));
+    /** What a driver asks of a team on top of any other; less than nothing of one of his nationality. */
+    const reluctance = (teamId: string, driverId: string) =>
+      (ownTeam(driverId) === teamId
+        ? 0
+        : returnReluctance(state.formerTeams[driverId]?.[teamId], next, constants.returns)) +
+      foldReluctance(teamId, afterRace) -
+      nationality.driver(teamId, driverId);
+    /**
+     * The least prestige a free driver takes from a team, the `rank`-th best
+     * free expecting the `rank`-th best of the open `seats` he could take.
+     */
+    const driverBarOf = (
+      teamId: string,
+      driverId: string,
+      rank: number,
+      seats: readonly { readonly teamId: string; readonly prestige: number }[],
+    ) => {
+      const worth = seats
+        .filter((seat) => willJoin(seat.teamId, driverId))
+        .map((seat) => seat.prestige - reluctance(seat.teamId, driverId))
+        .sort((a, b) => b - a);
+      const expected = worth[rank];
+      if (expected === undefined) {
+        return Number.NEGATIVE_INFINITY;
+      }
+      const capped = Math.min(driverPremium(driverId), (worth[0] ?? expected) - expected);
+      const discount = wantsOut.has(driverId) ? constants.newChallenge.discount : 0;
+      return expected + capped - discount + reluctance(teamId, driverId);
+    };
+    /** Whom a full team would drop first: its lowest-scored driver on a running contract, never an owner. */
+    const weakestOf = (teamId: string, own: ReturnType<typeof scorer>) =>
+      holders(teamId)
+        .filter((driverId) => payOffDraws.has(driverId) && owned.get(teamId) !== driverId)
+        .sort((a, b) => own.value(a) - own.value(b) || byId(a, b))[0];
+    const payOff = (paid: Omit<PayOff, "afterRace">) => {
+      cut(paid.driverId);
+      sackedBy.set(paid.driverId, paid.teamId);
+      releasedNow.add(paid.driverId);
+      log(afterRace, "paidOff", paid.driverId, paid.teamId, year);
+      payOffs.push({ afterRace, ...paid });
+    };
+    /** The best driver of a full team's full junior takes its weakest one's seat, out of a contract there or free. */
+    const takeOverWeakest = (teamId: string, prestige: number) => {
+      const juniors = fullJuniorsOf(teamId);
+      const weakest = weakestOf(teamId, scorer(teamId, view));
+      if (juniors.size === 0 || weakest === undefined) {
+        return;
+      }
+      const bound = new Set(callable(teamId));
+      const rivals = ranked.filter(
+        (driverId) =>
+          bound.has(driverId) || (juniors.has(ownTeam(driverId) ?? "") && onMarket(driverId)),
+      );
+      const best = valued(rivals, teamId, scorer(teamId, view, weakest).value)[0]?.driverId;
+      if (best === undefined) {
+        return;
+      }
+      const gap = view.reputation(best) - view.reputation(weakest);
+      const odds = takeoverOdds(gap, constants.partnerships.takeover);
+      if (!((payOffDraws.get(weakest) ?? 1) < odds)) {
+        return;
+      }
+      const promotedFrom = ownTeam(best) ?? null;
+      payOff({ teamId, driverId: weakest, replacement: best, promotedFrom, gap, odds });
+      const from = cut(best)?.teamId ?? null;
+      if (from !== null) {
+        log(afterRace, "promoted", best, from, year);
+      }
+      const bars = {
+        teamBar: Number.NEGATIVE_INFINITY,
+        driverBar: Number.NEGATIVE_INFINITY,
+        prestige,
+      };
+      sign(afterRace, teamId, best, view, ranked.filter(onMarket), bars, null, from);
+    };
+    /** A full top team swaps its weakest driver for the best free one who would come. */
+    const payOffWeakest = (teamId: string, prestige: number) => {
+      const own = scorer(teamId, view);
+      const weakest = weakestOf(teamId, own);
+      if (weakest === undefined) {
+        return;
+      }
+      const free = ranked.filter(onMarket);
+      const seats = ladderOf(view.prestige, teamId);
+      const barOf = (driverId: string) =>
+        driverBarOf(teamId, driverId, free.indexOf(driverId), seats);
+      const star = valued(free, teamId, scorer(teamId, view, weakest).value).find(
+        ({ driverId }) =>
+          view.reputation(driverId) - view.reputation(weakest) >= constants.payOff.leadFrom &&
+          prestige >= barOf(driverId),
+      );
+      if (star === undefined) {
+        return;
+      }
+      const gap = star.value - own.value(weakest);
+      const odds = payOffOdds(gap, constants.payOff);
+      if (!((payOffDraws.get(weakest) ?? 1) < odds)) {
+        return;
+      }
+      const replacement = star.driverId;
+      const driverBar = barOf(replacement);
+      const teamBar = own.value(weakest) + constants.payOff.gapFrom;
+      payOff({ teamId, driverId: weakest, replacement, promotedFrom: null, gap, odds });
+      sign(afterRace, teamId, replacement, view, free, { teamBar, driverBar, prestige });
+    };
+
+    /**
+     * The driver's own team when it would answer another's offer: it has a
+     * seat, he is the free driver it wants most, and he prefers it, its
+     * championship place this season and his nationality counted.
+     */
+    const answering = (teamId: string, driverId: string, prestige: number, free: string[]) => {
+      const own = ownTeam(driverId);
+      if (own === undefined || own === teamId || openSeats(own) <= 0) {
+        return undefined;
+      }
+      if (valued(free, own, scorer(own, view).score)[0]?.driverId !== driverId) {
+        return undefined;
+      }
+      const place = view.reading.teams.find((each) => each.teamId === own)?.place;
+      const { leading, second } = constants.answer;
+      const lift = place === 1 ? leading : place === 2 ? second : 0;
+      const asIfHis = (id: string) => nationality.driver(id, driverId);
+      return view.prestige(own) + lift + asIfHis(own) >= prestige + asIfHis(teamId)
+        ? own
+        : undefined;
+    };
 
     for (const turn of turnOrder(tick)) {
       const { teamId, prestige } = turn;
-      const scorers = scorer(teamId, tick);
-      const scores = new Map(ranked.map((driverId) => [driverId, scorers.score(driverId)]));
-      const score = (driverId: string) => scores.get(driverId) ?? 0;
+      const waiting = !signing.has(teamId);
+      if (!waiting) {
+        keepClaimed(afterRace, teamId, prestige, view);
+      }
+      if (!waiting && openSeats(teamId) === 0) {
+        takeOverWeakest(teamId, prestige);
+      }
+      if (!waiting && payers.has(teamId) && openSeats(teamId) === 0) {
+        payOffWeakest(teamId, prestige);
+      }
       while (openSeats(teamId) > 0) {
+        // Scored afresh for each seat: whom it has just signed can change what it wants next.
+        const { score: scoreOf, value } = scorer(teamId, view);
+        const scores = new Map(ranked.map((driverId) => [driverId, scoreOf(driverId)]));
+        const score = (driverId: string) => scores.get(driverId) ?? 0;
         const free = ranked.filter(onMarket);
-        const ladder = ladderOf((id) => prestigeOf.get(id) ?? 0);
-        const expected = free[ladder.findIndex((seat) => seat.teamId === teamId)];
-        const willing = free.filter((driverId) => willJoin(teamId, driverId));
+        const seats = ladderOf(view.prestige);
+        const willing = valued(free, teamId, value);
+        const expected = willing[seats.findIndex((seat) => seat.teamId === teamId)];
         // The premium never lifts the bar past the best free to join: else the top seat waits on nobody.
-        const bestScore =
-          willing.length === 0 ? Number.POSITIVE_INFINITY : Math.max(...willing.map(score));
+        const bestScore = Math.max(...willing.map(({ driverId }) => score(driverId)));
         const teamBar =
           expected === undefined
             ? Number.NEGATIVE_INFINITY
-            : reputation(expected) +
-              Math.min(teamPremium, Math.max(0, bestScore - reputation(expected)));
-        const bestFree = willing[0];
-        const gapOf = (driverId: string) =>
-          reputation(driverId) - (bestFree === undefined ? 0 : reputation(bestFree));
+            : expected.value + Math.min(teamPremium, Math.max(0, bestScore - expected.value));
+        const gapOf = (driverId: string) => value(driverId) - (willing[0]?.value ?? 0);
         const juniors = callable(teamId);
         const callUps = new Set(juniors.filter((driverId) => score(driverId) >= teamBar));
         const targets = new Set(
-          poachable(teamId, prestige, teamBar).filter((driverId) => !juniors.includes(driverId)),
+          buyable(teamId, view).filter(
+            (driverId) =>
+              !juniors.includes(driverId) && value(driverId) >= teamBar + poaching.premium,
+          ),
         );
         const candidates = [
           ...free.filter((driverId) => score(driverId) >= teamBar && willJoin(teamId, driverId)),
@@ -859,15 +1346,24 @@ export function seasonMarket(
           ...callUps,
         ].sort((a, b) => score(b) - score(a) || byId(a, b));
         let signed = false;
+        let sounded = 0;
         for (const driverId of candidates) {
+          if (waiting && sounded >= openSeats(teamId)) {
+            break;
+          }
           if (callUps.has(driverId)) {
+            if (waiting) {
+              soundings.push({ driverId, teamId });
+              sounded += 1;
+              continue;
+            }
             const fromTeam = cut(driverId)?.teamId ?? "";
             log(afterRace, "promoted", driverId, fromTeam, year);
             sign(
               afterRace,
               teamId,
               driverId,
-              tick,
+              view,
               free,
               { teamBar, driverBar: Number.NEGATIVE_INFINITY, prestige },
               null,
@@ -878,7 +1374,7 @@ export function seasonMarket(
           }
           if (targets.has(driverId)) {
             const odds = buyoutOdds(gapOf(driverId), poaching);
-            if (!((buyoutDraws.get(driverId) ?? 1) < odds)) {
+            if (waiting || !((buyoutDraws.get(driverId) ?? 1) < odds)) {
               approaches.set(`${driverId}|${teamId}`, { driverId, teamId, odds });
               continue;
             }
@@ -889,30 +1385,33 @@ export function seasonMarket(
               afterRace,
               teamId,
               driverId,
-              tick,
+              view,
               free,
-              { teamBar, driverBar: (prestigeOf.get(fromTeam) ?? 0) + poaching.gap, prestige },
+              { teamBar, driverBar: view.prestige(fromTeam) + poaching.gap, prestige },
               fromTeam,
             );
             signed = true;
             break;
           }
-          const seat = ladder[free.indexOf(driverId)];
-          const discount = wantsOut.has(driverId) ? constants.newChallenge.discount : 0;
-          const reluctance =
-            ownTeam(driverId) === teamId
-              ? 0
-              : returnReluctance(state.formerTeams[driverId]?.[teamId], next, constants.returns);
-          const driverBar =
-            seat === undefined
-              ? Number.NEGATIVE_INFINITY
-              : seat.prestige +
-                driverPremium(driverId) -
-                discount +
-                reluctance +
-                foldReluctance(teamId, afterRace);
+          const driverBar = driverBarOf(teamId, driverId, free.indexOf(driverId), seats);
           if (prestige >= driverBar) {
-            sign(afterRace, teamId, driverId, tick, free, { teamBar, driverBar, prestige });
+            if (waiting && !movesNow(driverId)) {
+              soundings.push({ driverId, teamId });
+              sounded += 1;
+              continue;
+            }
+            const own = answering(teamId, driverId, prestige, free);
+            if (own === undefined) {
+              sign(afterRace, teamId, driverId, view, free, { teamBar, driverBar, prestige });
+            } else {
+              const bars = {
+                teamBar: Number.NEGATIVE_INFINITY,
+                driverBar: prestige,
+                prestige: view.prestige(own),
+              };
+              const kept = { by: "answer", teamId } as const;
+              sign(afterRace, own, driverId, view, free, bars, null, null, kept);
+            }
             signed = true;
             break;
           }
@@ -933,6 +1432,7 @@ export function seasonMarket(
       unsigned: poolIds.filter(isFree).length,
       refusals: [...refusals.values()],
       approaches: [...approaches.values()],
+      soundings,
     });
   }
 
@@ -945,7 +1445,14 @@ export function seasonMarket(
   const lateRetirements = announcedAtTick
     ? [...heldBack].filter((driverId) => retired[driverId] === year)
     : [];
-  const reputation = (driverId: string) => drivers[driverId] ?? 0;
+  const end = viewOf(inputs);
+  const { reputation } = end;
+  reputationNow = reputation;
+  for (const teamId of end.byPrestige) {
+    if (!openings.has(teamId)) {
+      openings.set(teamId, rounds);
+    }
+  }
   const disappointment = (driverId: string) => inputs.disappointment?.[driverId] ?? 0;
 
   // Teams that fold or shrink.
@@ -967,17 +1474,53 @@ export function seasonMarket(
 
   // Sackings: a driver held into next season by the team he raced for this one.
   const sackings: Sacking[] = [];
-  const sacked = new Map<string, string>();
-  const endPrestige = new Map(inputs.teams.map((team) => [team.teamId, team.prestige]));
-  /** Whom a team would expect in a driver's seat if it let him go: never him, nor anyone it sacked. */
+  const freeAtEnd = (teamId: string, value: (driverId: string) => number) =>
+    valued(end.ranked.filter(isFree), teamId, value);
+  /**
+   * Whom a top team could buy out for a seat open after the last race, best
+   * first, with his lead over the best free driver: clearly ahead, and wanted more.
+   */
+  const raidTargets = (teamId: string, except: string | null = null) => {
+    if (poaching.odds <= 0) {
+      return [];
+    }
+    const { value, score } = scorer(teamId, end, except);
+    const free = freeAtEnd(teamId, value).filter(({ driverId }) => driverId !== except);
+    const best = free[0]?.value ?? 0;
+    const bestScore = Math.max(...free.map(({ driverId }) => score(driverId)));
+    return valued(buyable(teamId, end), teamId, value)
+      .map((target) => ({ ...target, lead: target.value - best }))
+      .filter(({ lead, driverId }) => lead >= poaching.premium && score(driverId) > bestScore);
+  };
+  type Target = ReturnType<typeof raidTargets>[number];
+  /** The target who comes though every draw failed: the last clearly better than anyone free. */
+  const sureTarget = (targets: readonly Target[]) =>
+    targets.filter(({ lead }) => lead >= poaching.clearLead).at(-1);
+  /**
+   * Whom a team would expect in a driver's seat if it let him go: never him, nor
+   * anyone it let go; the ranking's free driver, or a better one it is sure to buy out.
+   */
   const replacementFor = (teamId: string, driverId: string): string | null => {
-    const free = poolIds
-      .filter(
-        (id) => isFree(id) && id !== driverId && sacked.get(id) !== teamId && willJoin(teamId, id),
-      )
-      .sort((a, b) => reputation(b) - reputation(a) || byId(a, b));
-    const ladder = ladderOf((id) => endPrestige.get(id) ?? 0, teamId);
-    return free[ladder.findIndex((seat) => seat.teamId === teamId)] ?? null;
+    const { value } = scorer(teamId, end, driverId);
+    const free = freeAtEnd(teamId, value).filter((each) => each.driverId !== driverId);
+    const expected = free[ladderOf(end.prestige, teamId).findIndex((s) => s.teamId === teamId)];
+    const bought = sureTarget(raidTargets(teamId, driverId));
+    return bought !== undefined && bought.value > (expected?.value ?? Number.NEGATIVE_INFINITY)
+      ? bought.driverId
+      : (expected?.driverId ?? null);
+  };
+  /** Each driver's one sacking draw, made when he first has a chance of it. */
+  const sackDraws = new Map<string, number>();
+  const sackDraw = (driverId: string) => {
+    const draw = sackDraws.get(driverId) ?? rng.next();
+    sackDraws.set(driverId, draw);
+    return draw;
+  };
+  const sack = (driverId: string, sacking: Omit<Sacking, "driverId" | "disappointment">) => {
+    cut(driverId);
+    log(rounds, "sacked", driverId, sacking.teamId, year);
+    sackedBy.set(driverId, sacking.teamId);
+    sackings.push({ driverId, disappointment: disappointment(driverId), ...sacking });
   };
   for (const driverId of [...new Set(contracts.map((c) => c.driverId))].sort(byId)) {
     const held = contractOf(contracts, driverId, next);
@@ -992,49 +1535,113 @@ export function seasonMarket(
     }
     const replacement = replacementFor(held.teamId, driverId);
     const fedUp = replacement === null || reputation(replacement) <= reputation(driverId);
+    // Fed up or not, nobody drops the best driver he has for someone worse.
+    const outshone = [...racedFor].some(
+      ([mate, teamId]) => teamId === held.teamId && reputation(mate) > reputation(driverId),
+    );
+    const fedUpShare = outshone ? constants.disappointment.fedUpShare : 0;
     const odds =
-      sackOdds(disappointment(driverId), constants.disappointment) *
-      (fedUp ? constants.disappointment.fedUpShare : 1);
-    if (odds <= 0 || rng.next() >= odds) {
+      sackOdds(disappointment(driverId), constants.disappointment) * (fedUp ? fedUpShare : 1);
+    if (odds <= 0 || sackDraw(driverId) >= odds) {
       continue;
     }
-    cut(driverId);
-    log(rounds, "sacked", driverId, held.teamId, year);
-    sacked.set(driverId, held.teamId);
-    sackings.push({
-      teamId: held.teamId,
-      driverId,
-      disappointment: disappointment(driverId),
-      replacement,
-      fedUp,
-      odds,
-    });
+    sack(driverId, { teamId: held.teamId, replacement, fedUp, pushedOutBy: null, odds });
   }
 
-  // The forced fill: every bar down, every seat signed while anyone is free.
   const order = turnOrder(inputs);
-  let unfilled = 0;
-  for (const turn of order) {
+  const noBars = (prestige: number) => ({
+    teamBar: Number.NEGATIVE_INFINITY,
+    driverBar: Number.NEGATIVE_INFINITY,
+    prestige,
+  });
+  /** Signs the best-scored free driver, every bar down; false when nobody is free to join. */
+  const signBestFree = ({ teamId, prestige }: TeamTurn): boolean => {
+    const { score, value } = scorer(teamId, end);
+    const free = end.ranked.filter((id) => isFree(id) && willJoin(teamId, id));
+    const best = valued(free, teamId, value).reduce<string | null>(
+      (a, { driverId }) => (a === null || score(driverId) > score(a) ? driverId : a),
+      null,
+    );
+    if (best === null) {
+      return false;
+    }
+    sign(rounds, teamId, best, end, free, noBars(prestige));
+    return true;
+  };
+
+  // The top teams' open seats first: a raid on the midfield, else the best free driver.
+  const raiders = new Set(poaching.odds > 0 ? end.byPrestige.slice(0, poaching.topTeams) : []);
+  for (const turn of order.filter(({ teamId }) => raiders.has(teamId))) {
     const { teamId, prestige } = turn;
-    const { score } = scorer(teamId, inputs);
-    const open = openSeats(teamId);
-    for (let seat = 0; seat < open; seat += 1) {
-      const free = poolIds
-        .filter(
-          (driverId) =>
-            isFree(driverId) && sacked.get(driverId) !== teamId && willJoin(teamId, driverId),
-        )
-        .sort((a, b) => reputation(b) - reputation(a) || byId(a, b));
-      if (free.length === 0) {
-        unfilled += open - seat;
+    while (openSeats(teamId) > 0) {
+      const targets = raidTargets(teamId);
+      const bought =
+        targets.find(
+          ({ driverId, lead }) => (buyoutDraws.get(driverId) ?? 1) < buyoutOdds(lead, poaching),
+        ) ?? sureTarget(targets);
+      if (bought !== undefined) {
+        const { driverId } = bought;
+        const free = end.ranked.filter((id) => isFree(id) && willJoin(teamId, id));
+        const from = cut(driverId)?.teamId ?? "";
+        log(rounds, "poached", driverId, from, year);
+        sign(rounds, teamId, driverId, end, free, noBars(prestige), from);
+      } else if (!signBestFree(turn)) {
         break;
       }
-      const best = free.reduce((a, b) => (score(b) > score(a) ? b : a));
-      sign(rounds, teamId, best, inputs, free, {
-        teamBar: Number.NEGATIVE_INFINITY,
-        driverBar: Number.NEGATIVE_INFINITY,
-        prestige,
-      });
+    }
+  }
+
+  for (const { teamId, prestige } of order) {
+    keepClaimed(rounds, teamId, prestige, end);
+  }
+
+  // Stars left without a seat, best first, each pushing out a weaker driver at the best team he can.
+  const pushOut = (): boolean => {
+    const free = end.ranked.filter(isFree);
+    const seats = ladderOf(end.prestige);
+    for (const star of free) {
+      const best = seats.find((seat) => willJoin(seat.teamId, star));
+      for (const { teamId, prestige } of order) {
+        // Out of options: every seat open to him is at a lesser team than this one.
+        if ((best !== undefined && best.prestige >= prestige) || !willJoin(teamId, star)) {
+          continue;
+        }
+        const own = scorer(teamId, end);
+        const weakest = holders(teamId)
+          .filter((id) => ownTeam(id) === teamId && owned.get(teamId) !== id)
+          .sort((a, b) => own.value(a) - own.value(b) || byId(a, b))[0];
+        if (weakest === undefined) {
+          continue;
+        }
+        // His disappointment counts once, in the sacking's odds.
+        const gap =
+          scorer(teamId, end, weakest).value(star) - own.value(weakest) - own.penalty(weakest);
+        const pushed = pushOutOdds(gap, constants.pushOut);
+        const odds = Math.min(
+          1,
+          sackOdds(disappointment(weakest), constants.disappointment) + pushed,
+        );
+        if (pushed <= 0 || sackDraw(weakest) >= odds) {
+          continue;
+        }
+        sack(weakest, { teamId, replacement: star, fedUp: false, pushedOutBy: gap, odds });
+        sign(rounds, teamId, star, end, free, noBars(prestige));
+        return true;
+      }
+    }
+    return false;
+  };
+  // Each one frees a driver who may push out another; it ends, as nobody new to a team can be pushed out.
+  while (constants.pushOut.odds > 0 && pushOut()) {}
+
+  // The forced fill: every bar down, every seat signed while anyone is free.
+  let unfilled = 0;
+  for (const turn of order) {
+    while (openSeats(turn.teamId) > 0) {
+      if (!signBestFree(turn)) {
+        unfilled += openSeats(turn.teamId);
+        break;
+      }
     }
   }
 
@@ -1045,13 +1652,17 @@ export function seasonMarket(
   for (const [driverId, teamId] of [...racedFor].sort(([a], [b]) => byId(a, b))) {
     const titles =
       (formerTeams[driverId]?.[teamId]?.titles ?? 0) + (inputs.champion === driverId ? 1 : 0);
-    formerTeams[driverId] = { ...formerTeams[driverId], [teamId]: { last: year, titles } };
+    const letGo = sackedBy.get(driverId) === teamId ? year : formerTeams[driverId]?.[teamId]?.letGo;
+    const former: FormerTeam = { last: year, titles, ...(letGo === undefined ? {} : { letGo }) };
+    formerTeams[driverId] = { ...formerTeams[driverId], [teamId]: former };
   }
 
   return {
     market: { ...state, contracts, events, retired, formerTeams },
     ticks: tickLogs,
+    openings: [...openings].map(([teamId, afterRace]) => ({ teamId, afterRace })),
     sackings,
+    payOffs,
     order,
     picks,
     unfilled,

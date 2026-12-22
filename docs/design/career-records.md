@@ -6,6 +6,6 @@ are built (`.claude/rules/career-records.md`), and reputations already read them
 (`.claude/rules/market.md`); what is left is the screens.
 
 - DECIDED: the existing screens (the era's champions, `era-basic` included) read the
-  balance only at the market's UI step (`era-advanced.md` §13, step 17) or later.
+  balance only at the market's UI step (`era-advanced.md` §14) or later.
 - DECIDED: the era's share cards never count titles from before the start year, only the
   run's.

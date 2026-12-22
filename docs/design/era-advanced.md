@@ -76,13 +76,13 @@ What follows is only what stays advanced.
 - **DECIDED** — **Randomness** keeps its meaning: how chaotic the *races* are. It does not
   touch the market.
 - **DECIDED** — **Careers** are built (`.claude/rules/careers.md`) as two advanced-only
-  answers: *Driver career events: By adaptability*, the answer the dialog opens on (step
-  15), rolls off seasons and step downs on adaptability instead of the authored ones, and
+  answers: *Driver career events: By adaptability*, the answer the dialog opens on (the
+  UI step), rolls off seasons and step downs on adaptability instead of the authored ones, and
   a driver at a team other than last season's races his first season below his ratings by
   a random share adaptability caps; *Peak timing*, *Real* (the default) or *Random*, moves
   each peak season and plateau. Their numbers are starting values for the author to judge.
 - **DECIDED** — **Retirement** is built (`.claude/rules/market.md`): *random*, the answer
-  the dialog opens on (step 17), or *historical*. Its numbers are starting values for the
+  the dialog opens on (the UI step), or *historical*. Its numbers are starting values for the
   author to judge in the report.
 - **DECIDED** — **Teams**: *Historical*, *The first season's teams* (both built,
   `.claude/rules/teams-and-seats.md`), or an *intermediate* hybrid. Built on team lineage
@@ -100,7 +100,7 @@ What follows is only what stays advanced.
 ## 4. Information model
 
 - **DECIDED** — Teams never see a driver's true ratings, only (one exception: skill sets
-  a newcomer's head start, built, `.claude/rules/market.md`):
+  a new driver's head start, built, `.claude/rules/market.md`):
   - **Reputation** — slow, career-integrated.
   - **Form** — two things, both built (`.claude/rules/market.md`): *reputation so far*,
     reputation building through the season rather than jumping at its end, and
@@ -111,6 +111,10 @@ What follows is only what stays advanced.
   feature.
 - **DECIDED** — No car adjustment in reputation or prestige: success in a great car
   counts in full.
+- **DECIDED** — Built: a driver without a drive gets over a bad name, a share of the way each
+  season back up to what a newcomer of his skill would start at, so one bad year is not the end.
+- **DECIDED** — Built: a new team starts level with the weakest backmarkers, however good
+  its car, and a team away from the sport fades to that level over 10 years.
 
 ## 5. Contracts
 
@@ -138,23 +142,26 @@ What follows is only what stays advanced.
 | **Mid-late season** | The frenzy. Dominant teams pick first; freed seats cascade down the grid. Power sits with teams; drivers rarely accept less than the best available (long-tenured drivers wanting a new challenge are the exception). |
 | **End of season** | Late twists — surprise sackings, retirements, folds — then **everything resolves**. Game mode: several negotiation turns; a player still short of a driver when everyone else is done signs from the unemployed pool. |
 
-- **DECIDED** — Built (`.claude/rules/market.md`): no script per phase, only the pecking
-  order and a **reservation value** on both sides. A driver expects the seat his rank among
-  the unsigned gives him, a team the driver its rank among the open seats gives it; each asks
-  a premium on top that falls along an S-curve over the share of the season run, below 0
-  late on; each driver's patience, one draw a season, runs his clock fast or slow. The
-  market ticks after every race, so short and long calendars follow one curve.
+- **DECIDED** — Built (`.claude/rules/market-season.md`): no script per phase, only the
+  pecking order, a point in the season before which each team signs nobody (top teams first)
+  and a **reservation value** on both sides. A driver expects the seat his rank among the
+  unsigned gives him, a team the driver its rank among the open seats gives it; each asks a
+  premium on top, never past the best partner there is, that falls along an S-curve over the
+  share of the season run, below 0 late on; each driver's patience, one draw a season, runs
+  his clock fast or slow. The market ticks after every race, so short and long calendars
+  follow one curve.
   Retirements and most folds are announced mid-season, so their seats and drivers join the
   cascade; a fold voids the team's contracts for next season. Its numbers are starting
   values for the author to judge in the report.
 - **DECIDED** — Sackings stay after the last race while drivers never change mid-season:
   dropping a driver with years left on his contract, then letting him race on, makes no
-  sense. Revisit if mid-season driver changes come.
+  sense. A star left with only lesser seats may push one out then. Revisit if mid-season driver changes come.
 - **DECIDED** — Built (`.claude/rules/rumours.md`, `.claude/rules/market.md`): rumours of
-  moves, retirements, folds and new teams; only fold talk, true or false, moves the market
+  moves, retirements, comebacks, folds and new teams; only fold talk, true or false, moves the market
   (drivers shy away), the rest is for the reader; late retirement announcements and
   poaching as the shocks; a long-tenured driver's "new challenge", tenure counting real
-  seasons before the run. Numbers: starting values.
+  seasons before the run, only for one reputed enough to be sure of a seat, who moves early.
+  Numbers: starting values.
 
 ## 7. Unemployment and talent supply
 
@@ -178,12 +185,17 @@ What follows is only what stays advanced.
   entering and leaving across eras. Whether a works team stays inferred from matching
   names, as today, or gets an authored field.
 - **DECIDED** — Built (`.claude/rules/market-leans.md`): a team leans toward drivers of
-  its own nationality, its base, hiring and renewing; one lean, every era, teams only.
-  Junior partnerships, authored per span: Toro Rosso under Red Bull (full), Haas under
-  Ferrari (loose, every lean weaker). The junior leans toward drivers in their first two
-  seasons, waives the rookie-age penalty and signs rookies longer; its full senior calls
-  drivers up out of their contracts during the season, for next, and the junior takes back
-  whom it lets go; other top teams lean away. Numbers: starting values.
+  its own nationality, its base, hiring and renewing, less toward its engine's (never both),
+  and a driver toward a team of his. Each is weaker the more of the grid's teams and engines
+  share the nationality, and weakens over the years until 1990, then stays.
+  Junior partnerships, authored per span: Toro Rosso under Red Bull and Super Aguri
+  under Honda (full), Haas under Ferrari (loose, every lean weaker). The junior leans
+  toward drivers in their first two seasons, waives the rookie-age penalty and signs
+  rookies longer; a full one marks veterans down. Its full senior calls drivers up out of
+  their contracts during the season, for next, dropping its weakest for a better-reputed
+  one if it has no seat, and keeps the rest from other teams while still interested; the
+  junior takes back whom it lets go; other top teams lean away.
+  Numbers: starting values.
 
 ## 9. Pre-season testing
 
@@ -237,7 +249,14 @@ What follows is only what stays advanced.
 - **PROPOSED** — Rumoured seats drawn apart from confirmed ones (dotted, question-marked),
   so the grid visibly firms up through the season.
 
-## 13. Build order
+## 13. Market balance: what is left
+
+- **DECIDED** — Rumours of a new team always come true; that waits for a livelier team
+  market.
+- **OPEN** — Whether weak drivers still stay too long at one team now that top teams sign
+  first and bottom teams last.
+
+## 14. Build order
 
 1. *Historical career records* (`docs/design/career-records.md`): the real figures per
    season and the balance they sum to; the report (§1) starts here, printing it. Built.
@@ -256,11 +275,13 @@ What follows is only what stays advanced.
     following the car, rumours from close talks. Built.
 11. Market balance, part two: the nationality lean and junior partnerships (§8). Built.
 12. Pre-season testing, its media reports in the report. Built.
-13. The engine market and works-team locks.
-14. The intermediate grid mode.
-15. Rookie supply.
-16. The multi-season dominance harness.
-17. The UI (§12): the next-season grid, the event feed, the settings in the run settings
+13. Market balance, part three: who signs when, late vacancies, stars without a seat, the
+    memory of a sacking, two number ones, champions racing on. Built.
+14. The engine market and works-team locks.
+15. The intermediate grid mode.
+16. Rookie supply.
+17. The multi-season dominance harness.
+18. The UI (§12): the next-season grid, the event feed, the settings in the run settings
     dialog, testing as a step in the reveal; `era-advanced` turned on in `lib/modes.ts`.
     Last, the career records reach the existing screens (the era's champions, `era-basic`
     included). Then the branch merges into `main`.

@@ -7,6 +7,7 @@
 import { careerYears } from "@alt-hist/data";
 import {
   newcomer,
+  newTeam,
   type Reputations,
   type Standing,
   type StandingConstants,
@@ -33,6 +34,9 @@ function firstSeasons(kind: "drivers" | "teams"): ReadonlyMap<string, number> {
 }
 const FIRST = { drivers: firstSeasons("drivers"), teams: firstSeasons("teams") };
 
+/** The first grid of all, whose teams alone start from their cars' skill (`newTeam`). */
+const FIRST_GRID = Math.min(...FIRST.teams.values());
+
 /** What a table needs to know about the competitors it lists. */
 export interface RowsOf {
   readonly kind: "drivers" | "teams";
@@ -58,14 +62,21 @@ export function standingRows(
     const first = FIRST[kind].get(id);
     const when = first !== undefined && first < year ? first : year;
     const atArrival = skillOf(id, when);
-    const standing: Standing = opening[kind][id] ?? newcomer(skillOf(id, year), constants);
+    const standing: Standing =
+      opening[kind][id] ??
+      (kind === "teams"
+        ? newTeam(opening.teams, () => skillOf(id, year), constants)
+        : newcomer(skillOf(id, year), constants));
     return {
       name: name(id),
       standing,
       scaled: scaledStanding(standing, constants),
       arrived: when,
       skill: atArrival,
-      headStart: newcomer(atArrival, constants).results,
+      headStart: (kind === "teams" && when > FIRST_GRID
+        ? newTeam(opening.teams, () => atArrival, constants)
+        : newcomer(atArrival, constants)
+      ).results,
       seat: seat(id),
     };
   });

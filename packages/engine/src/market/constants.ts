@@ -93,6 +93,13 @@ export interface DuelConstants {
    */
   readonly pull: number;
   /**
+   * How much of the gap between their standings a loser is excused, 0-1, the
+   * season's results and titles counted: at 1 losing to a team-mate costs
+   * only what goes beyond how much better the winner is anyway. It
+   * never turns a loss into a gain, and the winner's gain is untouched.
+   */
+  readonly excuse: number;
+  /**
    * The share of the season's points two team-mates must take between them
    * for their duel to count in full, 0-1. Less counts for less in proportion,
    * so 1-0 at the back says almost nothing.
@@ -237,7 +244,8 @@ export interface DisappointmentConstants {
   /**
    * The share of a sacking's odds left, 0-1, when the team expects nobody
    * better for the seat (the ranking's driver for it is no better reputed):
-   * only a team fed up with him sacks him then. A starting value for the
+   * only a team fed up with him sacks him then, and never the best-reputed
+   * driver who raced for it this season. A starting value for the
    * author to judge; not fitted.
    */
   readonly fedUpShare: number;
@@ -282,6 +290,21 @@ export interface ReservationConstants {
 }
 
 /**
+ * When each team starts to sign (`seasonMarket.ts`): the domino runs from the
+ * top of the prestige order. Until its point of the season a team sounds
+ * drivers out but signs nobody. Starting values for the author to judge in
+ * the report; none is fitted.
+ */
+export interface OpeningConstants {
+  /** The share of the season run, 0-1, from which the most prestigious team signs. */
+  readonly top: number;
+  /** The same for the least prestigious; the teams between are spaced evenly. */
+  readonly bottom: number;
+  /** How far either way a team's own point moves at random, a share of the season: one draw a season. */
+  readonly spread: number;
+}
+
+/**
  * Poaching (`seasonMarket.ts`): a top team buying a driver out of his contract
  * with a clearly smaller one, at a tick like any signing. Starting values for
  * the author to judge in the report; none is fitted.
@@ -303,16 +326,137 @@ export interface PoachingConstants {
   readonly qualityFull: number;
   /** The highest chance, 0-1, that a contract can be bought out. */
   readonly odds: number;
+  /**
+   * After the last race: how far, in reputation points, a target must stand
+   * above the best free driver for a top team to be sure of somebody. When
+   * every draw fails, the last target this far ahead comes anyway.
+   */
+  readonly clearLead: number;
 }
 
 /**
- * The nationality lean (`seasonMarket.ts`): a team scores a driver of its own
- * nationality, its base next season, higher, hiring and renewing alike. A
- * starting value for the author to judge in the report; not fitted.
+ * Paying a driver off (`seasonMarket.ts`): a top team with no open seat ends
+ * its weakest driver's contract at a tick to sign a much better free one.
+ * Starting values for the author to judge in the report; none is fitted.
+ */
+export interface PayOffConstants {
+  /** How many of the most prestigious teams at a tick may do it. */
+  readonly topTeams: number;
+  /**
+   * How much better reputed, in points 1-100, the free driver must be than the
+   * one he replaces, whatever the scores say: disappointment lowers a team's
+   * score for its own driver only, so the gap alone would let in an equal.
+   */
+  readonly leadFrom: number;
+  /**
+   * How far the team must score the free driver above the one he replaces for
+   * any chance of it, and the gap at which the chance reaches `odds`, rising in
+   * a straight line between (`payOffOdds`). One draw a contracted driver a season.
+   */
+  readonly gapFrom: number;
+  readonly gapFull: number;
+  /** The highest chance, 0-1. */
+  readonly odds: number;
+}
+
+/**
+ * A star without a seat pushing someone out after the last race
+ * (`seasonMarket.ts`): what the gap between him and the driver in the seat
+ * adds to the odds of that driver's sacking. Starting values for the author
+ * to judge in the report; none is fitted.
+ */
+export interface PushOutConstants {
+  /**
+   * How far, in reputation points 1-100, the free driver must stand above the
+   * one in the seat to push him out at all, and the gap at which what he adds
+   * reaches `odds`, rising in a straight line between.
+   */
+  readonly gapFrom: number;
+  readonly gapFull: number;
+  /** The most he adds, 0-1. */
+  readonly odds: number;
+}
+
+/**
+ * A team's memory of a driver it sacked or paid off (`seasonMarket.ts`): its
+ * score for him drops, less each season. Starting values for the author to
+ * judge in the report; none is fitted.
+ */
+export interface MemoryConstants {
+  /** Reputation points 1-100 taken off him the season after the one it let him go in. */
+  readonly penalty: number;
+  /** The share of it left for each further season, 0-1. */
+  readonly keep: number;
+}
+
+/**
+ * No two number ones (`seasonMarket.ts`): a top team that already has a top
+ * driver for next season marks down any other it would have to hire, the more
+ * the better both are: two of the very best hardly ever share a team, one of
+ * them and a lesser star often do. Starting values for the author to judge in
+ * the report; none is fitted.
+ */
+export interface NumberOneConstants {
+  /** How many of the most prestigious teams, and of the best-reputed drivers, count as top. */
+  readonly topTeams: number;
+  readonly topDrivers: number;
+  /** Reputation points 1-100 taken off the second, however good the two are. */
+  readonly penalty: number;
+  /** What each point of the lesser one's reputation past `from` adds. */
+  readonly from: number;
+  readonly perPoint: number;
+}
+
+/**
+ * What a driver sees in his own team when it answers a rival's offer
+ * (`seasonMarket.ts`): prestige points 1-100 on top of its own while it leads
+ * the Constructors' Championship, or is second in it. Prestige is slow to
+ * show a season going well. Starting values for the author to judge in the
+ * report; none is fitted.
+ */
+export interface AnswerConstants {
+  readonly leading: number;
+  readonly second: number;
+}
+
+/**
+ * Contracts between a top team and a top driver (`seasonMarket.ts`), on
+ * length weights of their own. Starting values for the author to judge in the
+ * report; none is fitted.
+ */
+export interface StarDealConstants {
+  /** How many of the most prestigious teams, and of the best-reputed drivers, count as top. */
+  readonly topTeams: number;
+  readonly topDrivers: number;
+  /** As `contractLengthWeights`. */
+  readonly lengthWeights: readonly number[];
+}
+
+/**
+ * The nationality leans (`nationality.ts`): a team scores a driver of its own
+ * nationality, its base next season, or of its engine's higher, hiring and
+ * renewing alike, and a driver rates a team of his higher. The three leans are
+ * what each is worth from `early.until` on to a nationality nobody else on
+ * the grid shares. Starting values for the author to judge in the report; none
+ * is fitted.
  */
 export interface NationalityConstants {
-  /** Reputation points 1-100 added to a driver of the team's nationality. */
-  readonly lean: number;
+  /** Reputation points 1-100 a team adds to a driver of its own nationality. */
+  readonly team: number;
+  /** The same for one of its engine's nationality, when that is not the team's too. */
+  readonly engine: number;
+  /** Prestige points 1-100 a driver adds to a team of his own nationality. */
+  readonly driver: number;
+  /**
+   * The share of every lean lost, 0-1, by a nationality all the grid's teams
+   * and engines had, and in proportion by one with some of them (`gridShare`).
+   */
+  readonly crowding: number;
+  /**
+   * The early years: every lean is `times` as strong up to `from`, falling in
+   * a straight line to once at `until`, and never changes again.
+   */
+  readonly early: { readonly from: number; readonly until: number; readonly times: number };
 }
 
 /**
@@ -331,8 +475,31 @@ export interface PartnershipConstants {
    */
   readonly youngSeasons: number;
   readonly youth: number;
+  /**
+   * Full only: what the junior takes off a driver for each season he has raced,
+   * this one counted, past his first `after`, its own included, up to `most`;
+   * nothing off one racing for its senior.
+   */
+  readonly veteran: { readonly after: number; readonly perSeason: number; readonly most: number };
   /** What the senior team adds for a driver racing for its junior. */
   readonly promotion: number;
+  /**
+   * Full only: how far the junior's driver must be better reputed than the
+   * senior's weakest for any chance of taking his seat, the lead at which the
+   * chance reaches `odds`, 0-1, rising in a straight line between.
+   */
+  readonly takeover: {
+    readonly leadFrom: number;
+    readonly leadFull: number;
+    readonly odds: number;
+  };
+  /**
+   * Full only: the senior's first claim on its junior's drivers. It wants to
+   * keep one whose reputation is no more than `within` points below that of its
+   * weakest driver this season, `perSeason` less for each season he has raced,
+   * this one counted, past his first `after`.
+   */
+  readonly claim: { readonly within: number; readonly after: number; readonly perSeason: number };
   /** Full only: what the junior adds for a driver racing for its senior. */
   readonly demotion: number;
   /** What another of the top `topTeams` teams takes off a driver racing for a junior. */
@@ -354,8 +521,9 @@ export interface RookieAgeEra {
 /**
  * How much less a team wants a driver who has never started a race and is
  * younger than his era's usual rookie age (`seasonMarket.ts`): its score
- * for him loses `weight × (years under)^steepness` reputation points, so a
- * year or two under costs little and a prodigy a lot. Starting values for the
+ * for him loses `weight × (years under)^steepness` reputation points: every
+ * year under costs the same at a steepness of 1, each one more than the last
+ * above it. Starting values for the
  * author to judge in the report; none is fitted.
  */
 export interface RookieAgeConstants {
@@ -370,13 +538,13 @@ export interface RookieAgeConstants {
 }
 
 /**
- * Returning to a former team (`seasonMarket.ts`): a driver asks more
- * prestige, in points 1-100, of a team he raced for before but not this
- * season. Never barred. Starting values for the author to judge in the
+ * Returning to a former team (`seasonMarket.ts`): a driver counts the seat
+ * of a team he raced for before but not this season for less, in prestige
+ * points 1-100. Never barred. Starting values for the author to judge in the
  * report; none is fitted.
  */
 export interface ReturnConstants {
-  /** Added to his bar for any former team he has been away from for one season. */
+  /** Taken off the seat of any former team he has been away from for one season. */
   readonly reluctance: number;
   /** Added on top for a team he won a title with. */
   readonly titleReluctance: number;
@@ -386,8 +554,10 @@ export interface ReturnConstants {
 
 /**
  * A "new challenge" (`seasonMarket.ts`): a driver long at one team who leaves
- * it when his contract runs out, even for a lesser seat. Starting values for
- * the author to judge in the report; none is fitted.
+ * it when his contract runs out, even for a lesser seat, the likelier once he
+ * has won a title with it. Only one well enough reputed to be sure of a seat
+ * wants it, and he moves early. Starting values for the author to judge in
+ * the report; none is fitted.
  */
 export interface NewChallengeConstants {
   /** The seasons in a row at his team, this one counted, from which he may want one. */
@@ -395,8 +565,34 @@ export interface NewChallengeConstants {
   /** The chance, 0-1, at `from` seasons, and what each season past it adds. */
   readonly odds: number;
   readonly perSeason: number;
+  /** What each season past `from` adds on top for a driver who has won a title with the team. */
+  readonly titlePerSeason: number;
+  /** The most the chance reaches, 0-1: under 1, a driver can always stay. */
+  readonly most: number;
   /** How many prestige points, 1-100, below his usual bar he will drop to leave. */
   readonly discount: number;
+  /** The best-reputed share of the season's grid, 0-1, who may want one: 0.25 is the top quarter. */
+  readonly topShare: number;
+  /** The share of the season run, 0-1, from which any team with a seat may sign him, its opening or not. */
+  readonly movesFrom: number;
+  /** The share of the season run, 0-1, at which he gives the idea up if nobody has signed him. */
+  readonly givesUp: number;
+}
+
+/** How a driver without a drive gets over a bad name (`reputation.ts`): starting values, none is fitted. */
+export interface IdleConstants {
+  /**
+   * The share, 0-1, of the way back up to what a newcomer of his skill now
+   * would start at that a driver below it makes in each season away. 0
+   * leaves him where he was.
+   */
+  readonly recovery: number;
+}
+
+/** How a team's prestige starts and is forgotten (`reputation.ts`): starting values, none is fitted. */
+export interface TeamStandingConstants {
+  /** The seasons away after which a team is worth what a new one is, fading there in equal steps. */
+  readonly forgottenAfter: number;
 }
 
 /**
@@ -413,11 +609,19 @@ export interface RumourConstants {
   readonly talkOdds: number;
   /** How far, in prestige points 1-100, an offer under a driver's bar can fall before it makes no talk. */
   readonly talkRange: number;
-  /** The chance a driver racing at or past his era's youngest retirement age is rumoured to stop. */
-  readonly retirementOdds: number;
+  /**
+   * The chance a driver racing at his era's youngest retirement age is
+   * rumoured to stop, and one at its oldest or past it, a straight line between.
+   */
+  readonly retirementOdds: { readonly atYoungest: number; readonly atOldest: number };
+  /**
+   * The chance a retired star is rumoured to be coming back: one looking for
+   * a drive, and one who could be but is not (`comebackOdds`).
+   */
+  readonly comebackOdds: { readonly looking: number; readonly idle: number };
   /** The chance a team new next season is rumoured to be entering. */
   readonly entryOdds: number;
-  /** The share of the season, 0-1, by which a rumour of a retirement or new team surfaces. */
+  /** The share of the season, 0-1, by which a rumour of a retirement, a comeback or a new team surfaces. */
   readonly earlyShare: number;
 }
 
@@ -454,7 +658,7 @@ export interface FoldConstants {
    * above the least prestigious is this share as likely as the one below it.
    */
   readonly falloff: number;
-  /** What a driver adds to his bar, in prestige points 1-100, for a team talked of as folding. */
+  /** What a driver takes off the seat of a team talked of as folding, in prestige points 1-100. */
   readonly reluctance: number;
 }
 
@@ -464,6 +668,29 @@ export interface RetirementEra {
   /** The youngest and oldest a driver of the era retires at, both counted: an even draw between. */
   readonly youngest: number;
   readonly oldest: number;
+}
+
+/**
+ * A retired star coming back (`retirement.ts`): each year in the window he may
+ * look for a drive, and comes back if a team signs him. Starting values for the
+ * author to judge in the report; none is fitted.
+ */
+export interface ComebackConstants {
+  /** The fewest and most seasons from his last one to the one he comes back for: one off the grid is 2. */
+  readonly after: number;
+  readonly until: number;
+  /** He must be younger than this in the season he comes back for. */
+  readonly under: number;
+  /**
+   * The reputation, 1-100, above which a retired driver may come back, and
+   * the one at which the chance reaches `odds`, a straight line between.
+   */
+  readonly reputationFrom: number;
+  readonly reputationFull: number;
+  /** The highest chance, 0-1, that he looks for a drive in a year. */
+  readonly odds: number;
+  /** The most seasons he means to race once back: an even draw from 1. */
+  readonly seasons: number;
 }
 
 /**
@@ -479,10 +706,23 @@ export interface RetirementConstants {
   readonly eraAge: number;
   /** The eras, earliest first; a year before the first reads the first. */
   readonly eras: readonly RetirementEra[];
+  /**
+   * How many seasons past his age when it is rolled a driver near the end of
+   * his era's range, or past it, may still race: his draw reaches at least that far.
+   */
+  readonly lateSeasons: number;
   /** The age next season from which a driver who lost his drive may give up. */
   readonly giveUpFrom: number;
   /** The chance he gives up, 0-1, each season he ends without a drive. */
   readonly giveUpOdds: number;
+  /**
+   * A driver due to stop at his rolled age going on a season (`raceOn`): the
+   * chance, 0-1, for the championship leader when retirements are announced,
+   * falling in a straight line to 0 at `until`, a place in the standings; and
+   * the share of it left for each season he has already gone on.
+   */
+  readonly raceOn: { readonly odds: number; readonly until: number; readonly keep: number };
+  readonly comeback: ComebackConstants;
 }
 
 /** An odds that falls as adaptability rises: its value at adaptability 0 and at 100, straight between. */
@@ -535,7 +775,14 @@ export interface MarketConstants {
   readonly contractLengthWeights: readonly number[];
   readonly signing: SigningConstants;
   readonly reservation: ReservationConstants;
+  readonly opening: OpeningConstants;
   readonly poaching: PoachingConstants;
+  readonly payOff: PayOffConstants;
+  readonly pushOut: PushOutConstants;
+  readonly memory: MemoryConstants;
+  readonly numberOnes: NumberOneConstants;
+  readonly answer: AnswerConstants;
+  readonly starDeals: StarDealConstants;
   readonly newChallenge: NewChallengeConstants;
   readonly rookieAge: RookieAgeConstants;
   readonly returns: ReturnConstants;
@@ -546,12 +793,14 @@ export interface MarketConstants {
   /** A driver's reputation, from results, titles and team-mates. */
   readonly reputation: StandingConstants;
   readonly duels: DuelConstants;
+  readonly idle: IdleConstants;
   readonly rookies: RookieConstants;
   readonly headToHead: HeadToHeadConstants;
   readonly inSeason: InSeasonConstants;
   readonly disappointment: DisappointmentConstants;
   /** A team's prestige, from results and titles; its skill is its car's overall. */
   readonly prestige: StandingConstants;
+  readonly teamStanding: TeamStandingConstants;
   readonly retirement: RetirementConstants;
   readonly careers: CareerConstants;
 }
@@ -560,7 +809,7 @@ export const MARKET_CONSTANTS: MarketConstants = {
   contractLengthWeights: [1, 1, 1],
   signing: {
     orderNoise: 5,
-    renewalBonus: 10,
+    renewalBonus: 24,
     renewalLeanPerPlace: 0.25,
     renewalMinLean: 0.5,
   },
@@ -574,11 +823,36 @@ export const MARKET_CONSTANTS: MarketConstants = {
     retirementShare: 0.5,
     lateRetirementOdds: 0.15,
   },
-  poaching: { topTeams: 3, gap: 15, premium: 5, qualityFrom: 0, qualityFull: 20, odds: 0.5 },
-  newChallenge: { from: 5, odds: 0.1, perSeason: 0.05, discount: 10 },
+  opening: { top: 0.4, bottom: 0.85, spread: 0.2 },
+  poaching: {
+    topTeams: 3,
+    gap: 15,
+    premium: 5,
+    qualityFrom: 0,
+    qualityFull: 20,
+    odds: 0.5,
+    clearLead: 10,
+  },
+  payOff: { topTeams: 3, leadFrom: 10, gapFrom: 20, gapFull: 40, odds: 0.5 },
+  pushOut: { gapFrom: 20, gapFull: 40, odds: 0.5 },
+  memory: { penalty: 20, keep: 0.7 },
+  numberOnes: { topTeams: 4, topDrivers: 5, penalty: 10, from: 75, perPoint: 2 },
+  answer: { leading: 15, second: 7.5 },
+  starDeals: { topTeams: 4, topDrivers: 5, lengthWeights: [1, 2, 3] },
+  newChallenge: {
+    from: 3,
+    odds: 0.05,
+    perSeason: 0.05,
+    titlePerSeason: 0.15,
+    most: 0.8,
+    discount: 10,
+    topShare: 0.3,
+    movesFrom: 0.25,
+    givesUp: 0.6,
+  },
   rookieAge: {
     eras: [
-      { from: 1950, age: 31 },
+      { from: 1950, age: 28 },
       { from: 1960, age: 27 },
       { from: 1970, age: 28 },
       { from: 1980, age: 27 },
@@ -588,15 +862,24 @@ export const MARKET_CONSTANTS: MarketConstants = {
       { from: 2020, age: 21 },
     ],
     weight: 1,
-    steepness: 2,
+    steepness: 1,
   },
-  returns: { reluctance: 5, titleReluctance: 5, keep: 0.8 },
-  nationality: { lean: 3 },
+  returns: { reluctance: 2, titleReluctance: 2, keep: 0.8 },
+  nationality: {
+    team: 2,
+    engine: 1,
+    driver: 2,
+    crowding: 1,
+    early: { from: 1950, until: 1990, times: 3 },
+  },
   partnerships: {
     looseShare: 0.5,
     youngSeasons: 2,
     youth: 5,
+    veteran: { after: 3, perSeason: 10, most: 60 },
     promotion: 5,
+    takeover: { leadFrom: 3, leadFull: 12, odds: 1 },
+    claim: { within: 15, after: 3, perSeason: 5 },
     demotion: 3,
     away: 5,
     topTeams: 3,
@@ -605,7 +888,8 @@ export const MARKET_CONSTANTS: MarketConstants = {
   rumours: {
     talkOdds: 0.5,
     talkRange: 10,
-    retirementOdds: 0.25,
+    retirementOdds: { atYoungest: 0.35, atOldest: 0.8 },
+    comebackOdds: { looking: 0.75, idle: 0.2 },
     entryOdds: 0.75,
     earlyShare: 0.4,
   },
@@ -645,6 +929,7 @@ export const MARKET_CONSTANTS: MarketConstants = {
     spread: 80,
     marginSoftening: 0.3,
     pull: 0.6,
+    excuse: 1,
     fullStake: 0.015,
     tierBonus: 15,
     tierDecay: 0.8,
@@ -652,6 +937,7 @@ export const MARKET_CONSTANTS: MarketConstants = {
     tierSteepness: 2.4,
     keep: 0.7,
   },
+  idle: { recovery: 0.2 },
   rookies: {
     boost: 0.5,
     cushion: 0.5,
@@ -684,6 +970,7 @@ export const MARKET_CONSTANTS: MarketConstants = {
     titleKeep: 0.94,
     scale: { offset: 26.5, slope: 0.4, topKnee: 75, bottomKnee: 15 },
   },
+  teamStanding: { forgottenAfter: 10 },
   retirement: {
     eraAge: 36,
     eras: [
@@ -695,8 +982,19 @@ export const MARKET_CONSTANTS: MarketConstants = {
       { from: 2000, youngest: 33, oldest: 39 },
       { from: 2010, youngest: 33, oldest: 40 },
     ],
+    lateSeasons: 2,
     giveUpFrom: 35,
     giveUpOdds: 0.4,
+    raceOn: { odds: 0.8, until: 10, keep: 0.7 },
+    comeback: {
+      after: 2,
+      until: 4,
+      under: 42,
+      reputationFrom: 55,
+      reputationFull: 75,
+      odds: 0.15,
+      seasons: 4,
+    },
   },
   careers: {
     peakShift: 3,

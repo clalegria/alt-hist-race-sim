@@ -4,7 +4,7 @@ import {
   type Careers,
   MARKET_CONSTANTS,
   type MarketState,
-  newcomer,
+  newTeam,
   type PreseasonInputs,
   type RaceEntrant,
   type Reputations,
@@ -59,7 +59,7 @@ export function preseasonInputs({
       field.map(({ teamId }) => [
         teamId,
         scaledStanding(
-          before.teams[teamId] ?? newcomer(skill.team(teamId, year), prestige),
+          before.teams[teamId] ?? newTeam(before.teams, () => skill.team(teamId, year), prestige),
           prestige,
         ),
       ]),

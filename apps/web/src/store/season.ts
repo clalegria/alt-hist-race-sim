@@ -49,6 +49,7 @@ import {
   type SeasonTrends,
   seasonConstants,
   seatedSeason,
+  withFirstEngines,
 } from "@alt-hist/data";
 import {
   createRng,
@@ -770,6 +771,7 @@ export function createWorld(
             reputationsFrom,
             reputations,
             gridKeptFrom,
+            enginesKeptFrom,
           }),
         ).market;
 
@@ -827,6 +829,7 @@ export function marketInputsOf(
     | "marketFrom"
     | "reputationsFrom"
     | "gridKeptFrom"
+    | "enginesKeptFrom"
   > & { readonly reputations: Reputations },
 ): YearMarketInputs {
   return {
@@ -854,27 +857,42 @@ export function marketInputsOf(
     },
     before: world.reputationsFrom ?? openingReputations(world.year, ERA_RATING_MODE),
     after: world.reputations,
-    nextTeams: nextSeasonTeams(world.year, world.gridKeptFrom),
+    nextTeams: nextSeasonTeams(world),
   };
 }
 
 /**
- * The teams racing the season after `year`, with their car counts, for the
- * end-of-season market; null when no season follows. History's entry list,
+ * The teams racing the season after the world's, with their car counts and engines,
+ * for the season's market; null when no season follows. History's entry list,
  * or under *Teams: The first season's teams* the first year's teams at their
- * first-year counts (`gridKeptFrom`).
+ * first-year counts (`gridKeptFrom`), one history no longer has keeping the
+ * engine it races now, as `keptYear` keeps its car. Engines follow *Engine
+ * supplier changes* (`withFirstEngines`).
  */
-function nextSeasonTeams(
-  year: number,
-  gridKeptFrom: number | null,
-): { teamId: string; seats: number }[] | null {
+function nextSeasonTeams({
+  year,
+  gridKeptFrom,
+  enginesKeptFrom,
+  field,
+}: Pick<World, "year" | "gridKeptFrom" | "enginesKeptFrom" | "field">):
+  | { teamId: string; seats: number; engineId: string }[]
+  | null {
   const next = nextEraYear(year);
   if (next === null) {
     return null;
   }
+  const engines = new Map([
+    ...field.flatMap(({ teamId, engineId }) =>
+      engineId === undefined ? [] : [[teamId, engineId] as const],
+    ),
+    ...withFirstEngines(seasonSeed(next), enginesKeptFrom).entries.map(
+      ({ teamId, engineId }) => [teamId, engineId] as const,
+    ),
+  ]);
   return seasonSeed(gridKeptFrom ?? next).entries.map((entry) => ({
     teamId: entry.teamId,
     seats: entry.drivers.length,
+    engineId: engines.get(entry.teamId) ?? entry.engineId,
   }));
 }
 

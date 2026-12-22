@@ -616,6 +616,9 @@
   {
     "id": "super_aguri",
     "foundedYear": 2006,
+    "juniorOf": [
+      { "teamId": "tyrrell", "from": 2006, "to": 2008 }
+    ],
     "identity": [
       { "from": 2006, "name": "Super Aguri", "base": "JP" }
     ],

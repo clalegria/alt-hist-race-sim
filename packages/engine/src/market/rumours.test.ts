@@ -3,7 +3,13 @@ import { createRng, createRngFromSource } from "../rng/index.js";
 import type { Rng } from "../rng/types.js";
 import { MARKET_CONSTANTS, type MarketConstants, type RumourConstants } from "./constants.js";
 import { emptyMarket } from "./market.js";
-import { type RumourInputs, rumourOutcome, rumourRng, seasonRumours } from "./rumours.js";
+import {
+  type RumourInputs,
+  retirementTalkOdds,
+  rumourOutcome,
+  rumourRng,
+  seasonRumours,
+} from "./rumours.js";
 import type { TickLog } from "./seasonMarket.js";
 import type { MarketEvent, Rumour } from "./types.js";
 
@@ -16,7 +22,8 @@ function fixed(value: number): Rng {
 const OFF: RumourConstants = {
   talkOdds: 0,
   talkRange: 10,
-  retirementOdds: 0,
+  retirementOdds: { atYoungest: 0, atOldest: 0 },
+  comebackOdds: { looking: 0, idle: 0 },
   entryOdds: 0,
   earlyShare: 0.4,
 };
@@ -31,8 +38,19 @@ function config(rumours: Partial<RumourConstants> = {}): MarketConstants {
         { from: 1900, youngest: 40, oldest: 45 },
         { from: 2000, youngest: 30, oldest: 35 },
       ],
+      lateSeasons: 0,
       giveUpFrom: 99,
       giveUpOdds: 0,
+      raceOn: { odds: 0, until: 1, keep: 1 },
+      comeback: {
+        after: 2,
+        until: 4,
+        under: 42,
+        reputationFrom: 50,
+        reputationFull: 80,
+        odds: 0.5,
+        seasons: 3,
+      },
     },
   };
 }
@@ -61,6 +79,7 @@ function tick(
     teamPremium: 0,
     driverPremium: 0,
     unsigned: 0,
+    soundings: [],
     refusals: refusals.map((r) => ({ ...r, prestige: 0, bar: 0 })),
     approaches: approaches.map((a) => ({ odds: 1, ...a })),
   };
@@ -157,7 +176,12 @@ describe("seasonRumours: retirement", () => {
   ];
 
   it("rumours only drivers at or past their own era's youngest age", () => {
-    const rumours = run([], { drivers }, fixed(0.5), config({ retirementOdds: 1 }));
+    const rumours = run(
+      [],
+      { drivers },
+      fixed(0.5),
+      config({ retirementOdds: { atYoungest: 1, atOldest: 1 } }),
+    );
     const ids = rumours.map((rumour) => ("driverId" in rumour ? rumour.driverId : "")).sort();
     expect(ids).toEqual(["a", "c", "d"]);
     expect(rumours.every((rumour) => rumour.kind === "retire")).toBe(true);
@@ -170,14 +194,71 @@ describe("seasonRumours: retirement", () => {
       next: () => values[draws.push(0) - 1] ?? 0.9,
       getState: () => [0, 0, 0, 0],
     });
-    const rumours = run([], { drivers }, rng, config({ retirementOdds: 0.5 }));
+    const rumours = run(
+      [],
+      { drivers },
+      rng,
+      config({ retirementOdds: { atYoungest: 0.5, atOldest: 0.5 } }),
+    );
     // Candidates in id order: a, c, d. Only the second draw clears the odds, and the rumour takes a draw for its stamp.
     expect(draws).toHaveLength(4);
     expect(rumours.map((rumour) => ("driverId" in rumour ? rumour.driverId : ""))).toEqual(["c"]);
   });
 
   it("rumours no one with 0 odds", () => {
-    expect(run([], { drivers }, fixed(0), config({ retirementOdds: 0 }))).toEqual([]);
+    expect(
+      run([], { drivers }, fixed(0), config({ retirementOdds: { atYoungest: 0, atOldest: 0 } })),
+    ).toEqual([]);
+  });
+});
+
+describe("retirementTalkOdds", () => {
+  const era = { from: 1950, youngest: 30, oldest: 40 };
+  const odds = { atYoungest: 0.2, atOldest: 0.6 };
+
+  it("is none under the era's youngest age, then rises evenly to its oldest and stays there", () => {
+    expect(retirementTalkOdds(29, era, odds)).toBe(0);
+    expect(retirementTalkOdds(30, era, odds)).toBeCloseTo(0.2);
+    expect(retirementTalkOdds(35, era, odds)).toBeCloseTo(0.4);
+    expect(retirementTalkOdds(40, era, odds)).toBeCloseTo(0.6);
+    expect(retirementTalkOdds(45, era, odds)).toBeCloseTo(0.6);
+  });
+});
+
+describe("seasonRumours: comebacks", () => {
+  const comebacks = { looking: ["star"], idle: ["champ"] };
+  const talk = { comebackOdds: { looking: 0.8, idle: 0.2 } };
+  const signed = (afterRace: number): MarketEvent[] => [
+    {
+      year: YEAR,
+      afterRace,
+      kind: "signed",
+      driverId: "star",
+      teamId: "big",
+      lastSeason: YEAR + 1,
+    },
+  ];
+  const named = (rumours: readonly Rumour[]) =>
+    rumours.map((rumour) => [rumour.kind, "driverId" in rumour ? rumour.driverId : ""]);
+
+  it("talks of a star looking for a drive at one chance, one who could at another", () => {
+    expect(named(run([], { comebacks }, fixed(0.1), config(talk)))).toEqual([
+      ["comeback", "champ"],
+      ["comeback", "star"],
+    ]);
+    expect(named(run([], { comebacks }, fixed(0.5), config(talk)))).toEqual([["comeback", "star"]]);
+    expect(run([], { comebacks }, fixed(0.9), config(talk))).toEqual([]);
+  });
+
+  it("says nothing of one already signed by the time the talk would surface", () => {
+    const { earlyShare } = config().rumours;
+    const last = Math.floor(earlyShare * ROUNDS);
+    for (const draw of [0, 0.4, 0.79]) {
+      const early = run([], { comebacks }, fixed(draw), config(talk), signed(1));
+      expect(named(early)).not.toContainEqual(["comeback", "star"]);
+      const late = run([], { comebacks }, fixed(draw), config(talk), signed(last + 1));
+      expect(named(late)).toContainEqual(["comeback", "star"]);
+    }
   });
 });
 
@@ -220,7 +301,7 @@ describe("seasonRumours: when they surface", () => {
       { driverId: "y", birthYear: 1950, age: 50 },
     ],
   };
-  const all = { retirementOdds: 1, entryOdds: 1, talkOdds: 1 };
+  const all = { retirementOdds: { atYoungest: 1, atOldest: 1 }, entryOdds: 1, talkOdds: 1 };
 
   it("stamps retirement and entry rumours within 1 and the early share, never the last race", () => {
     for (const earlyShare of [0.2, 0.4, 1]) {
@@ -377,6 +458,31 @@ describe("rumourOutcome", () => {
     it("does not depend on the order the events are listed in", () => {
       const events = [event("signed", "ace", "big", 8), event("signed", "ace", "mid", 4)];
       expect(outcome(move(3), events)).toEqual(outcome(move(3), [...events].reverse()));
+    });
+  });
+
+  describe("a comeback", () => {
+    const rumour: Rumour = { kind: "comeback", year: YEAR, afterRace: 2, driverId: "star" };
+    const back = (kind: "unretired" | "retired"): MarketEvent => ({
+      year: YEAR,
+      afterRace: 6,
+      kind,
+      driverId: "star",
+      teamId: "big",
+      lastSeason: YEAR + 1,
+    });
+
+    it("comes true when he signs out of retirement, else fizzles at the season's end", () => {
+      expect(rumourOutcome(rumour, [back("unretired")], ROUNDS, [])).toEqual({
+        cameTrue: true,
+        afterRace: 6,
+      });
+      for (const events of [[], [back("retired")]]) {
+        expect(rumourOutcome(rumour, events, ROUNDS, [])).toEqual({
+          cameTrue: false,
+          afterRace: ROUNDS,
+        });
+      }
     });
   });
 
@@ -547,6 +653,17 @@ describe("seasonRumours: talk follows how close the deal came", () => {
   it("talks at the full chance for an offer turned down by no margin", () => {
     expect(talked([refused(0)], ODDS - 0.01)).toBe(1);
     expect(talked([refused(0)], ODDS + 0.01)).toBe(0);
+  });
+
+  it("talks at the full chance of a team sounding a driver out, once a pair", () => {
+    const sounded = (afterRace: number): TickLog => ({
+      ...tick(afterRace),
+      soundings: [{ driverId: "ace", teamId: "big" }],
+    });
+    expect(run([sounded(3), sounded(5)], {}, fixed(ODDS - 0.01), constants())).toEqual([
+      { kind: "move", year: YEAR, afterRace: 3, driverId: "ace", teamId: "big" },
+    ]);
+    expect(talked([sounded(3)], ODDS + 0.01)).toBe(0);
   });
 
   it("talks less the further short of his bar the offer fell, in proportion to the range", () => {

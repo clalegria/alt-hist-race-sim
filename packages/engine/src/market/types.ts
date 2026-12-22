@@ -33,11 +33,24 @@ export interface MarketEvent {
    * `signed` with any other, or the first one the run gave the driver.
    * A contract cut short: `released` by a team that folds, shrinks or loses
    * its owner-driver's seat to him, `retired` when the driver stops racing,
-   * `sacked` by a team he disappointed, `poached` by a bigger team buying
+   * `sacked` by a team he disappointed or that wanted a star left without a seat,
+   * `paidOff` during the season by a top team that signs a much better free
+   * driver in his place, or a senior team its full junior's, `poached` by a bigger team buying
    * him out (`teamId` the team he leaves; his `signed` follows), `promoted`
    * by a senior team calling him up out of its full junior's, the same way.
+   * `unretired` when a retired driver comes back (`teamId` the team he joins;
+   * his `signed` follows).
    */
-  readonly kind: "signed" | "renewed" | "released" | "retired" | "sacked" | "poached" | "promoted";
+  readonly kind:
+    | "signed"
+    | "renewed"
+    | "released"
+    | "retired"
+    | "sacked"
+    | "paidOff"
+    | "poached"
+    | "promoted"
+    | "unretired";
   readonly driverId: string;
   /** For a driver without a drive who retires, the team he last raced for in the run. */
   readonly teamId: string;
@@ -77,11 +90,18 @@ export interface MarketState {
   /**
    * Under random retirement, each driver's retirement age, by id: the age of
    * the last season he may race. Rolled once, the first year he can be signed
-   * (`retirementAge`), never re-rolled.
+   * (`retirementAge`), never re-rolled; racing on raises it by one (`raceOn`).
    */
   readonly retirementAges: Readonly<Record<string, number>>;
-  /** Everyone the run has retired, by id: the year he retired in. Never signed again. */
+  /** The seasons each driver due to stop decided to race on after, by id (`raceOn`). */
+  readonly racedOn: Readonly<Record<string, readonly number[]>>;
+  /**
+   * Everyone the run has retired, by id: the year he retired in. Never signed
+   * again unless he comes back, which takes him off it (`seekComebacks`).
+   */
   readonly retired: Readonly<Record<string, number>>;
+  /** The season each driver who came out of retirement came back for, by id: once at most. */
+  readonly comebacks: Readonly<Record<string, number>>;
   readonly careers: Careers;
   /**
    * Each driver's latest unbroken run of seasons at one team, by id: the run's
@@ -115,6 +135,8 @@ export interface Fold {
 export interface FormerTeam {
   readonly last: number;
   readonly titles: number;
+  /** The season it last sacked him or paid him off, in the run; absent if it never did. */
+  readonly letGo?: number;
 }
 
 /** Seasons in a row a driver raced for one team, both ends counted. */
@@ -139,7 +161,7 @@ export type Rumour =
       readonly teamId: string;
     }
   | {
-      readonly kind: "retire";
+      readonly kind: "retire" | "comeback";
       readonly year: number;
       readonly afterRace: number;
       readonly driverId: string;

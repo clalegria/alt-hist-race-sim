@@ -46,9 +46,9 @@ export interface StandingRow {
   readonly scaled: number;
   /** The year they first appeared: their first real season, or the start year. */
   readonly arrived: number;
-  /** Their overall that year, a driver's or a car's: what set the head start. */
+  /** Their overall that year, a driver's or a car's; it sets no head start for a team after the first grid. */
   readonly skill: number;
-  /** The head start itself (`newcomer`). */
+  /** The head start itself (`newcomer`, `newTeam`). */
   readonly headStart: number;
   /** Where they race in the start year; empty for a driver without a drive. */
   readonly seat: string;
@@ -116,7 +116,7 @@ export function standingsReport(
   const lines = [
     `Opening reputation and prestige for a run starting in ${startYear}`,
     "From each one's first real season up to the year before; a newcomer from the start year.",
-    "Skill is the overall in the year they arrived, and sets only the head start.",
+    "Skill is the overall in the year they arrived, and sets only the head start (none for a team after the first grid: it starts level with the weakest).",
     "Reputation and prestige are 1-100; Raw is their parts added up, and the parts and head start are raw too.",
     "",
     ...standingTable("Driver", drivers, true),
@@ -142,7 +142,7 @@ export function reputationsReport(years: readonly StandingsYear[]): string {
   const lines = [
     "Opening reputation and prestige, season by season",
     "Each year: the real seasons before it, for the drivers and teams on its real grid.",
-    "Skill is the overall in the year they arrived, and sets only the head start.",
+    "Skill is the overall in the year they arrived, and sets only the head start (none for a team after the first grid: it starts level with the weakest).",
     "Reputation and prestige are 1-100; Raw is their parts added up, and the parts and head start are raw too.",
   ];
   for (const { year, drivers, teams } of [...years].sort((x, y) => x.year - y.year)) {
@@ -172,6 +172,8 @@ export interface MarketYear {
   readonly turns: SeasonMarket | null;
   /** Each driver's disappointment with the season, null when no season follows. */
   readonly disappointment: Readonly<Record<string, Disappointment>> | null;
+  /** The retired stars who looked for a drive, by id. */
+  readonly comebackSeekers: readonly string[];
   /** Reputation so far, read at a few points of the season. */
   readonly soFar: SoFar;
   /** The test before the first race, null when the world has none. */
@@ -449,8 +451,10 @@ const EVENT_LABELS: Readonly<Record<MarketEvent["kind"], string>> = {
   released: "Released",
   retired: "Retired",
   sacked: "Sacked",
+  paidOff: "Paid off by",
   poached: "Bought out of",
   promoted: "Called up from",
+  unretired: "Out of retirement",
 };
 
 /**
@@ -478,6 +482,8 @@ function rumoursReport(entry: MarketYear, names: Names): string[] {
         ];
       case "retire":
         return [driver(rumour.driverId), "said to be retiring"];
+      case "comeback":
+        return [driver(rumour.driverId), "said to be coming back"];
       case "fold":
         return [team(rumour.teamId), "said to be in trouble"];
       case "enter":
@@ -496,7 +502,7 @@ function rumoursReport(entry: MarketYear, names: Names): string[] {
   });
   return [
     `Rumours (${rows.length})`,
-    "Talk read off what the paddock can see: turned-down offers, top teams' approaches, age, a team in trouble. The market reads only talk of a fold: drivers shy away from that team.",
+    "Talk read off what the paddock can see: turned-down offers, teams sounding drivers out, top teams' approaches, age, a retired star looking around, a team in trouble. The market reads only talk of a fold: drivers shy away from that team.",
     ...(rows.length === 0 ? ["None"] : columns([["When", "Who", "Said", "How it ended"], ...rows])),
   ];
 }
@@ -504,9 +510,11 @@ function rumoursReport(entry: MarketYear, names: Names): string[] {
 /**
  * The year's shocks: teams folding, when each said so, any talk before and
  * the drivers whose contracts for next season it voided; drivers bought out of a contract during the season,
- * and called up out of one by a junior team's senior team,
- * drivers long at a team who wanted a new challenge and where they went, and
- * retirements kept quiet until after the last race.
+ * paid off by a top team for a much better free one or a senior team for its junior's,
+ * and called up out of one by a junior team's senior team, drivers their own team kept from a rival,
+ * drivers long at a team who wanted a new challenge and where they went,
+ * retirements kept quiet until after the last race, drivers who raced on past
+ * the age they were due to stop at, and retired stars looking for a drive.
  */
 function shocksReport(entry: MarketYear, names: Names): string[] {
   const { year, market, turns } = entry;
@@ -529,6 +537,26 @@ function shocksReport(entry: MarketYear, names: Names): string[] {
       driver(pick.driverId),
       `called up from ${team(pick.promotedFrom ?? "")} by ${team(pick.teamId)}`,
     ]);
+  const kept = turns.picks.flatMap((pick) =>
+    pick.kept === null
+      ? []
+      : [
+          [
+            whenInSeason(pick.afterRace),
+            driver(pick.driverId),
+            pick.kept.by === "answer"
+              ? `renewed by ${team(pick.teamId)}, answering ${team(pick.kept.teamId)}'s offer`
+              : `renewed by ${team(pick.teamId)}, claimed by ${team(pick.kept.teamId)}`,
+          ],
+        ],
+  );
+  const paidOff = turns.payOffs.map((payOff) => [
+    whenInSeason(payOff.afterRace),
+    driver(payOff.driverId),
+    `paid off by ${team(payOff.teamId)}, which ${payOff.promotedFrom === null ? "signed" : "promoted"} ${driver(payOff.replacement)}${payOff.promotedFrom === null ? "" : ` from ${team(payOff.promotedFrom)}`}`,
+    figure(payOff.gap, true),
+    `${Math.round(payOff.odds * 100)}%`,
+  ]);
   const challenges = turns.newChallenges.map((driverId) => {
     const stint = market.stints[driverId];
     const seasons = stint === undefined ? 0 : year - stint.from + 1;
@@ -542,6 +570,28 @@ function shocksReport(entry: MarketYear, names: Names): string[] {
     ];
   });
   const late = turns.lateRetirements.map(driver).sort((a, b) => a.localeCompare(b));
+  const racedOn = Object.entries(market.racedOn)
+    .filter(([, seasons]) => seasons.at(-1) === year)
+    .map(([driverId, seasons]) => {
+      const place = entry.championship.drivers.findIndex((row) => row.driverId === driverId) + 1;
+      return [
+        driver(driverId),
+        place > 0 ? `finished ${place}` : "",
+        seasons.length === 1 ? "first time" : `${seasons.length} times now`,
+      ];
+    })
+    .sort(([a = ""], [b = ""]) => a.localeCompare(b));
+  const comebacks = entry.comebackSeekers.map((driverId) => {
+    const signed = market.events.find(
+      (event) => event.kind === "unretired" && event.driverId === driverId,
+    );
+    return [
+      driver(driverId),
+      signed === undefined
+        ? "found no drive, stays retired"
+        : `signed with ${team(signed.teamId)} ${whenInSeason(signed.afterRace).toLowerCase()}`,
+    ];
+  });
   const rounds = entry.championship.rounds.length;
   const folds = [...market.folds]
     .sort((x, y) => x.afterRace - y.afterRace)
@@ -576,9 +626,17 @@ function shocksReport(entry: MarketYear, names: Names): string[] {
     "A top team buying a driver out of his contract with a clearly smaller one; he races this season out for it.",
     ...(poached.length === 0 ? ["None"] : columns(poached)),
     "",
+    `Paid off for a better driver (${paidOff.length})`,
+    "A top team ending a driver's contract to sign a better-reputed free one: how far it scored him ahead, what the old driver's disappointment took off him included, and the odds that gave. Or a senior team promoting its junior team's driver over its weakest: how much better reputed he was, and the odds. He races this season out for it.",
+    ...(paidOff.length === 0 ? ["None"] : columns(paidOff)),
+    "",
     `Called up from a junior team (${promoted.length})`,
     "A senior team taking a driver out of his contract with its junior team; he races this season out for it.",
     ...(promoted.length === 0 ? ["None"] : columns(promoted)),
+    "",
+    `Kept from a rival (${kept.length})`,
+    "A team renewing its driver as another is about to sign him, or a junior team one its senior team wants nobody else to have.",
+    ...(kept.length === 0 ? ["None"] : columns(kept)),
     "",
     `Wanted a new challenge (${challenges.length})`,
     "Long at one team, he would not renew and took a lesser seat elsewhere if need be.",
@@ -586,13 +644,22 @@ function shocksReport(entry: MarketYear, names: Names): string[] {
     "",
     `Retirement kept quiet until after the last race (${late.length})`,
     ...(late.length === 0 ? ["None"] : wrapped(late)),
+    "",
+    `Raced on past his retirement age (${racedOn.length})`,
+    "Due to stop after this season, he goes on one more: likelier the nearer the front at mid-season, less each time.",
+    ...(racedOn.length === 0 ? ["None"] : columns(racedOn)),
+    "",
+    `Looked to come out of retirement (${comebacks.length})`,
+    "A star retired a few seasons, not yet too old: likelier the better he is still remembered.",
+    ...(comebacks.length === 0 ? ["None"] : columns(comebacks)),
   ];
 }
 
 /**
  * Every signing the season's market leaned on: a team's lean toward its own
- * nationality, and a junior partnership's toward or, for another top team,
- * away from a driver. In the order signed.
+ * nationality or its engine's, the driver's toward a team of his, a junior partnership's toward or, for another top team,
+ * away from a driver, and what it held against one: it let him go before, or
+ * he is its second number one. In the order signed.
  */
 function leansReport(entry: MarketYear, names: Names): string[] {
   const { year, turns } = entry;
@@ -605,23 +672,33 @@ function leansReport(entry: MarketYear, names: Names): string[] {
       `${names.team(p.juniorId, next) ?? p.juniorId} under ${names.team(p.seniorId, next) ?? p.seniorId} (${p.kind})`,
   );
   const rows = turns.picks
-    .filter((pick) => pick.home !== 0 || pick.partnership !== 0)
+    .filter(
+      (pick) =>
+        pick.home !== 0 ||
+        pick.homeTeam !== 0 ||
+        pick.partnership !== 0 ||
+        pick.memory !== 0 ||
+        pick.numberOne !== 0,
+    )
     .map((pick) => [
       whenInSeason(pick.afterRace),
       names.team(pick.teamId, next) ?? pick.teamId,
       names.driver(pick.driverId) ?? pick.driverId,
       pick.home === 0 ? "" : figure(pick.home, true),
+      pick.homeTeam === 0 ? "" : figure(pick.homeTeam, true),
       pick.partnership === 0 ? "" : figure(pick.partnership, true),
+      pick.memory === 0 ? "" : figure(-pick.memory, true),
+      pick.numberOne === 0 ? "" : figure(-pick.numberOne, true),
     ]);
   return [
     `Junior teams next season (${partnerships.length})`,
     ...(partnerships.length === 0 ? ["None"] : wrapped(partnerships)),
     "",
     `Signings leaned on (${rows.length})`,
-    "What a team added for a driver of its own nationality (Home), and what a junior partnership added or took off (Junior), in reputation points.",
+    "What a team added for a driver of its own nationality or its engine's (Home), what the driver added, in prestige points, for a team of his (His), what a junior partnership added or took off (Junior), and what it took off for having let him go before (Let go) or for a second top-5 driver at a top team (No. 1); all but His in reputation points.",
     ...(rows.length === 0
       ? ["None"]
-      : columns([["When", "Team", "Signed", "Home", "Junior"], ...rows])),
+      : columns([["When", "Team", "Signed", "Home", "His", "Junior", "Let go", "No. 1"], ...rows])),
   ];
 }
 
@@ -675,6 +752,19 @@ function endOfSeasonReport(
     figure(turn.prestige + turn.nudge),
   ]);
   const lastTick = end.ticks.at(-1)?.afterRace ?? 0;
+  const openings = [...end.openings]
+    .sort((a, b) => a.afterRace - b.afterRace)
+    .map(({ teamId, afterRace }) => [
+      afterRace > lastTick ? "At the season's end" : whenInSeason(afterRace),
+      team(teamId),
+    ]);
+  const pushedFor = new Map(
+    end.sackings.flatMap((sacking) =>
+      sacking.pushedOutBy === null || sacking.replacement === null
+        ? []
+        : [[sacking.replacement, sacking.driverId] as const],
+    ),
+  );
   const picks = end.picks
     .filter((pick) => pick.afterRace > lastTick)
     .map((pick) => [
@@ -684,13 +774,22 @@ function endOfSeasonReport(
       pick.bonus === 0 ? "" : figure(pick.bonus, true),
       pick.penalty + pick.youth === 0 ? "" : figure(-(pick.penalty + pick.youth), true),
       pick.passedOver === null ? "" : driver(pick.passedOver),
+      pick.poachedFrom !== null
+        ? `bought out of ${team(pick.poachedFrom)}`
+        : pushedFor.has(pick.driverId)
+          ? `pushed out ${driver(pushedFor.get(pick.driverId) ?? "")}`
+          : "",
     ]);
   const sackings = end.sackings.map((sacking) => [
     names.team(sacking.teamId, year) ?? sacking.teamId,
     driver(sacking.driverId),
     figure(sacking.disappointment),
     sacking.replacement === null ? "nobody" : driver(sacking.replacement),
-    sacking.fedUp ? "fed up" : "",
+    sacking.fedUp
+      ? "fed up"
+      : sacking.pushedOutBy !== null
+        ? `pushed out, ${figure(sacking.pushedOutBy, true)}`
+        : "",
     `${Math.round(sacking.odds * 100)}%`,
   ]);
   const grid = end.order.map((turn) => [
@@ -701,8 +800,12 @@ function endOfSeasonReport(
       .join(", "),
   ]);
   return [
+    `When teams start signing (${openings.length})`,
+    "Until then a team only sounds drivers out. The top of the prestige order starts first, give or take.",
+    ...columns(openings),
+    "",
     `End of season: sacked (${sackings.length})`,
-    "A driver under contract a team he badly disappointed let go, at the odds his disappointment gave. Instead: whom the team expected to sign in his place; when nobody better, only a fed-up team sacks him, at a share of the odds.",
+    "A driver under contract a team he badly disappointed let go, at the odds his disappointment gave. Instead: whom the team expected to sign in his place; when nobody better, only a fed-up team sacks him, at a share of the odds, and never its best-reputed driver. Pushed out: a star left without a seat took his, that many points better, which adds to the odds.",
     ...(sackings.length === 0
       ? ["None"]
       : columns([["Team", "Driver", "Disappointment", "Instead", "", "Odds"], ...sackings])),
@@ -712,10 +815,13 @@ function endOfSeasonReport(
     ...columns([["#", "Team", "Prestige", "Nudge", "Order by"], ...order]),
     "",
     `End of season: forced fill (${picks.length})`,
-    "Every bar is down: each team fills all its seats left before the next signs. Bonus and penalty: what it added for its own driver, and took off for disappointing it or for a rookie young for his era.",
+    "Every bar is down: the top teams first, who may buy a driver out of a smaller team, then stars pushing someone out, then each team fills all its seats left before the next signs. Bonus and penalty: what it added for its own driver, and took off for disappointing it or for a rookie young for his era.",
     ...(picks.length === 0
       ? ["None"]
-      : columns([["Team", "Signed", "Reputation", "Bonus", "Penalty", "Passed over"], ...picks])),
+      : columns([
+          ["Team", "Signed", "Reputation", "Bonus", "Penalty", "Passed over", ""],
+          ...picks,
+        ])),
     ...(end.unfilled === 0
       ? []
       : [

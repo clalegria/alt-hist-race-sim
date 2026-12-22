@@ -17,7 +17,10 @@
  *   comparison: a season moves the two towards standing apart by what their
  *   margin says, so beating a team-mate who beat theirs counts for more. A
  *   real season's margin is the points'; a run's adds who finished and
- *   qualified ahead (`pairingShare`).
+ *   qualified ahead (`pairingShare`). A loser is excused the part of it that
+ *   the winner's better standing overall already explains (`excuse`). It
+ *   fades too, but a losing one waits for a driver out of the season, whose
+ *   reputation then never rises.
  *
  * A rookie, in their first or second season, who holds their own against
  * their team-mate gains more from a good season and loses less from a bad
@@ -95,6 +98,8 @@ export interface Standing {
   readonly titlesWon: number;
   /** Seasons with at least one start so far, which says who is a rookie. Not a part either. */
   readonly seasons: number;
+  /** Seasons in a row a team has been away up to now; left out while it races, and for a driver. */
+  readonly away?: number;
 }
 
 /** Everyone's standing after a season, by id. */
@@ -147,6 +152,37 @@ export function newcomer(skill: number, constants: StandingConstants): Standing 
     duels: 0,
     titlesWon: 0,
     seasons: 0,
+  };
+}
+
+/**
+ * A new team's standing: what a season without a result is worth, so it joins
+ * level with the weakest backmarkers however good its car. Only the first grid
+ * of all, with no team standing before it, starts from its cars' skill, as
+ * nothing else tells those teams apart.
+ */
+export function newTeam(
+  before: Reputations["teams"],
+  skill: () => number,
+  constants: StandingConstants,
+): Standing {
+  return Object.keys(before).length === 0
+    ? newcomer(skill(), constants)
+    : { results: constants.seasonFloor, titles: 0, duels: 0, titlesWon: 0, seasons: 0 };
+}
+
+/**
+ * A team's standing after one more season away: an equal step from what it
+ * left with towards a new team's, there after `forgottenAfter` seasons.
+ */
+function afterAway(standing: Standing, confidence: number, constants: MarketConstants): Standing {
+  const away = (standing.away ?? 0) + 1;
+  const step = confidence / Math.max(1, constants.teamStanding.forgottenAfter - away + 1);
+  return {
+    ...standing,
+    results: standing.results + step * (constants.prestige.seasonFloor - standing.results),
+    titles: standing.titles * (1 - step),
+    away,
   };
 }
 
@@ -333,6 +369,40 @@ function faded(keep: number, confidence: number): number {
 }
 
 /**
+ * The duels part a season on, before its own duels: it fades by `keep`,
+ * except that a driver out of the season (`raced` false) keeps a losing one
+ * whole, for `recovered` to lift.
+ */
+function duelsKept(duels: number, raced: boolean, keep: number, confidence: number): number {
+  return !raced && duels < 0 ? duels : duels * faded(keep, confidence);
+}
+
+/**
+ * A driver's standing after a season away, a bad name forgiven bit by bit:
+ * below what a newcomer of his `skill` now would start at, he makes up
+ * `recovery` of the gap, first off the duels he lost, then on his results.
+ * Never past that start, and one already at it or above gains nothing.
+ */
+function recovered(
+  standing: Standing,
+  skill: () => number,
+  confidence: number,
+  constants: MarketConstants,
+): Standing {
+  const gap = standingOf(newcomer(skill(), constants.reputation)) - standingOf(standing);
+  if (gap <= 0) {
+    return standing;
+  }
+  const back = gap * constants.idle.recovery * confidence;
+  const duels = Math.min(back, Math.max(0, -standing.duels));
+  return {
+    ...standing,
+    duels: standing.duels + duels,
+    results: standing.results + back - duels,
+  };
+}
+
+/**
  * A standing moved by one season: titles fade then add, results move towards
  * what the season was worth by the share of it raced. `share` is how much of
  * the season the competitor took part in, 0-1; `perRace` divides wins and
@@ -419,7 +489,10 @@ function softenedMargin(margin: number, constants: DuelConstants): number {
  * each moves towards the other's part plus or minus that, by `pull` scaled
  * by the share of the season they spent together and by its stake (their
  * points as a share of the season's, full at `fullStake`). The two move by
- * equal and opposite amounts, so a good result counts the same at any team.
+ * equal and opposite amounts, so a good result counts the same at any team,
+ * but for the loser, whose loss shrinks by `excuse` of how much higher the
+ * winner stands overall, the season's results and titles counted
+ * (`seasoned`), down to nothing: losing to a much better driver is no news.
  *
  * On top, a tier bonus: matching or beating a team-mate high in the order of
  * reputations before the season earns `tierBonus`, scaled by their place
@@ -429,6 +502,7 @@ function softenedMargin(margin: number, constants: DuelConstants): number {
 function duelChanges(
   season: ReputationSeason,
   before: Readonly<Record<string, Standing>>,
+  seasoned: Readonly<Record<string, Standing>>,
   ranks: ReadonlyMap<string, number>,
   races: number,
   seasonPoints: number,
@@ -436,6 +510,16 @@ function duelChanges(
   headToHead: HeadToHeadConstants,
 ): Map<string, number> {
   const changes = new Map<string, number>();
+  // How much higher `by` stands than `id`, the season's results and titles counted.
+  const outclassed = (id: string, by: string) => {
+    const better = seasoned[by];
+    const worse = seasoned[id];
+    return better === undefined || worse === undefined
+      ? 0
+      : Math.max(0, standingOf(better) - standingOf(worse));
+  };
+  const excused = (shortfall: number, id: string, by: string) =>
+    shortfall >= 0 ? shortfall : Math.min(0, shortfall + constants.excuse * outclassed(id, by));
   const add = (id: string, change: number) => changes.set(id, (changes.get(id) ?? 0) + change);
   for (const pairing of season.teammates) {
     const [a, b] = pairing.drivers;
@@ -456,8 +540,8 @@ function duelChanges(
     // stands relative to B.
     const shortfall =
       (standingB.duels - standingA.duels) * constants.keep + constants.spread * margin;
-    add(a, (weight * shortfall) / 2);
-    add(b, (-weight * shortfall) / 2);
+    add(a, (weight * excused(shortfall, a, b)) / 2);
+    add(b, (weight * excused(-shortfall, b, a)) / 2);
 
     // Matching or beating a team-mate near the top of the order is news the
     // chain alone, which only reads team-mate parts, misses.
@@ -564,8 +648,10 @@ function lifted(change: number, lift: number, constants: RookieConstants): numbe
 
 /**
  * Everyone's standing after `season`, from the standings before it. A driver
- * or team seen for the first time arrives as a newcomer, with the skill they
- * had that year. Anyone not in the season fades and earns nothing.
+ * seen for the first time arrives as a newcomer, with the skill he had that
+ * year, a team as a `newTeam`. A driver not in the season fades and earns
+ * nothing, and rises only out of a bad name, towards what a newcomer of his
+ * skill starts at (`recovered`). A team not in it is forgotten step by step (`afterAway`).
  *
  * A season still running passes its races so far and a `confidence` below 1
  * (`seasonConfidence`): every change the season makes, fades included,
@@ -593,18 +679,9 @@ export function seasonReputations(
   }
   const teams: Record<string, Standing> = { ...before.teams };
   for (const id of Object.keys(season.teams)) {
-    teams[id] ??= newcomer(skill.team(id, season.year), constants.prestige);
+    teams[id] ??= newTeam(before.teams, () => skill.team(id, season.year), constants.prestige);
   }
 
-  const duels = duelChanges(
-    season,
-    drivers,
-    ranksAmong(Object.keys(season.drivers), drivers),
-    races,
-    driverPoints,
-    constants.duels,
-    constants.headToHead,
-  );
   const lifts = rookieLifts(
     season,
     drivers,
@@ -613,33 +690,57 @@ export function seasonReputations(
     constants.rookies,
     constants.headToHead,
   );
+  // Results and titles first: the duels read how much better a team-mate is.
+  const seasoned: Record<string, Standing> = {};
   for (const [id, standing] of Object.entries(drivers)) {
     const figures = season.drivers[id];
-    const lift = lifts.get(id) ?? 0;
-    const share = races > 0 ? (figures?.starts ?? 0) / races : 0;
-    const pointsShare = driverPoints > 0 ? (figures?.points ?? 0) / driverPoints : 0;
     const moved = afterSeason(
       standing,
       figures,
-      share,
+      races > 0 ? (figures?.starts ?? 0) / races : 0,
       figures?.starts ?? 0,
-      pointsShare,
+      driverPoints > 0 ? (figures?.points ?? 0) / driverPoints : 0,
       confidence,
       constants.reputation,
     );
-    drivers[id] = {
-      ...moved,
-      results: standing.results + lifted(moved.results - standing.results, lift, constants.rookies),
-      duels:
-        standing.duels * faded(constants.duels.keep, confidence) +
-        confidence * lifted(duels.get(id) ?? 0, lift, constants.rookies),
-    };
+    const change = lifted(moved.results - standing.results, lifts.get(id) ?? 0, constants.rookies);
+    seasoned[id] = { ...moved, results: standing.results + change };
   }
-  for (const [id, standing] of Object.entries(teams)) {
+  const duels = duelChanges(
+    season,
+    drivers,
+    seasoned,
+    ranksAmong(Object.keys(season.drivers), drivers),
+    races,
+    driverPoints,
+    constants.duels,
+    constants.headToHead,
+  );
+  for (const [id, standing] of Object.entries(seasoned)) {
+    const raced = season.drivers[id] !== undefined;
+    const moved = {
+      ...standing,
+      duels:
+        duelsKept(standing.duels, raced, constants.duels.keep, confidence) +
+        confidence * lifted(duels.get(id) ?? 0, lifts.get(id) ?? 0, constants.rookies),
+    };
+    drivers[id] = raced
+      ? moved
+      : recovered(moved, () => skill.driver(id, season.year), confidence, constants);
+  }
+  for (const [id, { away, ...standing }] of Object.entries(teams)) {
     const figures = season.teams[id];
+    if (figures === undefined) {
+      teams[id] = afterAway(
+        away === undefined ? standing : { ...standing, away },
+        confidence,
+        constants,
+      );
+      continue;
+    }
     // Per car: a full season is a start in every race for at least one car.
-    const share = races > 0 ? Math.min(1, (figures?.starts ?? 0) / races) : 0;
-    const pointsShare = teamPoints > 0 ? (figures?.points ?? 0) / teamPoints : 0;
+    const share = races > 0 ? Math.min(1, figures.starts / races) : 0;
+    const pointsShare = teamPoints > 0 ? figures.points / teamPoints : 0;
     teams[id] = afterSeason(
       standing,
       figures,

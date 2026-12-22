@@ -8,7 +8,7 @@ import { FIRST_AUTHORED_SEASON } from "@alt-hist/data";
 import { contractOf, coversSeason } from "@alt-hist/engine";
 import { describe, expect, it } from "vitest";
 import { unemployedPool, yearMarket } from "../lib/market.js";
-import { HISTORICAL_SETTINGS, type RunSettings } from "../lib/run-settings.js";
+import { HISTORICAL_SETTINGS, OPENING_TEAMS, type RunSettings } from "../lib/run-settings.js";
 import { nextEraYear } from "../lib/seasons.js";
 import { recipeOf, runFromRecipe } from "./recipe.js";
 import {
@@ -209,7 +209,7 @@ describe("the end-of-season market", () => {
         if (event.kind === "sacked") {
           expect(event.afterRace).toBe(rounds);
         }
-        if (event.kind === "signed" || event.kind === "renewed") {
+        if (event.kind === "signed" || event.kind === "renewed" || event.kind === "unretired") {
           expect(event.lastSeason).toBeGreaterThan(world.year);
         } else {
           expect(event.lastSeason).toBe(world.year);
@@ -231,6 +231,32 @@ describe("the end-of-season market", () => {
         Array.from({ length: rounds - 1 }, (_, index) => index + 1),
       );
       expect(market).toEqual(world.market);
+    }
+  });
+
+  it("knows the engine each team races next season, whatever the run keeps", () => {
+    const kept: Partial<RunSettings>[] = [
+      {},
+      { engineSuppliers: "first" },
+      { teams: OPENING_TEAMS },
+    ];
+    for (const over of kept) {
+      let world = eraWorld(true, { ...HISTORICAL_SETTINGS, ...over });
+      for (let year = nextEraYear(world.year), n = 0; year !== null && n < 3; n += 1) {
+        const { reputations } = world;
+        if (reputations === null) {
+          throw new Error("expected an advanced era's reputations");
+        }
+        const expected = new Map(
+          marketInputsOf({ ...world, reputations }).nextTeams?.map((t) => [t.teamId, t.engineId]),
+        );
+        world = nextEraWorld(world, year);
+        expect(world.field.length).toBeGreaterThan(0);
+        for (const { teamId, engineId } of world.field) {
+          expect(engineId, `${teamId} ${world.year}`).toBe(expected.get(teamId));
+        }
+        year = nextEraYear(world.year);
+      }
     }
   });
 

@@ -17,7 +17,13 @@ import {
   type SigningPool,
   teams,
 } from "@alt-hist/data";
-import { championshipStandings, emptyMarket, type MarketState, type Seat } from "@alt-hist/engine";
+import {
+  championshipStandings,
+  emptyMarket,
+  MARKET_CONSTANTS,
+  type MarketState,
+  type Seat,
+} from "@alt-hist/engine";
 import { describe, expect, it } from "vitest";
 import { createWorld, ERA_RATING_MODE, nextEraWorld, type World } from "../store/season.js";
 import {
@@ -315,12 +321,19 @@ describe("canRace", () => {
     expect(raceable(early.year, eligibility("random")).has(early.driver.id)).toBe(true);
   });
 
-  it("lets a historical driver race past the oldest age while his real career runs, and a random one not", () => {
+  it("lets a historical driver race past the oldest age while his real career runs, and a random one without a rolled age not", () => {
     const { driver, year } = find(
       (d, y) => ageIn(d, y) > pool.maxAge && d.debutSeason <= y && y <= d.finalSeason,
     );
     expect(raceable(year, eligibility(null)).has(driver.id)).toBe(true);
     expect(raceable(year, eligibility("random")).has(driver.id)).toBe(false);
+  });
+
+  it("keeps a driver signed out of retirement off the grid until the season he comes back for", () => {
+    const { driver, year } = find((d, y) => inAges(d, y) && inAges(d, y + 1));
+    const back = eligibility("random", { comebacks: { [driver.id]: year + 1 } });
+    expect(raceable(year, back).has(driver.id)).toBe(false);
+    expect(raceable(year + 1, back).has(driver.id)).toBe(true);
   });
 
   it("stops a random driver after his rolled age, and never before it", () => {
@@ -332,10 +345,13 @@ describe("canRace", () => {
     expect(at(age - 1).has(driver.id)).toBe(false);
   });
 
-  it("reads a rolled age at or past the oldest as no stop before the oldest", () => {
-    const { driver, year } = find((d, y) => inAges(d, y));
-    const market = { retirementAges: { [driver.id]: pool.maxAge + 5 } };
-    expect(raceable(year, eligibility("random", market)).has(driver.id)).toBe(true);
+  it("lets a random driver race past the oldest age up to his rolled one, and no further", () => {
+    const { driver, year } = find((d, y) => ageIn(d, y) === pool.maxAge + 1);
+    const market = { retirementAges: { [driver.id]: pool.maxAge + 2 } };
+    const e = eligibility("random", market);
+    expect(raceable(year, e).has(driver.id)).toBe(true);
+    expect(raceable(year + 1, e).has(driver.id)).toBe(true);
+    expect(raceable(year + 2, e).has(driver.id)).toBe(false);
   });
 });
 
@@ -379,6 +395,39 @@ describe("an advanced era across several years", () => {
             }
           }
         });
+      });
+
+      it("rolls a retirement age for everyone who raced, however old, under random only", () => {
+        for (const w of worlds) {
+          for (const id of fieldOf(w)) {
+            expect(id in (w.market?.retirementAges ?? {}), `${id} in ${w.year}`).toBe(
+              retirement === "random",
+            );
+          }
+        }
+      });
+
+      it("lets a driver due to stop race on under random only, from his place at mid-season", () => {
+        const { retirement: ages, reservation } = MARKET_CONSTANTS;
+        let racedOn = 0;
+        for (const w of worlds) {
+          const run = Math.ceil(reservation.retirementShare * w.season.races.length);
+          const sofar = { ...w.season, races: w.season.races.slice(0, run) };
+          const places = championshipStandings(sofar, w.points).map((row) => row.driverId);
+          for (const [id, seasons] of Object.entries(w.market?.racedOn ?? {})) {
+            if (seasons.at(-1) !== w.year) {
+              continue;
+            }
+            racedOn += 1;
+            const driver = drivers.find((d) => d.id === id);
+            const age = driver === undefined ? 0 : ratedAge(driver, w.year, "aged");
+            expect(w.market?.retirementAges[id], id).toBe(age + 1);
+            expect(places.indexOf(id), id).toBeGreaterThanOrEqual(0);
+            expect(places.indexOf(id) + 1, id).toBeLessThan(ages.raceOn.until);
+          }
+        }
+        // The seed's own years hold one, or the checks above are vacuous.
+        expect(racedOn > 0).toBe(retirement === "random");
       });
 
       it("keeps only its own year's rumours, stamped within the season", () => {

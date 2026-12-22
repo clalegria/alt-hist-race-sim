@@ -4,11 +4,16 @@ import type { Rng } from "../rng/types.js";
 import type { RetirementConstants } from "./constants.js";
 import { emptyMarket } from "./market.js";
 import {
+  comebackOdds,
   giveUps,
   type RetirementCandidate,
+  raceOn,
+  raceOnOdds,
   retirementAge,
   retirementRng,
   rollRetirementAges,
+  seekComebacks,
+  settleComebacks,
 } from "./retirement.js";
 import type { MarketState } from "./types.js";
 
@@ -20,9 +25,23 @@ const CONSTANTS: RetirementConstants = {
     { from: 1980, youngest: 40, oldest: 44 },
     { from: 2000, youngest: 50, oldest: 54 },
   ],
+  lateSeasons: 3,
   giveUpFrom: 35,
   giveUpOdds: 0.5,
+  raceOn: { odds: 0.8, until: 5, keep: 0.5 },
+  comeback: {
+    after: 2,
+    until: 4,
+    under: 42,
+    reputationFrom: 50,
+    reputationFull: 80,
+    odds: 0.5,
+    seasons: 3,
+  },
 };
+
+/** An age well under every era's range, so it never moves a draw. */
+const YOUNG = 20;
 
 /** A generator that returns `value` on every draw, counting the draws. */
 function counting(value: number): { rng: Rng; draws: () => number } {
@@ -55,7 +74,7 @@ describe("retirementAge", () => {
     for (let birthYear = 1900; birthYear <= 2040; birthYear++) {
       const era = eraOf(birthYear);
       for (let i = 0; i < 5; i++) {
-        const age = retirementAge(rng, birthYear, CONSTANTS);
+        const age = retirementAge(rng, birthYear, YOUNG, CONSTANTS);
         expect(age).toBeGreaterThanOrEqual(era?.youngest ?? Number.NaN);
         expect(age).toBeLessThanOrEqual(era?.oldest ?? Number.NaN);
       }
@@ -66,7 +85,7 @@ describe("retirementAge", () => {
     const rng = createRng(2);
     const seen = new Set<number>();
     for (let i = 0; i < 500; i++) {
-      seen.add(retirementAge(rng, 1960, CONSTANTS)); // 1990: the middle era
+      seen.add(retirementAge(rng, 1960, YOUNG, CONSTANTS)); // 1990: the middle era
     }
     const era = CONSTANTS.eras[1];
     expect(Math.min(...seen)).toBe(era?.youngest);
@@ -75,17 +94,35 @@ describe("retirementAge", () => {
 
   it("reads the first era for a year before it", () => {
     const first = CONSTANTS.eras[0];
-    const age = retirementAge(createRng(3), 1800, CONSTANTS);
+    const age = retirementAge(createRng(3), 1800, YOUNG, CONSTANTS);
     expect(age).toBeGreaterThanOrEqual(first?.youngest ?? Number.NaN);
     expect(age).toBeLessThanOrEqual(first?.oldest ?? Number.NaN);
   });
 
   it("switches era exactly at an era's first season", () => {
     const edge = (CONSTANTS.eras[1]?.from ?? 0) - CONSTANTS.eraAge;
-    const before = retirementAge(fixedLow(), edge - 1, CONSTANTS);
-    const at = retirementAge(fixedLow(), edge, CONSTANTS);
+    const before = retirementAge(fixedLow(), edge - 1, YOUNG, CONSTANTS);
+    const at = retirementAge(fixedLow(), edge, YOUNG, CONSTANTS);
     expect(before).toBe(CONSTANTS.eras[0]?.youngest);
     expect(at).toBe(CONSTANTS.eras[1]?.youngest);
+  });
+
+  /** Every age a driver of the middle era, now `age`, can roll. */
+  const agesFrom = (age: number) => {
+    const rng = createRng(6);
+    const seen = new Set(
+      Array.from({ length: 500 }, () => retirementAge(rng, 1960, age, CONSTANTS)),
+    );
+    return [...seen].sort((a, b) => a - b);
+  };
+
+  it("draws from his own age up for a driver already inside the range", () => {
+    expect(agesFrom(41)).toEqual([41, 42, 43, 44]);
+  });
+
+  it("reaches lateSeasons past his age for a driver at the end of the range or past it", () => {
+    expect(agesFrom(43)).toEqual([43, 44, 45, 46]);
+    expect(agesFrom(60)).toEqual([60, 61, 62, 63]);
   });
 });
 
@@ -106,14 +143,8 @@ describe("rollRetirementAges", () => {
       const era = eraOf(c.birthYear);
       const rolled = state.retirementAges[c.driverId] as number;
       expect(rolled).toBeGreaterThanOrEqual(Math.max(c.age, era?.youngest ?? 0));
-      expect(rolled).toBeLessThanOrEqual(Math.max(c.age, era?.oldest ?? 0));
+      expect(rolled).toBeLessThanOrEqual(Math.max(c.age + CONSTANTS.lateSeasons, era?.oldest ?? 0));
     }
-  });
-
-  it("lifts a roll that is under a driver's age to his age", () => {
-    const old: RetirementCandidate = { driverId: "x", birthYear: 1950, age: 99 };
-    const state = rollRetirementAges(emptyMarket(2000), [old], createRng(1), CONSTANTS);
-    expect(state.retirementAges.x).toBe(99);
   });
 
   it("does not depend on the order candidates are listed in", () => {
@@ -244,5 +275,150 @@ describe("giveUps", () => {
     expect(state.events[0]).toEqual(base.events[0]);
     expect(state.retired.other).toBe(2000);
     expect(state.retired.old).toBe(YEAR);
+  });
+});
+
+describe("raceOnOdds", () => {
+  const { raceOn: R } = CONSTANTS;
+
+  it("is highest for the leader, falling evenly to none at its place and past it", () => {
+    expect(raceOnOdds(1, 0, R)).toBeCloseTo(R.odds);
+    expect(raceOnOdds((1 + R.until) / 2, 0, R)).toBeCloseTo(R.odds / 2);
+    expect(raceOnOdds(R.until, 0, R)).toBe(0);
+    expect(raceOnOdds(R.until + 5, 0, R)).toBe(0);
+  });
+
+  it("keeps its share for each season he has already gone on", () => {
+    expect(raceOnOdds(1, 2, R)).toBeCloseTo(R.odds * R.keep ** 2);
+  });
+});
+
+describe("raceOn", () => {
+  const YEAR = 1990;
+  const due: MarketState = { ...emptyMarket(1980), retirementAges: { a: 38, b: 38, c: 40 } };
+  const grid = [
+    { driverId: "c", age: 38, place: 1 },
+    { driverId: "b", age: 38, place: CONSTANTS.raceOn.until },
+    { driverId: "a", age: 38, place: 1 },
+  ];
+
+  it("raises the age of one due to stop by one season, and records the year", () => {
+    const { rng, draws } = counting(0);
+    const after = raceOn(due, YEAR, grid, rng, CONSTANTS);
+    expect(after.retirementAges).toEqual({ a: 39, b: 38, c: 40 });
+    expect(after.racedOn).toEqual({ a: [YEAR] });
+    // Neither the one not due yet nor the one with no chance draws.
+    expect(draws()).toBe(1);
+  });
+
+  it("asks again the next season, at lower odds", () => {
+    const first = raceOn(due, YEAR, grid, counting(0).rng, CONSTANTS);
+    const again = [{ driverId: "a", age: 39, place: 1 }];
+    const full = CONSTANTS.raceOn.odds;
+    const between = (full + full * CONSTANTS.raceOn.keep) / 2;
+    expect(raceOn(first, YEAR + 1, again, counting(between).rng, CONSTANTS).racedOn).toEqual(
+      first.racedOn,
+    );
+    expect(raceOn(first, YEAR + 1, again, counting(0).rng, CONSTANTS).racedOn).toEqual({
+      a: [YEAR, YEAR + 1],
+    });
+  });
+
+  it("leaves the age alone when the draw is over the odds", () => {
+    expect(raceOn(due, YEAR, grid, counting(0.99).rng, CONSTANTS)).toEqual(due);
+  });
+});
+
+describe("comebackOdds", () => {
+  const { comeback: C } = CONSTANTS;
+  const star = { age: 35, reputation: C.reputationFull };
+
+  it("is open only in the window of seasons away, and under the age", () => {
+    for (let away = 0; away <= C.until + 2; away += 1) {
+      const open = away >= C.after && away <= C.until;
+      expect(comebackOdds(star, away, C), String(away)).toBe(open ? C.odds : 0);
+    }
+    expect(comebackOdds({ ...star, age: C.under - 1 }, C.after, C)).toBe(C.odds);
+    expect(comebackOdds({ ...star, age: C.under }, C.after, C)).toBe(0);
+  });
+
+  it("is for stars: none up to one reputation, rising evenly to the full chance", () => {
+    const at = (reputation: number) => comebackOdds({ ...star, reputation }, C.after, C);
+    expect(at(C.reputationFrom)).toBe(0);
+    expect(at((C.reputationFrom + C.reputationFull) / 2)).toBeCloseTo(C.odds / 2);
+    expect(at(C.reputationFull + 10)).toBe(C.odds);
+  });
+});
+
+describe("comebacks", () => {
+  const YEAR = 1990;
+  const { comeback: C } = CONSTANTS;
+  const last = YEAR + 1 - C.after;
+  const gone: MarketState = {
+    ...emptyMarket(1980),
+    retired: { star: last, idol: last, plain: last },
+    retirementAges: { star: 33, idol: 33, plain: 33 },
+  };
+  const stars = ["star", "idol"].map((driverId) => ({ driverId, age: 36, reputation: 90 }));
+  const seek = (state: MarketState, rng = counting(0).rng) =>
+    seekComebacks(
+      state,
+      YEAR,
+      [...stars, { driverId: "plain", age: 36, reputation: 20 }],
+      rng,
+      CONSTANTS,
+    );
+  const signed = {
+    year: YEAR,
+    afterRace: 4,
+    kind: "signed" as const,
+    driverId: "star",
+    teamId: "t",
+    lastSeason: YEAR + 1,
+  };
+  const contract = {
+    driverId: "star",
+    teamId: "t",
+    firstSeason: YEAR + 1,
+    lastSeason: YEAR + 1,
+    signedAt: 90,
+  };
+
+  it("puts a star who looks for a drive back among those who can race, for a few seasons", () => {
+    const { market, seekers } = seek(gone);
+    expect(seekers).toEqual({ looking: ["idol", "star"], idle: [] });
+    expect(market.retired).toEqual({ plain: last });
+    for (const { driverId, age } of stars) {
+      const until = market.retirementAges[driverId] ?? 0;
+      expect(until).toBeGreaterThanOrEqual(age);
+      expect(until).toBeLessThan(age + C.seasons);
+    }
+  });
+
+  it("leaves one whose draw is over the odds retired, and draws for nobody with no chance", () => {
+    const { rng, draws } = counting(0.99);
+    const { market, seekers } = seek(gone, rng);
+    expect(market).toEqual(gone);
+    expect(seekers).toEqual({ looking: [], idle: ["idol", "star"] });
+    expect(draws()).toBe(2);
+  });
+
+  it("asks nobody who has come back before", () => {
+    expect(seek({ ...gone, comebacks: { star: 1985 } }).seekers.looking).toEqual(["idol"]);
+  });
+
+  it("brings back whom a team signed, and retires the rest as they were", () => {
+    const { market, seekers } = seek(gone);
+    const after = settleComebacks(
+      { ...market, contracts: [contract], events: [signed] },
+      gone,
+      YEAR,
+      seekers.looking,
+    );
+    expect(after.comebacks).toEqual({ star: YEAR + 1 });
+    expect(after.retired).toEqual({ idol: last, plain: last });
+    expect(after.retirementAges.idol).toBe(gone.retirementAges.idol);
+    expect(after.retirementAges.star).toBe(market.retirementAges.star);
+    expect(after.events).toEqual([{ ...signed, kind: "unretired" }, signed]);
   });
 });

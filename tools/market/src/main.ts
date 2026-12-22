@@ -282,6 +282,7 @@ function marketYear(world: World): MarketYear {
     unemployed: unemployedPool(world),
     turns: year?.turns ?? null,
     disappointment: year?.disappointment ?? null,
+    comebackSeekers: year?.comebackSeekers ?? [],
     soFar: soFarOf(world),
     preseason: world.preseason,
     championship: championshipOf(world),
