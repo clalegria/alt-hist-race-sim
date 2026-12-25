@@ -17,8 +17,8 @@ export function titlesLabel(titles: number, kind: "driver" | "team"): string {
  * Teal, because a title is the thing the accent means: won. Drawn by the
  * stylesheet (`.trophy-icon`), so it adds no `<svg>` beside a name.
  *
- * It counts only the titles this run has simulated; *Historical career
- * records* (`docs/ROADMAP.md`) will add each career's opening balance to it.
+ * It counts only the titles this run has simulated; the career records' screens
+ * (`docs/design/career-records.md`) will add each career's opening balance to it.
  */
 export function TitleCount({
   titles,

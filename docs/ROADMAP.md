@@ -19,16 +19,16 @@ asked for that era by name.
 
 ---
 
-## 1. The in-app ratings editor
+## 1. Driver market
+
+Transfers between seasons; turns on `era-advanced`, and brings the career records to the
+screens (`docs/design/career-records.md`). Built on the `era-advanced` branch, merged when
+whole. `docs/design/era-advanced.md`, which owns its open questions.
+
+## 2. The in-app ratings editor
 
 Turns on `edit-ratings`: a player changes a rating and runs their own what-if; export in
 the seed format. `docs/design/ratings-editor.md`.
-
-## 2. Historical career records
-
-Every driver's and team's real figures per season are generated and summed into the balance
-a run opens with, and reputations read it. What is left is the screens, last, on the
-`era-advanced` branch with the *driver market*. `docs/design/career-records.md`.
 
 ## 3. Seasonal factors
 
@@ -41,13 +41,7 @@ Circuit attributes in `RoundContext`: engine vs downforce weighting, how hard it
 overtake, the chance of rain (`wetChance` is the unused seam). Changes what a rating means;
 adds a block to every round of every season.
 
-## 5. Driver market
-
-Transfers between seasons; turns on `era-advanced`. Leans on *historical career records*.
-Built on the `era-advanced` branch, merged when whole. `docs/design/era-advanced.md`,
-which owns its open questions.
-
-## 6. Game mode
+## 5. Game mode
 
 Run one team (`game`): *era-advanced* from inside a team, so after it. Notes in
 `docs/design/era-advanced.md`.
