@@ -36,8 +36,9 @@ never built on assumptions about its OPEN or PROPOSED points.
 - **Each question**: one line on why it matters, 2–4 lettered options, and a
   recommendation with half a sentence of reason. Number them so the author can answer
   "1b, 2a, 3 as you suggest".
-- **Numbers are the author's**: ask whether they want to set a weight or have a clearly
-  marked starting value to judge by eye; never present a value as fitted or calibrated.
+- **Never ask who sets the new numbers**: put in clearly marked starting values the author
+  judges by eye (always their answer), say so in the plan, and never present one as fitted
+  or calibrated.
 - Put them in the message, most important first, not in `AskUserQuestion` (four at most,
   and it hides the plan). Then **stop**: build nothing until the author answers.
 
