@@ -7,7 +7,7 @@
 import { seasonSeed } from "@alt-hist/data";
 import { describe, expect, it } from "vitest";
 import { cursorPlace, type Run, stepRun } from "../store/season.js";
-import { seededWorld, YEAR } from "../test-support.js";
+import { advancedBeats, advancedWorld, eraAt, seededWorld, YEAR } from "../test-support.js";
 import { revealYear } from "./reveal.js";
 import {
   isBackPastStart,
@@ -308,6 +308,76 @@ describe("the gate, at the only door pages have", () => {
   });
 });
 
+describe("the pages an advanced era adds", () => {
+  const advanced = advancedWorld();
+  const rounds = advanced.season.races.length;
+  const news = { kind: "news", round: 0 } as const;
+  const pages: readonly (readonly [Beat, RunPage, Record<string, string>, string])[] = [
+    [{ kind: "testing" }, "testing", { year: String(YEAR) }, "/run/$year/testing"],
+    [news, "news", { year: String(YEAR), round: "1" }, "/run/$year/round/$round/news"],
+    [{ kind: "finalMoves" }, "finalMoves", { year: String(YEAR) }, "/run/$year/final-moves"],
+  ];
+
+  it("have an address each, which reads back as the same place", () => {
+    for (const [beat, page, params, to] of pages) {
+      const place = { year: YEAR, beat };
+      expect(linkTo(place)).toMatchObject({ to, params });
+      expect(placeFromParams(page as Exclude<RunPage, "review">, params)).toEqual(place);
+    }
+  });
+
+  it("show once reached, news a reader passed by included, and say so until then", () => {
+    const beats = advancedBeats(rounds);
+    const step = (beat: Beat) => beats.findIndex((b) => JSON.stringify(b) === JSON.stringify(beat));
+    for (const cursor of beats) {
+      for (const [beat, page, params] of pages) {
+        const resolved = resolveRunPage(eraAt(advanced, cursor), page, params);
+        const reached = step(beat) <= step(cursor);
+        expect(resolved.kind, `${page} at ${JSON.stringify(cursor)}`).toBe(
+          reached ? "season" : "unreached",
+        );
+        if (resolved.kind === "season") {
+          expect(resolved.view).toEqual(beat);
+          // Testing is not the market's news; the other two pages are.
+          expect(resolved.news === null).toBe(beat.kind === "testing");
+        }
+      }
+    }
+  });
+
+  it("tell a race's news as it stood then, however far the run has got", () => {
+    const at = (cursor: Beat) => {
+      const resolved = resolveRunPage(eraAt(advanced, cursor), "news", {
+        year: String(YEAR),
+        round: "1",
+      });
+      return resolved.kind === "season" ? resolved.news : null;
+    };
+    const then = at(news);
+    const later = at({ kind: "review" });
+    expect(then?.market.racesRun).toBe(1);
+    expect(later?.nextGrid).toEqual(then?.nextGrid);
+    expect(later?.market.events).toEqual(then?.market.events);
+  });
+
+  it("send the last round's news, which is the final moves, to the cursor", () => {
+    const run = eraAt(advanced, { kind: "review" });
+    const resolved = resolveRunPage(run, "news", { year: String(YEAR), round: String(rounds) });
+    expect(resolved).toEqual({ kind: "redirect", to: linkTo(cursorPlace(run)) });
+  });
+
+  it("are not there in a run without a market", () => {
+    for (const run of [season({ kind: "summary" }), eraAt(first, { kind: "review" })]) {
+      for (const [, page, params] of pages) {
+        expect(resolveRunPage(run, page, params), page).toEqual({
+          kind: "redirect",
+          to: linkTo(cursorPlace(run)),
+        });
+      }
+    }
+  });
+});
+
 describe("the route a page matched", () => {
   it("names a page for every route inside /run, and none outside it", () => {
     expect(runPageOf("/run/")).toBe("review");
@@ -325,6 +395,7 @@ describe("going back past the run's first page", () => {
     expect(isBackPastStart("BACK", `/run/${YEAR}/grid`, "/season/new")).toBe(true);
     expect(isBackPastStart("BACK", `/run/${YEAR}/grid`, "/era/new")).toBe(true);
     expect(isBackPastStart("BACK", "/run", "/era/new")).toBe(true);
+    expect(isBackPastStart("BACK", `/run/${YEAR}/grid`, "/advanced-era/new")).toBe(true);
   });
 
   it("is not a Back that lands anywhere else, which leaves the run waiting", () => {

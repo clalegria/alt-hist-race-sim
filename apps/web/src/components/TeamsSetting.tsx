@@ -15,20 +15,21 @@ const NOTE =
  * *Teams*: every year has the teams history gave it, or the first year's teams
  * at their first-year seat counts (`keptGrid.ts` in `@alt-hist/data`). Era
  * only. Under the first season's teams, *Empty seats go to*; hidden under a
- * reseat (`reseated`), which moves everyone anyway, so the seats go to the best
- * available (`settingsInForce`). The fill is remembered while the dialog is
+ * reseat, which moves everyone anyway, so the seats go to the best
+ * available (`settingsInForce`), and in an advanced era, whose market fills
+ * them (`filled` for either). The fill is remembered while the dialog is
  * open, so a look at Historical and back keeps it. Who can be signed is the
  * Drivers group's.
  */
 export function TeamsSetting({
   teams,
-  reseated,
+  filled,
   onChange,
 }: {
   /** Null is Historical. */
   teams: KeptTeams | null;
-  /** Whether *Who drives where* reseats the grid. */
-  reseated: boolean;
+  /** Whether something else fills the seats: a reseat, or the market. */
+  filled: boolean;
   /** Absent in tests, where nothing is clicked. */
   onChange?: (teams: KeptTeams | null) => void;
 }) {
@@ -58,7 +59,7 @@ export function TeamsSetting({
       />
       {teams === null ? null : (
         <>
-          {reseated ? null : (
+          {filled ? null : (
             <SettingSub>
               <SettingSegments
                 name="Empty seats go to"

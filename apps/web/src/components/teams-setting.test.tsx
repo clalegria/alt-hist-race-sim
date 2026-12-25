@@ -18,22 +18,22 @@ const FILL = 'aria-label="Empty seats go to"';
 
 describe("the Teams setting", () => {
   it("presses Historical while historical, with nothing below it", () => {
-    const html = renderToStaticMarkup(<TeamsSetting teams={null} reseated={false} />);
+    const html = renderToStaticMarkup(<TeamsSetting teams={null} filled={false} />);
     expect(html).toMatch(/aria-pressed="true"[^>]*>Historical</);
     expect(html).not.toContain(FILL);
   });
 
   it("draws who takes the empty seats under the first season's teams", () => {
-    const html = renderToStaticMarkup(<TeamsSetting teams={OPENING_TEAMS} reseated={false} />);
+    const html = renderToStaticMarkup(<TeamsSetting teams={OPENING_TEAMS} filled={false} />);
     expect(html).toMatch(/aria-pressed="true"[^>]*>The first season&#x27;s teams</);
     expect(html).toContain(FILL);
     expect(html).toMatch(/aria-pressed="true"[^>]*>Last year&#x27;s driver, if possible</);
-    const best = renderToStaticMarkup(<TeamsSetting teams={{ fill: "best" }} reseated={false} />);
+    const best = renderToStaticMarkup(<TeamsSetting teams={{ fill: "best" }} filled={false} />);
     expect(best).toMatch(/aria-pressed="true"[^>]*>The best available driver</);
   });
 
   it("hides who takes the empty seats under a reseat, which moves everyone", () => {
-    const html = renderToStaticMarkup(<TeamsSetting teams={OPENING_TEAMS} reseated />);
+    const html = renderToStaticMarkup(<TeamsSetting teams={OPENING_TEAMS} filled />);
     expect(html).toMatch(/aria-pressed="true"[^>]*>The first season&#x27;s teams</);
     expect(html).not.toContain(FILL);
   });

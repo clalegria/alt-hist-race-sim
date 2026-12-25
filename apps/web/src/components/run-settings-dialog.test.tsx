@@ -127,14 +127,16 @@ describe("the settings line", () => {
 });
 
 describe("the dialog's form", () => {
-  it("disables the panels in one fieldset under a lock, the reason and the tabs above it", () => {
+  it("disables every panel's settings under a lock, the reason and the tabs above them", () => {
     const html = renderToStaticMarkup(
       <RunSettingsFields choice={choice()} year={YEAR} unit="era" lock="Fixed for a test." />,
     );
-    expect(html.split("<fieldset disabled").length - 1).toBe(1);
+    const panels = html.split('role="tabpanel"').length - 1;
+    expect(panels).toBeGreaterThan(1);
+    expect(html.split("<fieldset disabled").length - 1).toBe(panels);
     const [above = ""] = html.split("<fieldset");
     expect(above.indexOf("Fixed for a test.")).toBeLessThan(above.indexOf('role="tablist"'));
-    // The tabs stay out of the fieldset, and live: a locked run is still read tab by tab.
+    // The tabs stay out of the fieldsets, and live: a locked run is still read tab by tab.
     expect(above).toContain('role="tab"');
     expect(above).not.toContain('disabled=""');
   });

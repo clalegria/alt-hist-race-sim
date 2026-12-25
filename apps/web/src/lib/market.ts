@@ -6,6 +6,7 @@
  */
 
 import {
+  authoredSeasons,
   careerYears,
   carOverall,
   type Driver,
@@ -311,6 +312,9 @@ export function reputationSoFar(
   );
 }
 
+/** The last season file: a `finalSeason` there is a driver still racing, not his last. */
+const LAST_FILE = Math.max(...authoredSeasons);
+
 /** What decides who can race in a year of an advanced era. */
 export interface Eligibility {
   /** *Drivers who can be signed*: only its ages count under the market (`settingsUnderMarket`). */
@@ -326,7 +330,7 @@ export interface Eligibility {
  * or the reason he retires (`RetirementReason`). Anyone in the pool's ages
  * can race, in real life that year or not, until he retires: under
  * Historical in his real final season, past the oldest age only while his
- * real career runs; under random at his rolled age, whatever the oldest,
+ * real career runs, one still racing in the last season file having no end yet; under random at his rolled age, whatever the oldest,
  * which only keeps out a driver never rolled one.
  */
 function whyOut(
@@ -347,7 +351,7 @@ function whyOut(
     return "young";
   }
   if (retirement === null) {
-    if (year > driver.finalSeason) {
+    if (year > driver.finalSeason && driver.finalSeason < LAST_FILE) {
       return "career";
     }
     return age > pool.maxAge && driver.debutSeason > year ? "limit" : null;
@@ -591,16 +595,18 @@ export interface YearMarketInputs {
   /** The standings the year opened with, and those after it. */
   readonly before: Reputations;
   readonly after: Reputations;
-  /** Next season's teams, their car counts and engines, or null when there is no next season. */
-  readonly nextTeams:
-    | readonly { readonly teamId: string; readonly seats: number; readonly engineId: string }[]
-    | null;
+  /** Next season's teams, their car counts and engines. */
+  readonly nextTeams: readonly {
+    readonly teamId: string;
+    readonly seats: number;
+    readonly engineId: string;
+  }[];
 }
 
 /**
  * The year's market: the grid as raced signed into it (`signGrid`, which in
- * any year after the first finds everyone already signed), then, when the
- * run has a next season, the season's market (`seasonMarket`): a reading
+ * any year after the first finds everyone already signed), then
+ * the season's market (`seasonMarket`): a reading
  * after each race but the last, from reputation so far, then the end's, with
  * the year's retirements, and the folds and fold talk drawn before it on
  * their own stream (`seasonFolds`), a team folding signing like any other
@@ -619,9 +625,9 @@ export interface YearMarketInputs {
  */
 export function yearMarket(inputs: YearMarketInputs): {
   readonly market: MarketState;
-  readonly turns: SeasonMarket | null;
-  /** Each driver's disappointment with the season run, null with no next season. */
-  readonly disappointment: Readonly<Record<string, Disappointment>> | null;
+  readonly turns: SeasonMarket;
+  /** Each driver's disappointment with the season run. */
+  readonly disappointment: Readonly<Record<string, Disappointment>>;
   /** The retired stars looking for a drive, by id, signed or not (`seekComebacks`). */
   readonly comebackSeekers: readonly string[];
 } {
@@ -634,9 +640,6 @@ export function yearMarket(inputs: YearMarketInputs): {
     scaled(before.drivers[driverId], () => skill.driver(driverId, year), reputation);
   const rng = marketRng(inputs.seed);
   const signed = signGrid(inputs.marketFrom, inputs.seats, year, opening, rng);
-  if (nextTeams === null) {
-    return { market: signed, turns: null, disappointment: null, comebackSeekers: [] };
-  }
   const next = year + 1;
   const rounds = inputs.season.races.length;
   const retireRng = retirementRng(inputs.seed);
@@ -1012,9 +1015,9 @@ export interface NextGridView extends NextGrid {
 
 /**
  * Next season's grid as it stands after `racesRun` of the year's races
- * (`nextGridAfter`), best team first, or null outside an advanced era and in a run's
- * last season. `inputs` are the world's own (`marketInputsOf`), gathered by the
- * store's `nextGridAt`; a page reads it through the gate (`newsAfter`).
+ * (`nextGridAfter`), best team first, or null outside an advanced era. `inputs` are the
+ * world's own (`marketInputsOf`), gathered by the store's `nextGridAt`; a page reads it
+ * through the gate (`newsAfter`).
  *
  * The drivers without a drive are those who can be signed for next season,
  * or whose retirement nobody knows of yet, and who neither race now nor hold
@@ -1026,7 +1029,7 @@ export function nextGridOf(
   racesRun: number,
 ): NextGridView | null {
   const { year, season, before, nextTeams, seats } = inputs;
-  if (nextTeams === null || market === null) {
+  if (market === null) {
     return null;
   }
   const next = year + 1;

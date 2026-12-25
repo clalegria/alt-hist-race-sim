@@ -14,15 +14,23 @@
 
 import { firstYearInRun } from "@alt-hist/data";
 import { championshipStandings } from "@alt-hist/engine";
-import { cursorPlace, type Run } from "../store/season.js";
+import { cursorPlace, isUntouched, type Run } from "../store/season.js";
 import { driverName, teamName } from "./names.js";
+import { newsStops } from "./news.js";
 import { revealed } from "./reveal.js";
 import { lastYearOf, rosterOf } from "./roster.js";
 import { driversLink, type RosterLink, type RosterLocation, teamsLink } from "./roster-places.js";
 import { laterYears, linkTo, REVIEW_LINK, type RunLink } from "./run-places.js";
 import { nextEraYear, seasonSeed } from "./seasons.js";
 import { roundLink } from "./session-nav.js";
-import { comparePlaces, describeBeat, isReached, nextBeat, type Place } from "./timeline.js";
+import {
+  type Beat,
+  comparePlaces,
+  describeBeat,
+  isReached,
+  nextBeat,
+  type Place,
+} from "./timeline.js";
 
 /** Where the cursor is, and which of the bar's actions it allows. */
 export interface RunBarState {
@@ -37,22 +45,63 @@ export interface RunBarState {
   readonly skip: string | null;
   /** Whether Jump to… is offered: an era with a later year to land in. */
   readonly jump: boolean;
+  /**
+   * Whether Settings is offered: an advanced era whose first grid is behind
+   * it, since what Continue does without news can change all through the run.
+   * On that grid the page has its own.
+   */
+  readonly settings: boolean;
   /** Whether Restart season is offered: off the grid, and not between years. */
   readonly restartSeason: boolean;
   /** Whether Restart era is offered: an era past its first grid. */
   readonly restartEra: boolean;
-  /** How many rounds the cursor's season has. */
-  readonly rounds: number;
-  /** How many of them have had their race shown: none on the grid, all from the summary on. */
-  readonly roundsRun: number;
+  /**
+   * How many steps the cursor's season has: its races, and in an advanced era
+   * pre-season testing, the news after each race and the final moves too.
+   */
+  readonly steps: number;
+  /** How many of them have been shown or passed: none on the grid, all from the review on. */
+  readonly stepsDone: number;
 }
 
-export function runBarFor(run: Run): RunBarState {
+/** How far through the season's steps (`RunBarState.steps`) a reader at `beat` is. */
+function stepsDone(beat: Beat, rounds: number, advanced: boolean): number {
+  // Races shown, then in an advanced era the test and the news read with them.
+  const at = (races: number, news: number) => (advanced ? 1 + races + news : races);
+  switch (beat.kind) {
+    case "grid":
+      return 0;
+    case "testing":
+      return at(0, 0);
+    // A round counts once its race is shown, so its qualifying leaves it to come.
+    case "qualifying":
+      return at(beat.round, beat.round);
+    case "race":
+      return at(beat.round + 1, beat.round);
+    case "news":
+      return at(beat.round + 1, beat.round + 1);
+    case "summary":
+      return at(rounds, rounds - 1);
+    case "finalMoves":
+    case "review":
+      return at(rounds, rounds);
+  }
+}
+
+/** The bar for `run`; `stopAtEmpty` is the reader's choice of stopping where there is no news. */
+export function runBarFor(run: Run, stopAtEmpty = false): RunBarState {
   const { world, cursor } = run;
   const rounds = world.season.races.length;
   const nextYear = run.kind === "era" ? nextEraYear(world.year) : null;
   const hasNextYear = nextYear !== null;
-  const next = nextBeat(cursor, rounds, run.kind === "era", hasNextYear);
+  const next = nextBeat(
+    cursor,
+    rounds,
+    run.kind === "era",
+    hasNextYear,
+    newsStops(world, stopAtEmpty),
+  );
+  const advanced = world.market !== null;
   // Off a review the next beat is the *next year's* grid, so it carries that year.
   const nextLabel =
     next === null
@@ -65,30 +114,31 @@ export function runBarFor(run: Run): RunBarState {
     cursor: `${world.year} · ${describeBeat(cursor, rounds, hasNextYear)}`,
     next: nextLabel,
     skip:
-      cursor.kind === "grid"
+      cursor.kind === "grid" || cursor.kind === "testing"
         ? "Simulate whole season"
-        : (cursor.kind === "qualifying" || cursor.kind === "race") && !lastRace
+        : (cursor.kind === "qualifying" || cursor.kind === "race" || cursor.kind === "news") &&
+            !lastRace
           ? "Simulate rest of season"
           : null,
     // This year's end alone is what the skip already offers.
     jump: jumpYears(run).some((year) => year > world.year),
+    settings: advanced && !isUntouched(run),
     restartSeason: cursor.kind !== "grid" && cursor.kind !== "review",
     restartEra: run.kind === "era" && (run.run.seasons.length > 0 || cursor.kind !== "grid"),
-    rounds,
-    // A round counts once its race is shown, so its qualifying leaves it to come.
-    roundsRun:
-      cursor.kind === "grid"
-        ? 0
-        : cursor.kind === "qualifying"
-          ? cursor.round
-          : cursor.kind === "race"
-            ? cursor.round + 1
-            : rounds,
+    steps: advanced ? 1 + 2 * rounds : rounds,
+    stepsDone: stepsDone(cursor, rounds, advanced),
   };
 }
 
 /** One of the run bar's actions that does something, rather than going somewhere. */
-export type RunCommand = "continue" | "skip" | "jump" | "restartSeason" | "restartEra" | "exit";
+export type RunCommand =
+  | "continue"
+  | "skip"
+  | "jump"
+  | "settings"
+  | "restartSeason"
+  | "restartEra"
+  | "exit";
 
 /** Any of the run bar's actions: a command, or the way back to the cursor's page. */
 export type RunActionKey = RunCommand | "back";
@@ -162,11 +212,12 @@ export const CONTINUE_BLOCKED = {
  * comes and goes is either to their left or inside ⋯. The way on is Continue;
  * where the run has nowhere further to go (a one-year run's summary, the era's
  * end) it is the run's restart instead, Restart season or Restart era, and
- * leaves ⋯. Otherwise the restarts and Exit run are in ⋯ at every width; the
+ * leaves ⋯. Otherwise the restarts and Exit run are in ⋯ at every width, and an
+ * advanced era's Settings above them; the
  * other ways forward are buttons from `md` up and ⋯ entries on a phone, except
  * Jump to…, which waits for `lg`: between the two only it does not fit beside
  * the way back, the skip and Continue, so it is the one ⋯ keeps. On a round's
- * page (qualifying or race), whose trail is the longest, ⋯ keeps it at every
+ * page (qualifying, race or news), whose trail is the longest, ⋯ keeps it at every
  * width, so the trail stays on one line.
  *
  * Away from the cursor's page the way back leads the bar and Continue drops
@@ -186,7 +237,7 @@ export function runActionsFor(
   }: {
     readonly away: boolean;
     readonly editingGrid: boolean;
-    /** The page on screen is a round's qualifying or race. */
+    /** The page on screen is a round's qualifying, race or news. */
     readonly roundPage: boolean;
   },
 ): RunActionsLayout {
@@ -237,6 +288,9 @@ export function runActionsFor(
       ...(state.jump && roundPage
         ? [{ key: "jump" as const, onBarFrom: null, destructive: false }]
         : []),
+      ...(state.settings
+        ? [{ key: "settings" as const, onBarFrom: null, destructive: false }]
+        : []),
       // On a phone away from the cursor the way back has the slot, so the
       // restart the slot holds from `md` up is in ⋯ there.
       ...(restart !== null && away
@@ -273,7 +327,10 @@ export function returnFor(run: Run, at: Place | RosterLocation): ReturnLink | nu
 
 /** What a run is called on the Home page's Resume card. */
 export function runTitle(run: Run): string {
-  return run.kind === "era" ? `Era from ${run.run.startYear}` : `${run.world.year} season`;
+  if (run.kind === "season") {
+    return `${run.world.year} season`;
+  }
+  return `${run.world.market === null ? "Era" : "Advanced era"} from ${run.run.startYear}`;
 }
 
 /**
@@ -450,6 +507,37 @@ function rosterCrumbs(run: Run, at: RosterLocation): readonly Crumb[] {
   return endingHere(crumbs);
 }
 
+/** Every round of `place`'s year, and in an advanced era its testing and final moves around them. */
+function roundsMenu(run: Run, { year, beat }: Place): CrumbMenu {
+  const cursor = cursorPlace(run);
+  const calendar = seasonSeed(year).calendar;
+  const rounds = roundsOf(run, year);
+  const on = "round" in beat ? beat : null;
+  const items = Array.from(
+    { length: rounds },
+    (_, round): CrumbItem => ({
+      label: `${round + 1} · ${calendar[round]?.name ?? `Round ${round + 1}`}`,
+      link: roundLink(cursor, year, on?.kind ?? "race", round, rounds),
+      current: round === on?.round,
+    }),
+  );
+  const beside = (kind: "testing" | "finalMoves", label: string): CrumbItem => {
+    const at: Place = { year, beat: { kind } };
+    return {
+      label,
+      link: isReached(cursor, at) ? linkTo(at) : null,
+      current: beat.kind === kind,
+    };
+  };
+  return {
+    label: "Other rounds",
+    items:
+      run.world.market === null
+        ? items
+        : [beside("testing", "Pre-season testing"), ...items, beside("finalMoves", "Final moves")],
+  };
+}
+
 /**
  * The trail to a page, from the run's top: `Era › 1984 › Round 3 › Race`, or
  * `Era › Drivers › Nelson Piquet`. A one-year run has no era above its season,
@@ -466,7 +554,8 @@ function rosterCrumbs(run: Run, at: RosterLocation): readonly Crumb[] {
  * era's year and any round also carry a **menu of their siblings**: every year
  * reached, each to its season page, once there is more than one; and every
  * round of the year, each where `roundLink` sends it, a round still ahead
- * listed without a link.
+ * listed without a link. An advanced era's list opens with testing and ends
+ * with the final moves, whose own pages carry it too.
  */
 export function crumbsFor(run: Run, at: Place | RosterLocation): readonly Crumb[] {
   if ("page" in at) {
@@ -509,26 +598,21 @@ export function crumbsFor(run: Run, at: Place | RosterLocation): readonly Crumb[
   }
   if (beat.kind === "grid") {
     crumbs.push({ label: "Grid" });
-  } else if (beat.kind === "qualifying" || beat.kind === "race") {
-    const calendar = seasonSeed(place.year).calendar;
+  } else if (beat.kind === "testing" || beat.kind === "finalMoves") {
+    crumbs.push({
+      label: beat.kind === "testing" ? "Testing" : "Final moves",
+      ...(yearReached ? { menu: roundsMenu(run, place) } : {}),
+    });
+  } else if (beat.kind === "qualifying" || beat.kind === "race" || beat.kind === "news") {
     crumbs.push({
       label: `Round ${beat.round + 1}`,
       short: `R${beat.round + 1}`,
-      ...(yearReached
-        ? {
-            menu: {
-              label: "Other rounds",
-              items: Array.from({ length: roundsOf(run, place.year) }, (_, round) => ({
-                label: `${round + 1} · ${calendar[round]?.name ?? `Round ${round + 1}`}`,
-                link: roundLink(cursor, place.year, beat.kind, round),
-                current: round === beat.round,
-              })),
-            },
-          }
-        : {}),
+      ...(yearReached ? { menu: roundsMenu(run, place) } : {}),
     });
     crumbs.push(
-      beat.kind === "qualifying" ? { label: "Qualifying", short: "Qualy" } : { label: "Race" },
+      beat.kind === "qualifying"
+        ? { label: "Qualifying", short: "Qualy" }
+        : { label: beat.kind === "race" ? "Race" : "News" },
     );
   }
   return endingHere(crumbs);

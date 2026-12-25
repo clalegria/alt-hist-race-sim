@@ -3,6 +3,8 @@ paths:
   - "packages/engine/src/market/nextGrid.ts"
   - "apps/web/src/lib/market.ts"
   - "apps/web/src/lib/reveal.ts"
+  - "apps/web/src/lib/news*.ts"
+  - "apps/web/src/components/MarketNews.tsx"
   - "tools/market/src/report.ts"
 ---
 
@@ -15,8 +17,12 @@ and the gate every page reads the market through (`reveal.ts`).
 - **A page reads `RevealedWorld` for now, `newsAfter(run, year, racesRun)` to look back**, never
   `nextGridAt` or a `World`: neither hands over news the reader has not got to.
 - **A race's news belongs to the page after it** (`newsSeen`): the race's own page does not know
-  it, reputations included, and the last race's comes between the summary and the review.
-  A new beat gets its row there.
+  it, reputations included, and the last race's is the final moves, after the summary: its
+  round has no news page. A new beat gets its row there.
+- **Continue always stops at news with something in it** (`newsStops`, which lists every
+  stamped kind: a new one joins `TOLD`); the reader's choice is only about an empty page.
+  One passed by still counts as reached, so it can be read later.
+- **Every item is worded in `lib/news-lines.ts`**, never on a page.
 - **Looking back shows the season as it stood**, but for `KnownRumour.ended`, told once the reader
   has read the news that settled it.
 - **Everything of the market is `Withheld` by name**: a new `World` field that knows the future

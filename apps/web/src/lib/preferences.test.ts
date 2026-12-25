@@ -10,17 +10,22 @@ import { RANDOMNESS_LEVELS } from "@alt-hist/engine";
 import { afterEach, describe, expect, it } from "vitest";
 import {
   parseRatingMode,
+  readAdvancedSettings,
   readRandomness,
   readRatingMode,
   readRunSettings,
   readSeasonYear,
+  readStopAtEmptyNews,
+  rememberAdvancedSettings,
   rememberRandomness,
   rememberRatingMode,
   rememberRunSettings,
   rememberSeasonYear,
+  rememberStopAtEmptyNews,
   STARTING_RANDOMNESS_LEVEL,
 } from "./preferences.js";
 import {
+  ADVANCED_SETTINGS,
   HISTORICAL_SETTINGS,
   OPENING_DRIVER_POOL,
   pointsTables,
@@ -291,5 +296,43 @@ describe("remembering the run settings", () => {
     expect(() => {
       rememberRunSettings(fixed);
     }).not.toThrow();
+  });
+});
+
+describe("the advanced era's own preferences", () => {
+  const changed: RunSettings = {
+    ...ADVANCED_SETTINGS,
+    breakdowns: "fewer",
+    retirement: null,
+  };
+
+  it("survive without any storage, or with one that throws", () => {
+    for (const setUp of [() => {}, () => stubStorage({ throws: true })]) {
+      setUp();
+      expect(() => {
+        rememberAdvancedSettings(changed);
+        rememberStopAtEmptyNews(true);
+      }).not.toThrow();
+      expect(readAdvancedSettings()).toEqual(ADVANCED_SETTINGS);
+      expect(readStopAtEmptyNews()).toBe(false);
+    }
+  });
+
+  it("read back what was written, apart from the other modes' settings", () => {
+    stubStorage();
+    rememberAdvancedSettings(changed);
+    expect(readAdvancedSettings()).toEqual(changed);
+    expect(readRunSettings()).toEqual(HISTORICAL_SETTINGS);
+    rememberRunSettings({ ...HISTORICAL_SETTINGS, breakdowns: "none" });
+    expect(readAdvancedSettings()).toEqual(changed);
+  });
+
+  it("skip rounds without news until asked to stop, and again when asked not to", () => {
+    stubStorage();
+    expect(readStopAtEmptyNews()).toBe(false);
+    for (const stop of [true, false]) {
+      rememberStopAtEmptyNews(stop);
+      expect(readStopAtEmptyNews()).toBe(stop);
+    }
   });
 });

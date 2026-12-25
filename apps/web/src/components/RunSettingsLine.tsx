@@ -1,6 +1,7 @@
 import { type ReactNode, useState } from "react";
 import { type RunUnit, seasonSettings } from "../lib/run-settings.js";
 import { cn } from "../lib/utils.js";
+import type { EmptyNewsChoice } from "./MarketSettings.js";
 import { defaultChoice, type RunChoice, RunSettingsDialog } from "./RunSettingsDialog.js";
 import { SimulationSettings, settingsOf } from "./SimulationSettings.js";
 import { Button } from "./ui/button.js";
@@ -12,6 +13,10 @@ interface SettingsProps {
   year: number;
   unit: RunUnit;
   eraSettings?: boolean;
+  /** Whether it is an advanced era's, with the settings of its own. */
+  advanced?: boolean;
+  /** What Continue does after a race without news; an advanced era's alone. */
+  emptyNews?: EmptyNewsChoice | undefined;
   /** Why the settings cannot be changed, or null when they can. */
   lock?: string | null;
   onCommit?: (choice: RunChoice) => void;
@@ -27,15 +32,17 @@ export function SettingsSummary({
   choice,
   unit,
   eraSettings = false,
+  advanced = false,
   lock = null,
   onCommit,
-  scenario = true,
+  // An advanced era offers no scenarios, so none is named.
+  scenario = !advanced,
   className,
-}: Omit<SettingsProps, "year"> & { scenario?: boolean; className?: string }) {
+}: Omit<SettingsProps, "year" | "emptyNews"> & { scenario?: boolean; className?: string }) {
   // A season's screen states only what a season races: the remembered set can
   // hold an era's answers too.
   const inForce = unit === "season" ? seasonSettings(choice.settings) : choice.settings;
-  const lines = settingsOf({ ...choice, settings: inForce });
+  const lines = settingsOf({ ...choice, settings: inForce }, advanced);
   return (
     <div className={cn("text-muted-foreground min-w-0 text-xs", className)}>
       <SimulationSettings settings={lines} scenario={scenario} className="inline" />
@@ -45,7 +52,7 @@ export function SettingsSummary({
           size="inline"
           className="-my-0.5 ml-1.5"
           onClick={() => {
-            onCommit(defaultChoice(choice, eraSettings));
+            onCommit(defaultChoice(choice, eraSettings, advanced));
           }}
         >
           Restore defaults
@@ -74,6 +81,8 @@ export function RunSettingsButton({
   year,
   unit,
   eraSettings = false,
+  advanced = false,
+  emptyNews,
   lock = null,
   onCommit,
   ...controlled
@@ -102,6 +111,8 @@ export function RunSettingsButton({
         year={year}
         unit={unit}
         eraSettings={eraSettings}
+        advanced={advanced}
+        emptyNews={emptyNews}
         lock={lock}
         {...(onCommit === undefined ? {} : { onCommit })}
       />
@@ -116,13 +127,17 @@ export function RunSettingsButton({
  * parts in its *Scenarios* card (`ScenarioCard`). `extra` is whatever else belongs
  * on the row — the grid's year switcher.
  */
-export function RunSettingsLine({ extra, ...props }: SettingsProps & { extra?: ReactNode }) {
+export function RunSettingsLine({
+  extra,
+  emptyNews,
+  ...props
+}: SettingsProps & { extra?: ReactNode }) {
   return (
     <Card className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 px-3 py-2">
       <SettingsSummary {...props} />
       <div className="flex flex-wrap items-center gap-3">
         {extra}
-        <RunSettingsButton {...props} />
+        <RunSettingsButton {...props} emptyNews={emptyNews} />
       </div>
     </Card>
   );

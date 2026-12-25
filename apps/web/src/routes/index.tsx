@@ -25,8 +25,8 @@ function LiveSession({ run, onExit }: { run: Run; onExit: () => void }) {
     <ResumeRun
       title={runTitle(run)}
       detail={bar.cursor}
-      rounds={bar.rounds}
-      roundsRun={bar.roundsRun}
+      steps={bar.steps}
+      stepsDone={bar.stepsDone}
       {...(leader === null
         ? {}
         : {
@@ -83,6 +83,8 @@ function HomePage() {
             void navigate({ to: "/season/new" });
           } else if (mode === "era-basic") {
             void navigate({ to: "/era/new" });
+          } else if (mode === "era-advanced") {
+            void navigate({ to: "/advanced-era/new" });
           }
         }}
       />

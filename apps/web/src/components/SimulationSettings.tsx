@@ -34,18 +34,19 @@ export type { Setting };
 /**
  * The settings one world was run under that are not the defaults: its luck on
  * the day off the level the app opens on, drivers at their best, then every run
- * setting that is not historical (`whatIfsOf`). The only place the list is
- * written.
+ * setting that is not historical, or not an `advanced` era's own default
+ * (`whatIfsOf`). The only place the list is written.
  */
 export function settingsOf(
   world: Pick<World, "randomness" | "ratingMode" | "settings">,
+  advanced = false,
 ): readonly Setting[] {
   return [
     ...(world.randomness === STARTING_RANDOMNESS_LEVEL
       ? []
       : [{ name: "Luck on the day", value: randomnessLabel(world.randomness) }]),
     ...(world.ratingMode === "peak" ? [{ name: "Driver ability", value: PEAK_LABEL }] : []),
-    ...whatIfsOf(world.settings),
+    ...whatIfsOf(world.settings, advanced),
   ];
 }
 

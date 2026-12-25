@@ -1,9 +1,10 @@
 /**
  * Choices the reader makes that outlive a season.
  *
- * All of them are *simulation* inputs rather than display ones — which ratings
+ * All but one of them are *simulation* inputs rather than display ones — which ratings
  * the field is built from, how much the dice decide, the run settings, and
- * which year a picker opens on.
+ * which year a picker opens on. The other is how Continue treats a round
+ * without news, which changes what a reader passes and never what is raced.
  * That is what separates this module from `sort-preference.ts`: those are ways
  * of reading a list, these are answers the next season is run against.
  *
@@ -23,7 +24,12 @@
 
 import { DEFAULT_RATING_MODE, RATING_MODES, type RatingMode } from "@alt-hist/data";
 import { parseRandomnessLevel, RANDOMNESS_LEVELS, type RandomnessLevel } from "@alt-hist/engine";
-import { HISTORICAL_SETTINGS, parseRunSettings, type RunSettings } from "./run-settings.js";
+import {
+  ADVANCED_SETTINGS,
+  HISTORICAL_SETTINGS,
+  parseRunSettings,
+  type RunSettings,
+} from "./run-settings.js";
 import { DEFAULT_SEASON_YEAR, isPlayable } from "./seasons.js";
 
 /** Where the choice is remembered between visits. */
@@ -47,6 +53,12 @@ export const STARTING_RANDOMNESS_LEVEL: RandomnessLevel = RANDOMNESS_LEVELS[0] ?
 
 /** The run settings, as JSON. */
 const RUN_SETTINGS_KEY = "alt-hist-run-settings";
+
+/** The advanced era's own, apart because its market gives some settings other answers. */
+const ADVANCED_SETTINGS_KEY = "alt-hist-advanced-settings";
+
+/** Whether Continue stops at the news of a round that had none. */
+const EMPTY_NEWS_KEY = "alt-hist-empty-news";
 
 /** And for the year a picker opens on — shared by both pickers, see below. */
 const YEAR_KEY = "alt-hist-season-year";
@@ -185,24 +197,66 @@ export function rememberSeasonYear(year: number): void {
  * or anything else in the slot, falls back to the historical settings.
  */
 export function readRunSettings(): RunSettings {
-  if (typeof localStorage === "undefined") {
-    return HISTORICAL_SETTINGS;
-  }
-  try {
-    const stored = localStorage.getItem(RUN_SETTINGS_KEY);
-    return (stored === null ? null : parseRunSettings(JSON.parse(stored))) ?? HISTORICAL_SETTINGS;
-  } catch {
-    return HISTORICAL_SETTINGS;
-  }
+  return readSettings(RUN_SETTINGS_KEY, HISTORICAL_SETTINGS);
 }
 
 /** Remembers the run settings for the next season or era started. */
 export function rememberRunSettings(settings: RunSettings): void {
+  rememberSettings(RUN_SETTINGS_KEY, settings);
+}
+
+/** The run settings the advanced era's setup screen opens on, which no other mode reads. */
+export function readAdvancedSettings(): RunSettings {
+  return readSettings(ADVANCED_SETTINGS_KEY, ADVANCED_SETTINGS);
+}
+
+/** Remembers the run settings for the next advanced era started. */
+export function rememberAdvancedSettings(settings: RunSettings): void {
+  rememberSettings(ADVANCED_SETTINGS_KEY, settings);
+}
+
+function readSettings(key: string, fallback: RunSettings): RunSettings {
+  if (typeof localStorage === "undefined") {
+    return fallback;
+  }
+  try {
+    const stored = localStorage.getItem(key);
+    return (stored === null ? null : parseRunSettings(JSON.parse(stored))) ?? fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+function rememberSettings(key: string, settings: RunSettings): void {
   if (typeof localStorage === "undefined") {
     return;
   }
   try {
-    localStorage.setItem(RUN_SETTINGS_KEY, JSON.stringify(settings));
+    localStorage.setItem(key, JSON.stringify(settings));
+  } catch {
+    // Remembering is a convenience; failing to is not worth surfacing.
+  }
+}
+
+/** Whether Continue stops at the news after a race that had none; it skips it unless asked. */
+export function readStopAtEmptyNews(): boolean {
+  if (typeof localStorage === "undefined") {
+    return false;
+  }
+  try {
+    return localStorage.getItem(EMPTY_NEWS_KEY) === "stop";
+  } catch {
+    return false;
+  }
+}
+
+/** Remembers that choice, for this run and the next. */
+export function rememberStopAtEmptyNews(stop: boolean): void {
+  if (typeof localStorage === "undefined") {
+    return;
+  }
+  try {
+    localStorage.setItem(EMPTY_NEWS_KEY, stop ? "stop" : "skip");
   } catch {
     // Remembering is a convenience; failing to is not worth surfacing.
   }

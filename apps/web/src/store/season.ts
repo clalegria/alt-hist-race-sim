@@ -84,14 +84,19 @@ import {
   type YearMarketInputs,
   yearMarket,
 } from "../lib/market.js";
+import { newsStops } from "../lib/news.js";
 import {
+  readAdvancedSettings,
   readRandomness,
   readRatingMode,
   readRunSettings,
+  readStopAtEmptyNews,
+  rememberAdvancedSettings,
   rememberRandomness,
   rememberRatingMode,
   rememberRunSettings,
   rememberSeasonYear,
+  rememberStopAtEmptyNews,
 } from "../lib/preferences.js";
 import { preseasonInputs } from "../lib/preseason.js";
 import {
@@ -888,7 +893,7 @@ export function marketInputsOf(
 
 /**
  * Next season's grid as it stands after `racesRun` of the world's races, for
- * the news page and the report; null outside an advanced era and in a run's last season.
+ * the news page and the report; null outside an advanced era.
  */
 export function nextGridAt(world: World, racesRun: number): NextGridView | null {
   const { reputations } = world;
@@ -899,7 +904,8 @@ export function nextGridAt(world: World, racesRun: number): NextGridView | null 
 
 /**
  * The teams racing the season after the world's, with their car counts and engines,
- * for the season's market; null when no season follows. History's entry list,
+ * for the season's market. History's entry list, the last season file's again for the
+ * season after it: its teams, cars and engines all carry on,
  * or under *Teams: The first season's teams* the first year's teams at their
  * first-year counts (`gridKeptFrom`), one history no longer has keeping the
  * engine it races now, as `keptYear` keeps its car. Engines follow *Engine
@@ -910,13 +916,12 @@ function nextSeasonTeams({
   gridKeptFrom,
   enginesKeptFrom,
   field,
-}: Pick<World, "year" | "gridKeptFrom" | "enginesKeptFrom" | "field">):
-  | { teamId: string; seats: number; engineId: string }[]
-  | null {
-  const next = nextEraYear(year);
-  if (next === null) {
-    return null;
-  }
+}: Pick<World, "year" | "gridKeptFrom" | "enginesKeptFrom" | "field">): {
+  teamId: string;
+  seats: number;
+  engineId: string;
+}[] {
+  const next = nextEraYear(year) ?? year;
   const engines = new Map([
     ...field.flatMap(({ teamId, engineId }) =>
       engineId === undefined ? [] : [[teamId, engineId] as const],
@@ -1084,17 +1089,33 @@ interface SeasonStore {
    * goes against them.
    */
   readonly startEra: (year: number, randomness?: RandomnessLevel, settings?: RunSettings) => void;
-  /** The same from a chosen seed, and for the same reason: tests need one. */
+  /** The same for an advanced era, where the market runs, on that mode's own remembered settings. */
+  readonly startAdvancedEra: (
+    year: number,
+    randomness?: RandomnessLevel,
+    settings?: RunSettings,
+  ) => void;
+  /** Either era from a chosen seed, and for the same reason: tests need one. */
   readonly simulateEra: (
     seed: number,
     year: number,
     randomness?: RandomnessLevel,
     settings?: RunSettings,
+    advanced?: boolean,
   ) => void;
+  /**
+   * Whether Continue stops at the news after a race that had none. How the
+   * reader reads, not what is raced, so the one setting they can change
+   * throughout a run; news there is always stops it.
+   */
+  readonly stopAtEmptyNews: boolean;
+  /** Changes that, and remembers it. */
+  readonly setStopAtEmptyNews: (stop: boolean) => void;
   /**
    * Reveals the next beat — what Continue on the run bar does.
    *
-   * Within a season that is the next session, then the summary. In an era the
+   * Within a season that is the next session, then the summary, with the
+   * market's own beats between in an advanced era. In an era the
    * summary leads on to the review, which is the moment the year is crowned
    * (`crowned`); and the review leads on to the next year's grid, which is
    * where that year is simulated.
@@ -1159,7 +1180,8 @@ interface SeasonStore {
    * applying them separately would simulate a season nobody asked for in
    * between.
    *
-   * Grid-only: past it, the results on
+   * Never in an advanced era, whose grids are the market's to sign. Grid-only:
+   * past it, the results on
    * screen were driven by a field that no longer exists. The seed is kept, so
    * an alternate grid is the same dice thrown at different people — which is
    * the comparison the feature is for.
@@ -1288,15 +1310,17 @@ export function nextEraWorld(last: World, year: number): World {
  * go: a one-year run's summary, or an era's review once the data runs out.
  *
  * Off a review is onto a new year: the one just crowned joins the run, and the
- * next is simulated from where its dice stopped.
+ * next is simulated from where its dice stopped. `stopAtEmpty` is the store's
+ * `stopAtEmptyNews`.
  */
-export function stepRun(run: Run): Run | null {
+export function stepRun(run: Run, stopAtEmpty = false): Run | null {
   const year = run.kind === "era" ? nextEraYear(run.world.year) : null;
   const next = nextBeat(
     run.cursor,
     run.world.season.races.length,
     run.kind === "era",
     year !== null,
+    newsStops(run.world, stopAtEmpty),
   );
   if (next === null) {
     return null;
@@ -1378,16 +1402,32 @@ export const useSeasonStore = create<SeasonStore>((set, get) => ({
       ),
     });
   },
-  simulateEra: (seed, year, randomness, settings) => {
+  startAdvancedEra: (year, randomness = readRandomness(), settings = readAdvancedSettings()) => {
     set({
       run: openEra(
-        createWorld(seed, year, ERA_RATING_MODE, null, null, randomness, null, settings),
+        createWorld(randomSeed(), year, ERA_RATING_MODE, null, null, randomness, null, settings, {
+          advanced: true,
+        }),
       ),
     });
   },
+  simulateEra: (seed, year, randomness, settings, advanced = false) => {
+    set({
+      run: openEra(
+        createWorld(seed, year, ERA_RATING_MODE, null, null, randomness, null, settings, {
+          advanced,
+        }),
+      ),
+    });
+  },
+  stopAtEmptyNews: readStopAtEmptyNews(),
+  setStopAtEmptyNews: (stop) => {
+    rememberStopAtEmptyNews(stop);
+    set({ stopAtEmptyNews: stop });
+  },
   continueRun: () => {
     set((state) => {
-      const next = state.run === null ? null : stepRun(state.run);
+      const next = state.run === null ? null : stepRun(state.run, state.stopAtEmptyNews);
       return next === null ? state : { run: next };
     });
   },
@@ -1409,8 +1449,10 @@ export const useSeasonStore = create<SeasonStore>((set, get) => ({
     if (run.kind === "season") {
       rememberRunSettings(rememberedAfterSeason(readRunSettings(), raced));
       rememberRatingMode(mode);
-    } else {
+    } else if (world.market === null) {
       rememberRunSettings(settings);
+    } else {
+      rememberAdvancedSettings(settings);
     }
     if (
       randomness === world.randomness &&
@@ -1442,7 +1484,7 @@ export const useSeasonStore = create<SeasonStore>((set, get) => ({
   },
   setGrid: (lineup, engines, chassis = null, engineRatings = null, trends = null) => {
     set((state) =>
-      state.run !== null && state.run.cursor.kind === "grid"
+      state.run !== null && state.run.cursor.kind === "grid" && state.run.world.market === null
         ? {
             run: replaceWorld(
               state.run,

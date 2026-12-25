@@ -1,7 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import type { RunLink } from "../lib/run-places.js";
 import { cn, DISPLAY_CAPS, MONO_LABEL } from "../lib/utils.js";
-import { RoundSegments } from "./RoundSegments.js";
+import { ProgressSegments } from "./ProgressSegments.js";
 import { Button, buttonClass } from "./ui/button.js";
 
 /** A Home panel: bordered, with a head band darker than its body; tighter on a short window (`MainMenu`). */
@@ -28,8 +28,8 @@ function HomePanel({ head, children }: { head: React.ReactNode; children: React.
 export function ResumeRun({
   title,
   detail,
-  rounds,
-  roundsRun,
+  steps,
+  stepsDone,
   car,
   link,
   onExit,
@@ -39,8 +39,8 @@ export function ResumeRun({
   /** How far it has got, as the run bar says it. */
   detail: string;
   /** The cursor's season, as `runBarFor` counts it. */
-  rounds: number;
-  roundsRun: number;
+  steps: number;
+  stepsDone: number;
   /** The championship leader's car (`runLeader`), once there is one, and who it is. */
   car?: { readonly drawing: React.ReactNode; readonly label: string };
   link: RunLink;
@@ -77,7 +77,7 @@ export function ResumeRun({
         )}
       </div>
       <span className={MONO_LABEL}>{detail}</span>
-      <RoundSegments rounds={rounds} done={roundsRun} />
+      <ProgressSegments steps={steps} done={stepsDone} />
       <div className="mt-1 flex flex-wrap gap-2 lg:short:mt-0">
         <Link {...link} className={buttonClass("primary")}>
           Resume <span aria-hidden="true">▸</span>

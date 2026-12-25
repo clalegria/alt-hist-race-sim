@@ -350,7 +350,8 @@ export function SeasonOverview({
         the line runs long and would push the result and the tables down.
       */}
       <SimulationSettings
-        settings={settingsOf(world)}
+        settings={settingsOf(world, world.market !== null)}
+        scenario={world.market === null}
         className="text-muted-foreground pt-8 text-xs"
       />
     </>

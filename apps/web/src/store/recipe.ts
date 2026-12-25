@@ -152,11 +152,14 @@ function parseBeat(raw: unknown): Beat | null {
   }
   switch (raw.kind) {
     case "grid":
+    case "testing":
     case "summary":
+    case "finalMoves":
     case "review":
       return { kind: raw.kind };
     case "qualifying":
     case "race":
+    case "news":
       return Number.isInteger(raw.round) && (raw.round as number) >= 0
         ? { kind: raw.kind, round: raw.round as number }
         : null;
@@ -256,10 +259,21 @@ function rebuild(recipe: WorldRecipe, previous: World | null): World | null {
 
 /** Whether the cursor names a beat the world actually has. */
 function fits(cursor: Beat, world: World, kind: Run["kind"]): boolean {
-  if (cursor.kind === "qualifying" || cursor.kind === "race") {
-    return cursor.round < world.season.races.length;
+  const rounds = world.season.races.length;
+  switch (cursor.kind) {
+    case "qualifying":
+    case "race":
+      return cursor.round < rounds;
+    case "news":
+      return world.market !== null && cursor.round + 1 < rounds;
+    case "testing":
+    case "finalMoves":
+      return world.market !== null;
+    case "review":
+      return kind === "era";
+    default:
+      return true;
   }
-  return cursor.kind !== "review" || kind === "era";
 }
 
 /**

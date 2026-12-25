@@ -1,13 +1,14 @@
 import type { CalendarRace } from "@alt-hist/data";
 import type { RaceWeather } from "@alt-hist/engine";
-import type { SessionNav } from "../lib/session-nav.js";
+import type { RoundPage, SessionNav } from "../lib/session-nav.js";
 import { PageHeading } from "./PageHeading.js";
 import { Tabs } from "./Tabs.js";
 import { WeatherBadge } from "./WeatherBadge.js";
 
 /**
  * The top of a session's page: where the round is held, how far through the
- * year, the switch between its qualifying and its race, and what the sky did.
+ * year, the switch between its qualifying, its race and its news, and what the
+ * sky did.
  *
  * `nav` is absent in a test without a router; the round is still named.
  */
@@ -19,12 +20,13 @@ export function SessionHeader({
   weather,
   nav,
 }: {
-  session: "qualifying" | "race";
+  session: RoundPage;
   /** Zero-based. */
   round: number;
   rounds: number;
   race: CalendarRace | undefined;
-  weather: RaceWeather;
+  /** Absent on the news, which had none. */
+  weather?: RaceWeather;
   nav?: SessionNav | undefined;
 }) {
   const circuit = race === undefined || race.circuit === "" ? null : race.circuit;
@@ -36,7 +38,7 @@ export function SessionHeader({
           <>
             {race?.name ?? `Round ${round + 1}`}
             {/* Only when it rained: `WeatherBadge` draws nothing for a dry weekend. */}
-            <WeatherBadge weather={weather} />
+            {weather === undefined ? null : <WeatherBadge weather={weather} />}
           </>
         }
         // On a phone the round and the circuit are two lines, so the longest
@@ -66,6 +68,9 @@ export function SessionHeader({
                   link: nav.qualifying,
                 },
                 { key: "race", label: "Race", current: session === "race", link: nav.race },
+                ...(nav.news === undefined
+                  ? []
+                  : [{ key: "news", label: "News", current: session === "news", link: nav.news }]),
               ]}
             />
           )

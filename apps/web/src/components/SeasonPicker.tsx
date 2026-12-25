@@ -1,10 +1,12 @@
 import type { RandomnessLevel } from "@alt-hist/engine";
 import { useState } from "react";
 import {
+  readAdvancedSettings,
   readRandomness,
   readRatingMode,
   readRunSettings,
   readSeasonYear,
+  rememberAdvancedSettings,
   rememberRandomness,
   rememberRatingMode,
   rememberRunSettings,
@@ -13,8 +15,10 @@ import {
 import type { RunSettings, RunUnit } from "../lib/run-settings.js";
 import { FIRST_SEASON, LAST_SEASON, PLAYABLE_SEASONS } from "../lib/seasons.js";
 import { ERA_RATING_MODE } from "../store/season.js";
+import type { EmptyNewsChoice } from "./MarketSettings.js";
 import { PageHeading } from "./PageHeading.js";
 import type { RunChoice } from "./RunSettingsDialog.js";
+import { RunSettingsLine } from "./RunSettingsLine.js";
 import { ScenarioCard } from "./Scenarios.js";
 import { Button } from "./ui/button.js";
 import { YearPicker } from "./YearPicker.js";
@@ -39,10 +43,11 @@ import { YearPicker } from "./YearPicker.js";
  * is picked or the dialog is closed with Done — so they survive a reader who
  * goes back to the menu, or who comes back tomorrow. See `readSeasonYear`.
  *
- * One picker serves both modes. A season and an era ask the same question of
+ * One picker serves every mode. A season and an era ask the same question of
  * the same years and differ only in what the answer starts — which is copy, so
  * it arrives as copy rather than as a second component that would drift out of
- * step the first time the range changes.
+ * step the first time the range changes. An `advanced` era has settings, and
+ * a memory, of its own, and no scenarios: its card is the settings line alone.
  *
  * Nothing but the choice: there is no bar on a setup page — the run bar starts
  * at the grid — and the top nav is the way elsewhere.
@@ -55,6 +60,8 @@ export function SeasonPicker({
   describeYear = (year: number) => `The ${year} season`,
   describeStart = (year: number) => `Start the ${year} season`,
   unit = "season",
+  advanced = false,
+  emptyNews,
 }: {
   onStart: (year: number, randomness: RandomnessLevel, settings: RunSettings) => void;
   title?: string;
@@ -71,6 +78,10 @@ export function SeasonPicker({
    * them from a season (`seasonSettings`) whatever is remembered.
    */
   unit?: RunUnit;
+  /** Whether the era is an advanced one. */
+  advanced?: boolean;
+  /** What Continue does after a race without news; an advanced era's alone. */
+  emptyNews?: EmptyNewsChoice | undefined;
 }) {
   // Read once, on mount: this is the seed for the controls, not a live mirror
   // of storage, and nothing else on the screen can change it underneath.
@@ -79,7 +90,7 @@ export function SeasonPicker({
   const [choice, setChoice] = useState<RunChoice>(() => ({
     randomness: readRandomness(),
     ratingMode: unit === "season" ? readRatingMode() : ERA_RATING_MODE,
-    settings: readRunSettings(),
+    settings: advanced ? readAdvancedSettings() : readRunSettings(),
   }));
   // Read once on mount for the same reason, and validated in `readSeasonYear`
   // against the playable list — a stored year with no seed file behind it would
@@ -88,7 +99,11 @@ export function SeasonPicker({
   const commit = (changed: RunChoice) => {
     setChoice(changed);
     rememberRandomness(changed.randomness);
-    rememberRunSettings(changed.settings);
+    if (advanced) {
+      rememberAdvancedSettings(changed.settings);
+    } else {
+      rememberRunSettings(changed.settings);
+    }
     if (unit === "season") {
       rememberRatingMode(changed.ratingMode);
     }
@@ -118,7 +133,19 @@ export function SeasonPicker({
         </div>
 
         <div className="lg:col-start-2 lg:row-span-2 lg:row-start-1">
-          <ScenarioCard choice={choice} year={year} unit={unit} onCommit={commit} />
+          {advanced ? (
+            <RunSettingsLine
+              choice={choice}
+              year={year}
+              unit={unit}
+              eraSettings
+              advanced
+              emptyNews={emptyNews}
+              onCommit={commit}
+            />
+          ) : (
+            <ScenarioCard choice={choice} year={year} unit={unit} onCommit={commit} />
+          )}
         </div>
 
         {/*
@@ -158,15 +185,35 @@ export function EraPicker({
 }: {
   onStart: (year: number, randomness: RandomnessLevel, settings: RunSettings) => void;
 }) {
+  return <SeasonPicker onStart={onStart} title="Simulate an era" {...ERA_COPY} unit="era" />;
+}
+
+/** The same question for an advanced era. */
+export function AdvancedEraPicker({
+  onStart,
+  emptyNews,
+}: {
+  onStart: (year: number, randomness: RandomnessLevel, settings: RunSettings) => void;
+  /** Absent in tests, where nothing is clicked. */
+  emptyNews?: EmptyNewsChoice;
+}) {
   return (
     <SeasonPicker
       onStart={onStart}
-      title="Simulate an era"
-      yearTitle="Starting season"
-      yearLead={`Pick the season to start from. The simulation will then carry on for as many years as you like, until it ends in ${PLAYABLE_SEASONS.at(-1) ?? ""}.`}
-      describeYear={(year) => `Start from ${year}`}
-      describeStart={(year) => `Start an era in ${year}`}
+      title="Advanced era"
+      {...ERA_COPY}
+      describeStart={(year) => `Start an advanced era in ${year}`}
       unit="era"
+      advanced
+      emptyNews={emptyNews}
     />
   );
 }
+
+/** How either era asks for its first year. */
+const ERA_COPY = {
+  yearTitle: "Starting season",
+  yearLead: `Pick the season to start from. The simulation will then carry on for as many years as you like, until it ends in ${PLAYABLE_SEASONS.at(-1) ?? ""}.`,
+  describeYear: (year: number) => `Start from ${year}`,
+  describeStart: (year: number) => `Start an era in ${year}`,
+} as const;

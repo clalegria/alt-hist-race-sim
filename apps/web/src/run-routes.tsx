@@ -23,6 +23,7 @@ import { NotInRun, NotReached } from "./components/NotReached.js";
 import { DriverPage, TeamPage } from "./components/PersonPages.js";
 import { RosterIndex } from "./components/RosterIndex.js";
 import { RunConfirmDialog } from "./components/RunDialogs.js";
+import { useEmptyNews } from "./components/useEmptyNews.js";
 import { stepsFor } from "./lib/page-steps.js";
 import type { IndexDirection, IndexSort } from "./lib/roster.js";
 import {
@@ -133,6 +134,7 @@ export function RunPlacePage({
         <EraChampions
           run={resolved.run}
           inProgress={resolved.inProgress}
+          advanced={run.world.market !== null}
           seasonLink={(year) => linkTo({ year, beat: { kind: "summary" } })}
         />
       );
@@ -145,12 +147,18 @@ export function RunPlacePage({
           tab={tab}
           tabs={seasonTabLinks(resolved.place.year, tab)}
           pagesOf={(round) => roundPages(resolved.place.year, round)}
-          sessionNav={sessionNav(cursorPlace(run), resolved.place)}
+          sessionNav={sessionNav(
+            cursorPlace(run),
+            resolved.place,
+            // The last race's news is the final moves, on a page of their own.
+            run.world.market === null ? 0 : resolved.world.season.rounds - 1,
+          )}
+          news={resolved.news}
           {...(run.kind === "era" ? { run: run.run } : {})}
           settingsLock={settingsLock(run)}
           {...(setupLock === undefined ? {} : { backToSetupLock: setupLock })}
           onBackToSetup={() => {
-            void navigate({ to: "/era/new" });
+            void navigate({ to: run.world.market === null ? "/era/new" : "/advanced-era/new" });
           }}
           onYearChange={(year) => {
             switchSeasonYear(year);
@@ -259,6 +267,7 @@ export function RunLayout() {
   const restartSeason = useSeasonStore((state) => state.restartSeason);
   const restartEra = useSeasonStore((state) => state.restartEra);
   const exitRun = useSeasonStore((state) => state.exitRun);
+  const emptyNews = useEmptyNews();
   const navigate = useNavigate();
   const matches = useMatches();
 
@@ -334,9 +343,8 @@ export function RunLayout() {
           : stepsFor(run, place, (leaf?.search as { tab?: SeasonTab } | undefined)?.tab)
       }
       returnTo={returnFor(run, place)}
-      roundPage={
-        "beat" in place && (place.beat.kind === "qualifying" || place.beat.kind === "race")
-      }
+      roundPage={"beat" in place && "round" in place.beat}
+      emptyNews={emptyNews}
       onContinue={() => {
         continueRun();
         toCursor(false);

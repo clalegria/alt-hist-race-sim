@@ -175,7 +175,11 @@ describe("the gate over an advanced era's market", () => {
       const read =
         cursor.kind === "race" || cursor.kind === "qualifying"
           ? cursor.round
-          : { grid: 0, summary: rounds - 1, review: rounds }[cursor.kind];
+          : cursor.kind === "news"
+            ? cursor.round + 1
+            : { grid: 0, testing: 0, summary: rounds - 1, finalMoves: rounds, review: rounds }[
+                cursor.kind
+              ];
       expect(market.racesRun, cursor.kind).toBe(read);
     }
   });

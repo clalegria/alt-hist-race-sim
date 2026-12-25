@@ -47,8 +47,8 @@ Which URL shows what, what a page may read of the run, and how a run is moved an
   `RunBar` draws. The end is always the way on: Continue, or at the run's end its restart.
 - **On a phone the way on is pinned to the screen's foot** (the foot's copy; the bar above
   scrolls away), not a floating button. Anything else pinned there stacks at `bottom-actions`.
-- **A run's progress is `runBarFor`'s `roundsRun` of `rounds`** (a round counts once its
-  race is shown), drawn by `RoundSegments` wherever it shows, never counted by a page.
+- **A run's progress is `runBarFor`'s `stepsDone` of `steps`** (races shown; in an advanced
+  era the market's beats too), drawn by `ProgressSegments`, never counted by a page.
 - **Forward pushes a history entry; a restart replaces it** (the page left belongs to
   results that no longer exist).
 - **Navigation never discards a run.** Only an explicit way out does (*Exit run*,

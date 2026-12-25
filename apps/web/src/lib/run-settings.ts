@@ -225,6 +225,14 @@ export const DEFAULT_RETIREMENT: RunSettings["retirement"] = "random";
 /** The career events an advanced era opens on, and the report's: by adaptability, the author's call. */
 export const DEFAULT_CAREER_EVENTS: RunSettings["careerEvents"] = "adaptability";
 
+/** What an advanced era's settings open on, and Restore defaults puts them back to. */
+export const ADVANCED_SETTINGS: RunSettings = {
+  ...HISTORICAL_SETTINGS,
+  careerEvents: DEFAULT_CAREER_EVENTS,
+  retirement: DEFAULT_RETIREMENT,
+  driverPool: { ...OPENING_DRIVER_POOL, activeOnly: false },
+};
+
 /** Whether a run signs drivers from the pool: kept teams' empty seats, or a reseat that may. */
 export function signsDrivers(settings: RunSettings): boolean {
   return settings.teams !== null || settings.seating?.includeUnemployed === true;
@@ -373,11 +381,19 @@ export function seasonSettings(settings: RunSettings): RunSettings {
 }
 
 /**
- * The settings a screen offers, back on their historical answers: the settings
- * dialog's Restore defaults. A season's screen keeps the era-only answers it
- * does not show, as its form passes them through untouched.
+ * The settings a screen offers, back on their historical answers, or on an
+ * advanced era's opening ones: the settings dialog's Restore defaults. A
+ * season's screen keeps the era-only answers it does not show, as its form
+ * passes them through untouched.
  */
-export function historicalSettings(settings: RunSettings, eraSettings: boolean): RunSettings {
+export function defaultSettings(
+  settings: RunSettings,
+  eraSettings: boolean,
+  advanced = false,
+): RunSettings {
+  if (advanced) {
+    return ADVANCED_SETTINGS;
+  }
   if (eraSettings) {
     return HISTORICAL_SETTINGS;
   }
@@ -570,6 +586,13 @@ export const BREAKDOWNS_LABELS: Readonly<Record<Breakdowns, string>> = {
   fewer: "Fewer",
   none: "None",
 };
+
+/** What the reader is shown for each answer to *Driver career events*, *Retirement* and *Peak timing*. */
+export const CAREER_EVENTS_LABELS: Readonly<
+  Record<NonNullable<RunSettings["careerEvents"]> | "historical", string>
+> = { historical: "Historical", adaptability: "By adaptability", none: "No" };
+export const RETIREMENT_LABELS = { historical: "Historical", random: "Random" } as const;
+export const PEAK_TIMING_LABELS = { historical: "Real", random: "Random" } as const;
 
 /** One line of a run's settings, as `SimulationSettings` draws it. */
 export interface Setting {
@@ -842,12 +865,14 @@ function parseReliability(year: unknown): number | null | undefined {
 }
 
 /**
- * One line per setting that is not historical, in force, in the form's order:
- * Races, Drivers, Cars, Over the years. (*Luck on the day* and the ability
- * are not run settings; `settingsOf` puts them in.)
+ * One line per setting off its default, in force, in the form's order: Races,
+ * Drivers, Cars, Over the years. A default is the historical answer, or an
+ * `advanced` era's opening one (`ADVANCED_SETTINGS`). (*Luck on the day* and
+ * the ability are not run settings; `settingsOf` puts them in.)
  */
-export function whatIfsOf(chosen: RunSettings): readonly Setting[] {
-  const settings = settingsInForce(chosen);
+export function whatIfsOf(chosen: RunSettings, advanced = false): readonly Setting[] {
+  const settings = advanced ? settingsUnderMarket(chosen) : settingsInForce(chosen);
+  const defaults = advanced ? ADVANCED_SETTINGS : HISTORICAL_SETTINGS;
   const lines: Setting[] = [];
   if (settings.points !== null) {
     lines.push({ name: "Points system", value: pointsValues(settings.points) });
@@ -855,11 +880,29 @@ export function whatIfsOf(chosen: RunSettings): readonly Setting[] {
   if (settings.seating !== null) {
     lines.push({ name: "Who drives where", value: ARRANGEMENT_LABELS[settings.seating.kind] });
   }
-  if (signsDrivers(settings) && !samePool(settings.driverPool, OPENING_DRIVER_POOL)) {
-    lines.push({ name: "Drivers who can be signed", value: driverPoolLabel(settings.driverPool) });
+  if ((advanced || signsDrivers(settings)) && !samePool(settings.driverPool, defaults.driverPool)) {
+    lines.push({
+      name: "Drivers who can be signed",
+      value: advanced ? agesLabel(settings.driverPool) : driverPoolLabel(settings.driverPool),
+    });
   }
-  if (settings.careerEvents !== null) {
-    lines.push({ name: "Driver career events", value: "No" });
+  if (settings.careerEvents !== defaults.careerEvents) {
+    lines.push({
+      name: "Driver career events",
+      value: CAREER_EVENTS_LABELS[settings.careerEvents ?? "historical"],
+    });
+  }
+  if (settings.retirement !== defaults.retirement) {
+    lines.push({
+      name: "Retirement",
+      value: RETIREMENT_LABELS[settings.retirement ?? "historical"],
+    });
+  }
+  if (settings.peakTiming !== defaults.peakTiming) {
+    lines.push({
+      name: "Peak timing",
+      value: PEAK_TIMING_LABELS[settings.peakTiming ?? "historical"],
+    });
   }
   if (settings.carPerformance !== null) {
     lines.push({
@@ -883,7 +926,8 @@ export function whatIfsOf(chosen: RunSettings): readonly Setting[] {
     lines.push({ name: "Cars as reliable as", value: String(settings.reliability) });
   }
   if (settings.teams !== null) {
-    lines.push({ name: "Teams", value: teamsLabel(settings) });
+    // The market fills an advanced era's seats, so there the fill says nothing.
+    lines.push({ name: "Teams", value: advanced ? "First season's" : teamsLabel(settings) });
   }
   if (settings.teamNames !== null) {
     lines.push({ name: "Team name changes", value: "No" });
@@ -904,7 +948,11 @@ function teamsLabel(settings: RunSettings): string {
     : "First season's";
 }
 
+function agesLabel(pool: SigningPool): string {
+  return `Ages ${pool.minAge}–${pool.maxAge}`;
+}
+
 /** What the reader is shown for a *Drivers who can be signed* answer. */
 export function driverPoolLabel(pool: SigningPool): string {
-  return `Ages ${pool.minAge}–${pool.maxAge}, ${pool.activeOnly ? "racing that year" : "from any year"}`;
+  return `${agesLabel(pool)}, ${pool.activeOnly ? "racing that year" : "from any year"}`;
 }

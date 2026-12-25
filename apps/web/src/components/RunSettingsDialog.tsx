@@ -3,11 +3,13 @@ import type { RandomnessLevel } from "@alt-hist/engine";
 import { type ReactNode, useId, useState } from "react";
 import { STARTING_RANDOMNESS_LEVEL } from "../lib/preferences.js";
 import {
-  historicalSettings,
+  defaultSettings,
   type RunSettings,
   type RunUnit,
   samePool,
+  sameSettings,
   settingsInForce,
+  settingsUnderMarket,
   signsDrivers,
 } from "../lib/run-settings.js";
 import { tabMemory } from "../lib/tab-memory.js";
@@ -17,6 +19,14 @@ import { DevelopmentSetting } from "./DevelopmentSetting.js";
 import { DriverAbilitySetting } from "./DriverAbilitySetting.js";
 import { DriverPoolSetting } from "./DriverPoolSetting.js";
 import { EnginePerformanceSetting } from "./EnginePerformanceSetting.js";
+import {
+  CareerEventsSetting,
+  EMPTY_NEWS_NAME,
+  type EmptyNewsChoice,
+  EmptyNewsSetting,
+  PeakTimingSetting,
+  RetirementSetting,
+} from "./MarketSettings.js";
 import { PointsSetting } from "./PointsSetting.js";
 import { RandomnessSlider } from "./RandomnessSlider.js";
 import { Tabs, tabIds } from "./Tabs.js";
@@ -51,15 +61,20 @@ export interface RunChoice {
 
 /**
  * What Restore defaults puts a choice back to — the dialog's button and the
- * settings line's link alike: every setting the screen offers historical
- * (`historicalSettings`), the luck on the day the app opens on, and on a
- * season's screen drivers as they were that year.
+ * settings line's link alike: every setting the screen offers on the answer it
+ * opens on (`defaultSettings`), the luck on the day the app opens on, and on a
+ * season's screen drivers as they were that year. Everywhere here `advanced`
+ * is an era with the market, which offers its own settings.
  */
-export function defaultChoice(choice: RunChoice, eraSettings: boolean): RunChoice {
+export function defaultChoice(
+  choice: RunChoice,
+  eraSettings: boolean,
+  advanced = false,
+): RunChoice {
   return {
     randomness: STARTING_RANDOMNESS_LEVEL,
     ratingMode: eraSettings ? choice.ratingMode : DEFAULT_RATING_MODE,
-    settings: historicalSettings(choice.settings, eraSettings),
+    settings: defaultSettings(choice.settings, eraSettings, advanced),
   };
 }
 
@@ -84,7 +99,7 @@ const SETTINGS_TABS: readonly {
     key: "drivers",
     label: "Drivers",
     eraOnly: false,
-    answers: ["ratingMode", "seating", "driverPool", "careerEvents"],
+    answers: ["ratingMode", "seating", "driverPool", "careerEvents", "retirement", "peakTiming"],
   },
   {
     key: "cars",
@@ -110,7 +125,14 @@ const settingsTabs = tabMemory<SettingsTab>(
  * The settings as the screen runs them. A season never runs the era-only
  * answers it passes through, so its kept teams sign nobody.
  */
-function shownSettings(settings: RunSettings, eraSettings: boolean): RunSettings {
+function shownSettings(
+  settings: RunSettings,
+  eraSettings: boolean,
+  advanced: boolean,
+): RunSettings {
+  if (advanced) {
+    return settingsUnderMarket(settings);
+  }
   return settingsInForce(eraSettings ? settings : { ...settings, teams: null });
 }
 
@@ -120,10 +142,14 @@ function shownSettings(settings: RunSettings, eraSettings: boolean): RunSettings
  * from) is no change. A season's era-only answers are its defaults, so they
  * never count.
  */
-export function changedTabs(choice: RunChoice, eraSettings: boolean): ReadonlySet<SettingsTab> {
-  const defaults = defaultChoice(choice, eraSettings);
-  const now = shownSettings(choice.settings, eraSettings);
-  const then = shownSettings(defaults.settings, eraSettings);
+export function changedTabs(
+  choice: RunChoice,
+  eraSettings: boolean,
+  advanced = false,
+): ReadonlySet<SettingsTab> {
+  const defaults = defaultChoice(choice, eraSettings, advanced);
+  const now = shownSettings(choice.settings, eraSettings, advanced);
+  const then = shownSettings(defaults.settings, eraSettings, advanced);
   const differs = (answer: Answer): boolean => {
     switch (answer) {
       case "randomness":
@@ -143,28 +169,35 @@ export function changedTabs(choice: RunChoice, eraSettings: boolean): ReadonlySe
  * the rule between settings are applied here, so adding one is adding a child.
  * Mounted while another tab shows, only `hidden`, so a sub-option opened on it
  * is still open on the way back.
+ *
+ * `disabled` disables every one of them in one native `fieldset`; `live` is a
+ * setting under them it leaves alone.
  */
 export function RunSettingsGroup({
   tab,
   idPrefix,
   shown,
+  disabled = false,
+  live,
   children,
 }: {
   tab: SettingsTab;
   idPrefix: string;
   shown: SettingsTab;
+  disabled?: boolean;
+  live?: ReactNode;
   children: ReactNode;
 }) {
   const ids = tabIds(idPrefix, tab);
   return (
-    <div
-      role="tabpanel"
-      id={ids.panel}
-      aria-labelledby={ids.tab}
-      hidden={tab !== shown}
-      className="divide-border divide-y [&>*]:py-3"
-    >
-      {children}
+    <div role="tabpanel" id={ids.panel} aria-labelledby={ids.tab} hidden={tab !== shown}>
+      <fieldset
+        disabled={disabled}
+        className="divide-border m-0 min-w-0 divide-y border-0 p-0 disabled:text-subtle [&>*]:py-3"
+      >
+        {children}
+      </fieldset>
+      {live === undefined ? null : <div className="border-border border-t py-3">{live}</div>}
     </div>
   );
 }
@@ -179,10 +212,10 @@ export function RunSettingsGroup({
  * on it carries a dot (`changedTabs`).
  *
  * The tabs above, the panels below in a box of their own that scrolls when a
- * panel is taller than the dialog. `disabled` disables the panels in one
- * native `fieldset` — every control inside at once, while still showing what
- * was chosen — and leaves the tabs out of it, so a locked run can still be read
- * tab by tab.
+ * panel is taller than the dialog. `disabled` disables every panel's
+ * settings — while still showing what was chosen — but not the tabs, so a
+ * locked run can still be read tab by tab, nor what Continue does without news
+ * (`emptyNews`), an advanced era's one setting that is never fixed.
  *
  * Controlled, the shown tab included: the dialog holds the draft. Everything
  * the remembered settings hold is passed through, era-only answers included,
@@ -194,6 +227,8 @@ export function RunSettingsForm({
   year,
   unit,
   eraSettings = false,
+  advanced = false,
+  emptyNews,
   tab = "races",
   disabled = false,
   onTabChange,
@@ -206,6 +241,10 @@ export function RunSettingsForm({
   unit: RunUnit;
   /** Whether to offer the era-only settings, and not the season-only one. */
   eraSettings?: boolean;
+  /** Whether to offer an advanced era's, whose market decides who drives where. */
+  advanced?: boolean;
+  /** What Continue does after a race without news; an advanced era's alone. */
+  emptyNews?: EmptyNewsChoice | undefined;
   /** The tab on show. */
   tab?: SettingsTab;
   disabled?: boolean;
@@ -218,10 +257,10 @@ export function RunSettingsForm({
   const set = (changed: Partial<RunSettings>) => {
     onChange?.({ ...choice, settings: { ...settings, ...changed } });
   };
-  const signing = signsDrivers(shownSettings(settings, eraSettings));
+  const signing = advanced || signsDrivers(shownSettings(settings, eraSettings, advanced));
   const idPrefix = useId();
-  const changed = changedTabs(choice, eraSettings);
-  const group = { idPrefix, shown: tab };
+  const changed = changedTabs(choice, eraSettings, advanced);
+  const group = { idPrefix, shown: tab, disabled };
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-3">
@@ -243,32 +282,36 @@ export function RunSettingsForm({
       />
       {/* Out to the body's own padding, so a label that overhangs its control is not clipped. */}
       <div className="-mx-5 min-h-0 flex-1 overflow-y-auto px-5">
-        <fieldset disabled={disabled} className="m-0 min-w-0 border-0 p-0 disabled:text-subtle">
-          <RunSettingsGroup tab="races" {...group}>
-            <RandomnessSlider
-              level={randomness}
-              onChange={(level) => {
-                onChange?.({ ...choice, randomness: level });
+        <RunSettingsGroup
+          tab="races"
+          {...group}
+          {...(emptyNews === undefined ? {} : { live: <EmptyNewsSetting {...emptyNews} /> })}
+        >
+          <RandomnessSlider
+            level={randomness}
+            onChange={(level) => {
+              onChange?.({ ...choice, randomness: level });
+            }}
+          />
+          <PointsSetting
+            points={settings.points}
+            year={year}
+            unit={unit}
+            onChange={(points) => {
+              set({ points });
+            }}
+          />
+        </RunSettingsGroup>
+        <RunSettingsGroup tab="drivers" {...group}>
+          {eraSettings ? null : (
+            <DriverAbilitySetting
+              ratingMode={ratingMode}
+              onChange={(mode) => {
+                onChange?.({ ...choice, ratingMode: mode });
               }}
             />
-            <PointsSetting
-              points={settings.points}
-              year={year}
-              unit={unit}
-              onChange={(points) => {
-                set({ points });
-              }}
-            />
-          </RunSettingsGroup>
-          <RunSettingsGroup tab="drivers" {...group}>
-            {eraSettings ? null : (
-              <DriverAbilitySetting
-                ratingMode={ratingMode}
-                onChange={(mode) => {
-                  onChange?.({ ...choice, ratingMode: mode });
-                }}
-              />
-            )}
+          )}
+          {advanced ? null : (
             <WhoDrivesSetting
               seating={settings.seating}
               unit={unit}
@@ -276,87 +319,109 @@ export function RunSettingsForm({
                 set({ seating });
               }}
             />
-            {signing ? (
-              <DriverPoolSetting
-                pool={settings.driverPool}
-                ratingMode={ratingMode}
-                onChange={(driverPool) => {
-                  set({ driverPool });
+          )}
+          {signing ? (
+            <DriverPoolSetting
+              pool={settings.driverPool}
+              ratingMode={ratingMode}
+              agesOnly={advanced}
+              onChange={(driverPool) => {
+                set({ driverPool });
+              }}
+            />
+          ) : null}
+          {advanced ? (
+            <>
+              <RetirementSetting
+                retirement={settings.retirement}
+                onChange={(retirement) => {
+                  set({ retirement });
                 }}
               />
-            ) : null}
-            {eraSettings ? (
-              <YesNoSetting
-                setting="careerEvents"
-                value={settings.careerEvents}
+              <PeakTimingSetting
+                peakTiming={settings.peakTiming}
+                onChange={(peakTiming) => {
+                  set({ peakTiming });
+                }}
+              />
+              <CareerEventsSetting
+                careerEvents={settings.careerEvents}
                 onChange={(careerEvents) => {
                   set({ careerEvents });
                 }}
               />
-            ) : null}
-          </RunSettingsGroup>
-          <RunSettingsGroup tab="cars" {...group}>
-            <CarPerformanceSetting
-              carPerformance={settings.carPerformance}
-              unit={unit}
-              onChange={(carPerformance) => {
-                set({ carPerformance });
+            </>
+          ) : eraSettings ? (
+            <YesNoSetting
+              setting="careerEvents"
+              value={settings.careerEvents}
+              onChange={(careerEvents) => {
+                set({ careerEvents });
               }}
             />
-            <EnginePerformanceSetting
-              enginePerformance={settings.enginePerformance}
-              unit={unit}
-              onChange={(enginePerformance) => {
-                set({ enginePerformance });
-              }}
-            />
-            <DevelopmentSetting
-              development={settings.development}
-              unit={unit}
-              onChange={(development) => {
-                set({ development });
-              }}
-            />
-            <BreakdownsSetting
-              breakdowns={settings.breakdowns}
-              reliability={settings.reliability}
-              unit={unit}
-              onChange={set}
-            />
-          </RunSettingsGroup>
-          {eraSettings ? (
-            <RunSettingsGroup tab="years" {...group}>
-              <TeamsSetting
-                teams={settings.teams}
-                reseated={settings.seating !== null}
-                onChange={(teams) => {
-                  set({ teams });
-                }}
-              />
-              <YesNoSetting
-                setting="teamNames"
-                value={settings.teamNames}
-                onChange={(teamNames) => {
-                  set({ teamNames });
-                }}
-              />
-              <YesNoSetting
-                setting="liveries"
-                value={settings.liveries}
-                onChange={(liveries) => {
-                  set({ liveries });
-                }}
-              />
-              <YesNoSetting
-                setting="engineSuppliers"
-                value={settings.engineSuppliers}
-                onChange={(engineSuppliers) => {
-                  set({ engineSuppliers });
-                }}
-              />
-            </RunSettingsGroup>
           ) : null}
-        </fieldset>
+        </RunSettingsGroup>
+        <RunSettingsGroup tab="cars" {...group}>
+          <CarPerformanceSetting
+            carPerformance={settings.carPerformance}
+            unit={unit}
+            onChange={(carPerformance) => {
+              set({ carPerformance });
+            }}
+          />
+          <EnginePerformanceSetting
+            enginePerformance={settings.enginePerformance}
+            unit={unit}
+            onChange={(enginePerformance) => {
+              set({ enginePerformance });
+            }}
+          />
+          <DevelopmentSetting
+            development={settings.development}
+            unit={unit}
+            onChange={(development) => {
+              set({ development });
+            }}
+          />
+          <BreakdownsSetting
+            breakdowns={settings.breakdowns}
+            reliability={settings.reliability}
+            unit={unit}
+            onChange={set}
+          />
+        </RunSettingsGroup>
+        {eraSettings ? (
+          <RunSettingsGroup tab="years" {...group}>
+            <TeamsSetting
+              teams={settings.teams}
+              filled={advanced || settings.seating !== null}
+              onChange={(teams) => {
+                set({ teams });
+              }}
+            />
+            <YesNoSetting
+              setting="teamNames"
+              value={settings.teamNames}
+              onChange={(teamNames) => {
+                set({ teamNames });
+              }}
+            />
+            <YesNoSetting
+              setting="liveries"
+              value={settings.liveries}
+              onChange={(liveries) => {
+                set({ liveries });
+              }}
+            />
+            <YesNoSetting
+              setting="engineSuppliers"
+              value={settings.engineSuppliers}
+              onChange={(engineSuppliers) => {
+                set({ engineSuppliers });
+              }}
+            />
+          </RunSettingsGroup>
+        ) : null}
       </div>
     </div>
   );
@@ -376,6 +441,8 @@ export function RunSettingsFields({
   year: number;
   unit: RunUnit;
   eraSettings?: boolean;
+  advanced?: boolean;
+  emptyNews?: EmptyNewsChoice | undefined;
   tab?: SettingsTab;
   /** Why the settings cannot be changed, or null when they can. */
   lock: string | null;
@@ -386,7 +453,11 @@ export function RunSettingsFields({
     <>
       {lock === null ? null : (
         <Notice title="Read only" className="shrink-0">
-          <p className="text-muted-foreground text-xs">{lock}</p>
+          <p className="text-muted-foreground text-xs">
+            {form.emptyNews === undefined
+              ? lock
+              : `${lock} Only ${EMPTY_NEWS_NAME}, under Races, can still change.`}
+          </p>
         </Notice>
       )}
       <RunSettingsForm {...form} disabled={lock !== null} />
@@ -405,7 +476,8 @@ export function RunSettingsFields({
  * draft, back to the historical answers and the starting randomness.
  *
  * **`lock` makes it read-only** (`RunSettingsFields`), with Close in place of
- * Cancel and Done.
+ * Cancel and Done. What Continue does without news (`emptyNews`) stays live:
+ * it changes at once then, and with the rest of the draft otherwise.
  */
 export function RunSettingsDialog({
   open,
@@ -420,6 +492,8 @@ export function RunSettingsDialog({
   year: number;
   unit: RunUnit;
   eraSettings?: boolean;
+  advanced?: boolean;
+  emptyNews?: EmptyNewsChoice | undefined;
   /** Why the settings cannot be changed, or null when they can. */
   lock?: string | null;
   onCommit?: (choice: RunChoice) => void;
@@ -449,6 +523,8 @@ function DraftForm({
   year,
   unit,
   eraSettings = false,
+  advanced = false,
+  emptyNews,
   lock,
   onDone,
 }: {
@@ -456,26 +532,31 @@ function DraftForm({
   year: number;
   unit: RunUnit;
   eraSettings?: boolean;
+  advanced?: boolean;
+  emptyNews?: EmptyNewsChoice | undefined;
   lock: string | null;
   onDone: (choice: RunChoice) => void;
 }) {
   const [draft, setDraft] = useState<RunChoice>(choice);
+  const [stop, setStop] = useState(emptyNews?.stop ?? false);
   // Opens on the tab last left on, unless a season's dialog would be handed
-  // the era's own tab, which it does not have.
+  // the era's own tab, which it does not have. Locked, it opens on the one
+  // setting that is not.
   const [tab, setTab] = useState<SettingsTab>(() => {
+    if (lock !== null && emptyNews !== undefined) {
+      return "races";
+    }
     const last = settingsTabs.last();
     return eraSettings || !SETTINGS_TABS.some((one) => one.key === last && one.eraOnly)
       ? last
       : "races";
   });
-  const defaults = defaultChoice(draft, eraSettings);
-  // A reset answer is null and a kept one the draft's own object, so `===` is enough.
+  const defaults = defaultChoice(draft, eraSettings, advanced);
   const atDefaults =
+    !stop &&
     draft.randomness === defaults.randomness &&
     draft.ratingMode === defaults.ratingMode &&
-    Object.entries(defaults.settings).every(
-      ([key, value]) => draft.settings[key as keyof RunSettings] === value,
-    );
+    sameSettings(draft.settings, defaults.settings);
   return (
     <>
       <DialogHeader>
@@ -493,6 +574,20 @@ function DraftForm({
           year={year}
           unit={unit}
           eraSettings={eraSettings}
+          advanced={advanced}
+          emptyNews={
+            emptyNews === undefined
+              ? undefined
+              : {
+                  stop,
+                  onChange: (picked) => {
+                    setStop(picked);
+                    if (lock !== null) {
+                      emptyNews.onChange?.(picked);
+                    }
+                  },
+                }
+          }
           lock={lock}
           tab={tab}
           onTabChange={(picked) => {
@@ -508,10 +603,15 @@ function DraftForm({
             <Button
               variant="ghost"
               className="mr-auto"
-              title="Back to real history and the default luck"
+              title={
+                advanced
+                  ? "Back to the default settings"
+                  : "Back to real history and the default luck"
+              }
               disabled={atDefaults}
               onClick={() => {
                 setDraft(defaults);
+                setStop(false);
               }}
             >
               Restore defaults
@@ -521,6 +621,9 @@ function DraftForm({
             </DialogClose>
             <Button
               onClick={() => {
+                if (emptyNews !== undefined && stop !== emptyNews.stop) {
+                  emptyNews.onChange?.(stop);
+                }
                 onDone(draft);
               }}
             >

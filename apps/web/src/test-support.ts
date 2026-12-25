@@ -30,9 +30,14 @@ import { CANVAS_HEIGHT, CANVAS_WIDTH } from "./lib/car-drawings.js";
 import { driverName } from "./lib/names.js";
 import { STARTING_RANDOMNESS_LEVEL } from "./lib/preferences.js";
 import { type RevealedWorld, revealYear } from "./lib/reveal.js";
-import { HISTORICAL_SETTINGS, type RunSettings, type RunUnit } from "./lib/run-settings.js";
-import type { View } from "./lib/timeline.js";
-import { createWorld, type World } from "./store/season.js";
+import {
+  ADVANCED_SETTINGS,
+  HISTORICAL_SETTINGS,
+  type RunSettings,
+  type RunUnit,
+} from "./lib/run-settings.js";
+import type { Beat, View } from "./lib/timeline.js";
+import { createWorld, ERA_RATING_MODE, type Run, type World } from "./store/season.js";
 
 /**
  * The year most fixtures here are built from — the earliest authored one, not a
@@ -98,6 +103,42 @@ export function settingsPanel(html: string, tab: SettingsTab): string {
 
 export function seededWorld(seed = 3, mode?: RatingMode, year = YEAR): World {
   return mode === undefined ? createWorld(seed, year) : createWorld(seed, year, mode);
+}
+
+/** The first season of an advanced era, whose market always gives some race news. */
+export function advancedWorld(
+  seed = 3,
+  year = YEAR,
+  settings: RunSettings = ADVANCED_SETTINGS,
+): World {
+  return createWorld(
+    seed,
+    year,
+    ERA_RATING_MODE,
+    null,
+    null,
+    STARTING_RANDOMNESS_LEVEL,
+    null,
+    settings,
+    { advanced: true },
+  );
+}
+
+/** An era in its first year, `world`, with the reader at `cursor`. */
+export function eraAt(world: World, cursor: Beat): Run {
+  return { kind: "era", run: { startYear: world.year, seasons: [] }, world, cursor };
+}
+
+/** Every beat of an advanced era's year of `rounds` rounds, grid to review. */
+export function advancedBeats(rounds: number): Beat[] {
+  const beats: Beat[] = [{ kind: "grid" }, { kind: "testing" }];
+  for (let round = 0; round < rounds; round += 1) {
+    beats.push({ kind: "qualifying", round }, { kind: "race", round });
+    if (round + 1 < rounds) {
+      beats.push({ kind: "news", round });
+    }
+  }
+  return [...beats, { kind: "summary" }, { kind: "finalMoves" }, { kind: "review" }];
 }
 
 /**

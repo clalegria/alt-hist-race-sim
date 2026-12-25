@@ -4,6 +4,7 @@
  */
 
 import { describe, expect, it } from "vitest";
+import { advancedBeats } from "../test-support.js";
 import {
   advance,
   type Beat,
@@ -87,6 +88,49 @@ describe("Continue's walk through a season", () => {
 
   it("keeps the summary where it is within one season", () => {
     expect(advance({ kind: "summary" }, 7)).toEqual({ kind: "summary" });
+  });
+});
+
+describe("Continue's walk through an advanced era's season", () => {
+  const next = (beat: Beat, stops: readonly boolean[]) =>
+    nextBeat(beat, stops.length, true, true, stops);
+  /** Every beat Continue shows from the grid to the review. */
+  const walked = (stops: readonly boolean[]): Beat[] => {
+    const beats: Beat[] = [{ kind: "grid" }];
+    while (beats.at(-1)?.kind !== "review") {
+      const beat = next(beats.at(-1) as Beat, stops);
+      if (beat === null || beats.length > stops.length * 3 + 10) {
+        throw new Error("the walk does not end");
+      }
+      beats.push(beat);
+    }
+    return beats;
+  };
+
+  for (const rounds of COUNTS) {
+    it(`shows the test, every race's news and the final moves over ${rounds} rounds`, () => {
+      expect(walked(new Array(rounds).fill(true))).toEqual(advancedBeats(rounds));
+    });
+
+    it(`passes the news of a round it is told not to stop at, over ${rounds} rounds`, () => {
+      const stops = Array.from({ length: rounds }, (_, round) => round % 2 === 0);
+      expect(walked(stops)).toEqual(
+        advancedBeats(rounds).filter((beat) => beat.kind !== "news" || stops[beat.round]),
+      );
+    });
+
+    it(`puts every beat of ${rounds} rounds in order, the news passed by too`, () => {
+      const places = advancedBeats(rounds).map((beat): Place => ({ year: 1984, beat }));
+      places.forEach((cursor, i) => {
+        places.forEach((place, j) => {
+          expect(isReached(cursor, place), `cursor ${i}, place ${j}`).toBe(j <= i);
+        });
+      });
+    });
+  }
+
+  it("leads from the last review's end nowhere", () => {
+    expect(nextBeat({ kind: "review" }, 3, true, false, [true, true, true])).toBeNull();
   });
 });
 

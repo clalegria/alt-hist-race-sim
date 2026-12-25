@@ -12,7 +12,7 @@ import { useId, useMemo, useState } from "react";
 import { count } from "../lib/format.js";
 import { keptNotes } from "../lib/kept.js";
 import { driverCountry, driverName } from "../lib/names.js";
-import { qualifyingOf, type RevealedWorld } from "../lib/reveal.js";
+import { qualifyingOf, type RaceNews, type RevealedWorld } from "../lib/reveal.js";
 import { driverPoolOf, seatingArrangement } from "../lib/run-settings.js";
 import type { SeasonTab, SeasonTabLink } from "../lib/season-tabs.js";
 import { enteredSeason, historicalEngineRatings, seasonSeed } from "../lib/seasons.js";
@@ -28,6 +28,8 @@ import { EntryNames, useEntryName, useTeamCountry } from "./EntryNames.js";
 import { GridStage } from "./GridStage.js";
 import { HomeAdvantage } from "./HomeAdvantage.js";
 import { Liveries } from "./Liveries.js";
+import { MarketNews } from "./MarketNews.js";
+import type { EmptyNewsChoice } from "./MarketSettings.js";
 import { PageHeading } from "./PageHeading.js";
 import { QualifyingResults } from "./QualifyingResults.js";
 import { RaceClassification } from "./RaceClassification.js";
@@ -37,6 +39,7 @@ import { SeasonOverview } from "./SeasonOverview.js";
 import { SeasonSwitcher } from "./SeasonSwitcher.js";
 import { SessionHeader } from "./SessionNav.js";
 import { Tabs, tabIds } from "./Tabs.js";
+import { TestingPage } from "./TestingPage.js";
 import { TitleBanner } from "./TitleBanner.js";
 import { Card, CardBand } from "./ui/card.js";
 import type { GridEdit } from "./useGridDraft.js";
@@ -250,7 +253,10 @@ interface SeasonViewProps {
    * nothing is clicked.
    */
   readonly onYearChange?: (year: number) => void;
-  /** The same, for the grid editor: it draws without one, it just cannot apply. */
+  /**
+   * The same, for the grid editor: it draws without one, it just cannot apply.
+   * An advanced era's grid has no editor: the market signs it.
+   */
   readonly onGridChange?: (edit: GridEdit) => void;
   /**
    * Why the run settings can no longer be changed from this grid
@@ -260,6 +266,8 @@ interface SeasonViewProps {
   readonly settingsLock?: string | null;
   /** Changes the run settings, while `settingsLock` is null. Absent in tests. */
   readonly onSettingsChange?: (choice: RunChoice) => void;
+  /** On an advanced era's grid, what Continue does after a race without news. */
+  readonly emptyNews?: EmptyNewsChoice;
   /**
    * On an era's first grid, why it cannot go back to the era's setup page, or
    * null while it can (`backToSetupLock`). Absent anywhere else, and the button
@@ -293,6 +301,8 @@ interface SeasonViewProps {
   readonly pagesOf?: (round: number) => RoundPages;
   /** On a session's page, the links around it. Absent in a test without a router. */
   readonly sessionNav?: SessionNav | null;
+  /** On the news after a race and the final moves, what they tell (`newsAfter`). */
+  readonly news?: RaceNews | null;
 }
 
 /**
@@ -310,6 +320,7 @@ function SeasonBody({
   onGridEditingChange,
   settingsLock = null,
   onSettingsChange,
+  emptyNews,
   backToSetupLock,
   onBackToSetup,
   previousLineup = null,
@@ -318,7 +329,10 @@ function SeasonBody({
   tabs,
   pagesOf,
   sessionNav,
+  news = null,
 }: SeasonViewProps) {
+  // The market is the mode: only an advanced era's world has one.
+  const advanced = world.market !== null;
   // Whether the grid editor is open. The page is told too — it puts the way
   // forward away — but the year switcher below is drawn from this copy, so the
   // state has to be readable here rather than only raised.
@@ -353,6 +367,8 @@ function SeasonBody({
           year={world.year}
           unit={inEra ? "era" : "season"}
           eraSettings={inEra}
+          advanced={advanced}
+          emptyNews={emptyNews}
           lock={editingGrid && settingsLock === null ? EDITING_LOCK : settingsLock}
           {...(onSettingsChange === undefined ? {} : { onCommit: onSettingsChange })}
           extra={
@@ -385,6 +401,7 @@ function SeasonBody({
           arrangement={seatingArrangement(world.settings)}
           previousLineup={previousLineup}
           pool={driverPoolOf(world.settings, world.careers)}
+          editable={!advanced}
           {...(onGridChange === undefined ? {} : { onApply: onGridChange })}
           onEditingChange={(editing) => {
             setEditingGrid(editing);
@@ -407,14 +424,31 @@ function SeasonBody({
     );
   }
 
+  if (view.kind === "testing") {
+    return world.preseason === null ? null : (
+      <TestingPage year={world.year} rounds={world.season.rounds} test={world.preseason} />
+    );
+  }
+
+  if (view.kind === "finalMoves") {
+    return news === null ? null : (
+      <div className="flex flex-col gap-6">
+        <header>
+          <PageHeading title="Final moves" sub={`After the ${world.year} season`} />
+        </header>
+        <MarketNews year={world.year} news={news} />
+      </div>
+    );
+  }
+
   const calendar = seasonSeed(world.year).calendar;
-  const header = (weather: RaceWeather) => (
+  const header = (weather?: RaceWeather) => (
     <SessionHeader
       session={view.kind}
       round={view.round}
       rounds={world.season.rounds}
       race={calendar[view.round]}
-      weather={weather}
+      {...(weather === undefined ? {} : { weather })}
       {...(sessionNav === undefined || sessionNav === null ? {} : { nav: sessionNav })}
     />
   );
@@ -443,6 +477,15 @@ function SeasonBody({
       <>
         {header(race.weather)}
         <RaceStage world={world} view={view} race={race} />
+      </>
+    );
+  }
+
+  if (view.kind === "news" && news !== null) {
+    return (
+      <>
+        {header()}
+        <MarketNews year={world.year} news={news} />
       </>
     );
   }

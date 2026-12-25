@@ -421,10 +421,13 @@ function eraLead(seasons: readonly SeasonChampions[], inProgress: RevealedWorld 
 export function EraChampions({
   run,
   inProgress = null,
+  advanced = false,
   seasonLink,
 }: {
   run: DecidedEra;
   inProgress?: RevealedWorld | null;
+  /** Whether it is an advanced era, whose settings have defaults of their own. */
+  advanced?: boolean;
   /** A year's season page, for the roll of honour's panels. Absent in a test without a router. */
   seasonLink?: ((year: number) => RunLink) | undefined;
 }) {
@@ -474,7 +477,8 @@ export function EraChampions({
       */}
       {first === null ? null : (
         <SimulationSettings
-          settings={settingsOf(first)}
+          settings={settingsOf(first, advanced)}
+          scenario={!advanced}
           className="text-muted-foreground pt-2 text-xs"
         />
       )}

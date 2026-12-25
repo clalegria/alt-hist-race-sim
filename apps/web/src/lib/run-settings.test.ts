@@ -18,18 +18,19 @@ import {
 import { createRng, deriveSeed } from "@alt-hist/engine";
 import { describe, expect, it } from "vitest";
 import {
+  ADVANCED_SETTINGS,
   ARRANGEMENT_LABELS,
   BREAKDOWNS_LABELS,
   CAR_PERFORMANCE_STREAM,
   CAR_VARIATION_BASES,
   CAR_VARIATION_SPREADS,
   DEVELOPMENT_STREAM,
+  defaultSettings,
   driverPoolOf,
   ENGINE_PERFORMANCE_STREAM,
   emptySeatRules,
   enginesWalkFromLastYear,
   HISTORICAL_SETTINGS,
-  historicalSettings,
   OPENING_DRIVER_POOL,
   OPENING_TEAMS,
   parseRunSettings,
@@ -425,11 +426,17 @@ describe("restoring the defaults", () => {
   } as const;
 
   it("puts every setting an era offers back on its historical answer", () => {
-    expect(historicalSettings(whatIfs, true)).toEqual(HISTORICAL_SETTINGS);
+    expect(defaultSettings(whatIfs, true)).toEqual(HISTORICAL_SETTINGS);
+  });
+
+  it("puts an advanced era's back on its own opening answers", () => {
+    expect(defaultSettings(whatIfs, true, true)).toEqual(ADVANCED_SETTINGS);
+    // Whose market keeps every one of them in force.
+    expect(settingsUnderMarket(ADVANCED_SETTINGS)).toEqual(ADVANCED_SETTINGS);
   });
 
   it("keeps the era-only answers a season's screen does not show, and the pool they sign from", () => {
-    expect(historicalSettings(whatIfs, false)).toEqual({
+    expect(defaultSettings(whatIfs, false)).toEqual({
       ...HISTORICAL_SETTINGS,
       careerEvents: "none",
       teamNames: "first",
@@ -440,7 +447,7 @@ describe("restoring the defaults", () => {
       teams: OPENING_TEAMS,
       driverPool: whatIfs.driverPool,
     });
-    expect(historicalSettings({ ...whatIfs, teams: null }, false).driverPool).toEqual(
+    expect(defaultSettings({ ...whatIfs, teams: null }, false).driverPool).toEqual(
       OPENING_DRIVER_POOL,
     );
   });
@@ -574,6 +581,21 @@ describe("the engines and trends a run races", () => {
 describe("the what-ifs a run states", () => {
   it("states nothing for a historical run", () => {
     expect(whatIfsOf(HISTORICAL_SETTINGS)).toEqual([]);
+  });
+
+  it("states an advanced era's settings only off its own defaults, each once", () => {
+    expect(whatIfsOf(ADVANCED_SETTINGS, true)).toEqual([]);
+    const names = whatIfsOf(HISTORICAL_SETTINGS, true).map(({ name }) => name);
+    expect(names).toEqual(["Driver career events", "Retirement"]);
+    const pool = {
+      ...ADVANCED_SETTINGS.driverPool,
+      minAge: ADVANCED_SETTINGS.driverPool.minAge + 1,
+    };
+    expect(
+      whatIfsOf({ ...ADVANCED_SETTINGS, peakTiming: "random", driverPool: pool }, true).map(
+        ({ name }) => name,
+      ),
+    ).toEqual(["Drivers who can be signed", "Peak timing"]);
   });
 
   it("names a fixed points table by its values", () => {

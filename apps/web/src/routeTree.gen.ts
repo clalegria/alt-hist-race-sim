@@ -12,15 +12,19 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as AboutRouteImport } from './routes/about'
 import { Route as RunRouteImport } from './routes/run'
+import { Route as AdvancedEraNewRouteImport } from './routes/advanced-era/new'
 import { Route as EraNewRouteImport } from './routes/era/new'
 import { Route as RunIndexRouteImport } from './routes/run/index'
 import { Route as RunDriversRouteImport } from './routes/run/drivers'
 import { Route as RunTeamsRouteImport } from './routes/run/teams'
 import { Route as SeasonNewRouteImport } from './routes/season/new'
 import { Route as RunYearIndexRouteImport } from './routes/run/$year/index'
+import { Route as RunYearFinalMovesRouteImport } from './routes/run/$year/final-moves'
 import { Route as RunYearGridRouteImport } from './routes/run/$year/grid'
+import { Route as RunYearTestingRouteImport } from './routes/run/$year/testing'
 import { Route as RunDriverDriverIdRouteImport } from './routes/run/driver/$driverId'
 import { Route as RunTeamTeamIdRouteImport } from './routes/run/team/$teamId'
+import { Route as RunYearRoundRoundNewsRouteImport } from './routes/run/$year/round/$round/news'
 import { Route as RunYearRoundRoundQualifyingRouteImport } from './routes/run/$year/round/$round/qualifying'
 import { Route as RunYearRoundRoundRaceRouteImport } from './routes/run/$year/round/$round/race'
 
@@ -37,6 +41,11 @@ const AboutRoute = AboutRouteImport.update({
 const RunRoute = RunRouteImport.update({
   id: '/run',
   path: '/run',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AdvancedEraNewRoute = AdvancedEraNewRouteImport.update({
+  id: '/advanced-era/new',
+  path: '/advanced-era/new',
   getParentRoute: () => rootRouteImport,
 } as any)
 const EraNewRoute = EraNewRouteImport.update({
@@ -69,9 +78,19 @@ const RunYearIndexRoute = RunYearIndexRouteImport.update({
   path: '/$year/',
   getParentRoute: () => RunRoute,
 } as any)
+const RunYearFinalMovesRoute = RunYearFinalMovesRouteImport.update({
+  id: '/$year/final-moves',
+  path: '/$year/final-moves',
+  getParentRoute: () => RunRoute,
+} as any)
 const RunYearGridRoute = RunYearGridRouteImport.update({
   id: '/$year/grid',
   path: '/$year/grid',
+  getParentRoute: () => RunRoute,
+} as any)
+const RunYearTestingRoute = RunYearTestingRouteImport.update({
+  id: '/$year/testing',
+  path: '/$year/testing',
   getParentRoute: () => RunRoute,
 } as any)
 const RunDriverDriverIdRoute = RunDriverDriverIdRouteImport.update({
@@ -82,6 +101,11 @@ const RunDriverDriverIdRoute = RunDriverDriverIdRouteImport.update({
 const RunTeamTeamIdRoute = RunTeamTeamIdRouteImport.update({
   id: '/team/$teamId',
   path: '/team/$teamId',
+  getParentRoute: () => RunRoute,
+} as any)
+const RunYearRoundRoundNewsRoute = RunYearRoundRoundNewsRouteImport.update({
+  id: '/$year/round/$round/news',
+  path: '/$year/round/$round/news',
   getParentRoute: () => RunRoute,
 } as any)
 const RunYearRoundRoundQualifyingRoute =
@@ -100,30 +124,38 @@ export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/about': typeof AboutRoute
   '/run': typeof RunRouteWithChildren
+  '/advanced-era/new': typeof AdvancedEraNewRoute
   '/era/new': typeof EraNewRoute
   '/run/drivers': typeof RunDriversRoute
   '/run/teams': typeof RunTeamsRoute
   '/season/new': typeof SeasonNewRoute
   '/run/': typeof RunIndexRoute
+  '/run/$year/final-moves': typeof RunYearFinalMovesRoute
   '/run/$year/grid': typeof RunYearGridRoute
+  '/run/$year/testing': typeof RunYearTestingRoute
   '/run/driver/$driverId': typeof RunDriverDriverIdRoute
   '/run/team/$teamId': typeof RunTeamTeamIdRoute
   '/run/$year/': typeof RunYearIndexRoute
+  '/run/$year/round/$round/news': typeof RunYearRoundRoundNewsRoute
   '/run/$year/round/$round/qualifying': typeof RunYearRoundRoundQualifyingRoute
   '/run/$year/round/$round/race': typeof RunYearRoundRoundRaceRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/about': typeof AboutRoute
+  '/advanced-era/new': typeof AdvancedEraNewRoute
   '/era/new': typeof EraNewRoute
   '/run/drivers': typeof RunDriversRoute
   '/run/teams': typeof RunTeamsRoute
   '/season/new': typeof SeasonNewRoute
   '/run': typeof RunIndexRoute
+  '/run/$year/final-moves': typeof RunYearFinalMovesRoute
   '/run/$year/grid': typeof RunYearGridRoute
+  '/run/$year/testing': typeof RunYearTestingRoute
   '/run/driver/$driverId': typeof RunDriverDriverIdRoute
   '/run/team/$teamId': typeof RunTeamTeamIdRoute
   '/run/$year': typeof RunYearIndexRoute
+  '/run/$year/round/$round/news': typeof RunYearRoundRoundNewsRoute
   '/run/$year/round/$round/qualifying': typeof RunYearRoundRoundQualifyingRoute
   '/run/$year/round/$round/race': typeof RunYearRoundRoundRaceRoute
 }
@@ -132,15 +164,19 @@ export interface FileRoutesById {
   '/': typeof IndexRoute
   '/about': typeof AboutRoute
   '/run': typeof RunRouteWithChildren
+  '/advanced-era/new': typeof AdvancedEraNewRoute
   '/era/new': typeof EraNewRoute
   '/run/drivers': typeof RunDriversRoute
   '/run/teams': typeof RunTeamsRoute
   '/season/new': typeof SeasonNewRoute
   '/run/': typeof RunIndexRoute
+  '/run/$year/final-moves': typeof RunYearFinalMovesRoute
   '/run/$year/grid': typeof RunYearGridRoute
+  '/run/$year/testing': typeof RunYearTestingRoute
   '/run/driver/$driverId': typeof RunDriverDriverIdRoute
   '/run/team/$teamId': typeof RunTeamTeamIdRoute
   '/run/$year/': typeof RunYearIndexRoute
+  '/run/$year/round/$round/news': typeof RunYearRoundRoundNewsRoute
   '/run/$year/round/$round/qualifying': typeof RunYearRoundRoundQualifyingRoute
   '/run/$year/round/$round/race': typeof RunYearRoundRoundRaceRoute
 }
@@ -150,30 +186,38 @@ export interface FileRouteTypes {
     | '/'
     | '/about'
     | '/run'
+    | '/advanced-era/new'
     | '/era/new'
     | '/run/drivers'
     | '/run/teams'
     | '/season/new'
     | '/run/'
+    | '/run/$year/final-moves'
     | '/run/$year/grid'
+    | '/run/$year/testing'
     | '/run/driver/$driverId'
     | '/run/team/$teamId'
     | '/run/$year/'
+    | '/run/$year/round/$round/news'
     | '/run/$year/round/$round/qualifying'
     | '/run/$year/round/$round/race'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
     | '/about'
+    | '/advanced-era/new'
     | '/era/new'
     | '/run/drivers'
     | '/run/teams'
     | '/season/new'
     | '/run'
+    | '/run/$year/final-moves'
     | '/run/$year/grid'
+    | '/run/$year/testing'
     | '/run/driver/$driverId'
     | '/run/team/$teamId'
     | '/run/$year'
+    | '/run/$year/round/$round/news'
     | '/run/$year/round/$round/qualifying'
     | '/run/$year/round/$round/race'
   id:
@@ -181,15 +225,19 @@ export interface FileRouteTypes {
     | '/'
     | '/about'
     | '/run'
+    | '/advanced-era/new'
     | '/era/new'
     | '/run/drivers'
     | '/run/teams'
     | '/season/new'
     | '/run/'
+    | '/run/$year/final-moves'
     | '/run/$year/grid'
+    | '/run/$year/testing'
     | '/run/driver/$driverId'
     | '/run/team/$teamId'
     | '/run/$year/'
+    | '/run/$year/round/$round/news'
     | '/run/$year/round/$round/qualifying'
     | '/run/$year/round/$round/race'
   fileRoutesById: FileRoutesById
@@ -198,6 +246,7 @@ export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AboutRoute: typeof AboutRoute
   RunRoute: typeof RunRouteWithChildren
+  AdvancedEraNewRoute: typeof AdvancedEraNewRoute
   EraNewRoute: typeof EraNewRoute
   SeasonNewRoute: typeof SeasonNewRoute
 }
@@ -223,6 +272,13 @@ declare module '@tanstack/react-router' {
       path: '/run'
       fullPath: '/run'
       preLoaderRoute: typeof RunRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/advanced-era/new': {
+      id: '/advanced-era/new'
+      path: '/advanced-era/new'
+      fullPath: '/advanced-era/new'
+      preLoaderRoute: typeof AdvancedEraNewRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/era/new': {
@@ -267,11 +323,25 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof RunYearIndexRouteImport
       parentRoute: typeof RunRoute
     }
+    '/run/$year/final-moves': {
+      id: '/run/$year/final-moves'
+      path: '/$year/final-moves'
+      fullPath: '/run/$year/final-moves'
+      preLoaderRoute: typeof RunYearFinalMovesRouteImport
+      parentRoute: typeof RunRoute
+    }
     '/run/$year/grid': {
       id: '/run/$year/grid'
       path: '/$year/grid'
       fullPath: '/run/$year/grid'
       preLoaderRoute: typeof RunYearGridRouteImport
+      parentRoute: typeof RunRoute
+    }
+    '/run/$year/testing': {
+      id: '/run/$year/testing'
+      path: '/$year/testing'
+      fullPath: '/run/$year/testing'
+      preLoaderRoute: typeof RunYearTestingRouteImport
       parentRoute: typeof RunRoute
     }
     '/run/driver/$driverId': {
@@ -286,6 +356,13 @@ declare module '@tanstack/react-router' {
       path: '/team/$teamId'
       fullPath: '/run/team/$teamId'
       preLoaderRoute: typeof RunTeamTeamIdRouteImport
+      parentRoute: typeof RunRoute
+    }
+    '/run/$year/round/$round/news': {
+      id: '/run/$year/round/$round/news'
+      path: '/$year/round/$round/news'
+      fullPath: '/run/$year/round/$round/news'
+      preLoaderRoute: typeof RunYearRoundRoundNewsRouteImport
       parentRoute: typeof RunRoute
     }
     '/run/$year/round/$round/qualifying': {
@@ -309,10 +386,13 @@ interface RunRouteChildren {
   RunDriversRoute: typeof RunDriversRoute
   RunTeamsRoute: typeof RunTeamsRoute
   RunIndexRoute: typeof RunIndexRoute
+  RunYearFinalMovesRoute: typeof RunYearFinalMovesRoute
   RunYearGridRoute: typeof RunYearGridRoute
+  RunYearTestingRoute: typeof RunYearTestingRoute
   RunDriverDriverIdRoute: typeof RunDriverDriverIdRoute
   RunTeamTeamIdRoute: typeof RunTeamTeamIdRoute
   RunYearIndexRoute: typeof RunYearIndexRoute
+  RunYearRoundRoundNewsRoute: typeof RunYearRoundRoundNewsRoute
   RunYearRoundRoundQualifyingRoute: typeof RunYearRoundRoundQualifyingRoute
   RunYearRoundRoundRaceRoute: typeof RunYearRoundRoundRaceRoute
 }
@@ -321,10 +401,13 @@ const RunRouteChildren: RunRouteChildren = {
   RunDriversRoute: RunDriversRoute,
   RunTeamsRoute: RunTeamsRoute,
   RunIndexRoute: RunIndexRoute,
+  RunYearFinalMovesRoute: RunYearFinalMovesRoute,
   RunYearGridRoute: RunYearGridRoute,
+  RunYearTestingRoute: RunYearTestingRoute,
   RunDriverDriverIdRoute: RunDriverDriverIdRoute,
   RunTeamTeamIdRoute: RunTeamTeamIdRoute,
   RunYearIndexRoute: RunYearIndexRoute,
+  RunYearRoundRoundNewsRoute: RunYearRoundRoundNewsRoute,
   RunYearRoundRoundQualifyingRoute: RunYearRoundRoundQualifyingRoute,
   RunYearRoundRoundRaceRoute: RunYearRoundRoundRaceRoute,
 }
@@ -335,6 +418,7 @@ const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AboutRoute: AboutRoute,
   RunRoute: RunRouteWithChildren,
+  AdvancedEraNewRoute: AdvancedEraNewRoute,
   EraNewRoute: EraNewRoute,
   SeasonNewRoute: SeasonNewRoute,
 }

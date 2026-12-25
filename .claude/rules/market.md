@@ -25,8 +25,8 @@ The advanced era's market on each `World`; how a season's seats are signed is
   `signGrid`, then `seasonMarket` read after each race (`MarketTick`). Assemble once.
 - **The year after is seated by contract** (`contractedLineup`, in `baselineSeason`); an
   unsigned seat races a car short, never history's grid.
-- **Next season's teams and car counts** are its season file's, or under *Teams: The first
-  season's teams* the first year's (`nextSeasonTeams`), whose fill rule never applies here.
+- **Next season's teams and car counts** are its season file's (past the last, that one's), or
+  under *Teams: The first season's teams* the first year's (`nextSeasonTeams`), whose fill rule never applies here.
   **A team missing from them folds** (`seasonFolds`, `foldRng`, before the market): it signs as
   usual until it announces, then its next-season contracts are released. **One with fewer cars
   or more** (`seasonCarCuts`, `seasonExtraCars`) signs for this season's (`carsEntered`) until it

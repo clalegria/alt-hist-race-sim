@@ -221,14 +221,14 @@ describe("the end-of-season market", () => {
 
   it("reads the market after every race but the last, and stores what those turns signed", () => {
     for (const world of years) {
-      if (world.reputations === null || nextEraYear(world.year) === null) {
-        continue;
+      if (world.reputations === null) {
+        throw new Error("expected an advanced era's reputations");
       }
       const { turns, market } = yearMarket(
         marketInputsOf({ ...world, reputations: world.reputations }),
       );
       const rounds = world.season.races.length;
-      expect(turns?.ticks.map((tick) => tick.afterRace)).toEqual(
+      expect(turns.ticks.map((tick) => tick.afterRace)).toEqual(
         Array.from({ length: rounds - 1 }, (_, index) => index + 1),
       );
       expect(market).toEqual(world.market);
@@ -249,7 +249,7 @@ describe("the end-of-season market", () => {
           throw new Error("expected an advanced era's reputations");
         }
         const expected = new Map(
-          marketInputsOf({ ...world, reputations }).nextTeams?.map((t) => [t.teamId, t.engineId]),
+          marketInputsOf({ ...world, reputations }).nextTeams.map((t) => [t.teamId, t.engineId]),
         );
         world = nextEraWorld(world, year);
         expect(world.field.length).toBeGreaterThan(0);
@@ -312,20 +312,41 @@ describe("next season's grid", () => {
     }),
   );
 
-  it("exists only in an advanced era with a season to follow", () => {
+  it("exists only in an advanced era", () => {
     expect(nextGridAt(eraWorld(false), 1)).toBeNull();
-    const last = createWorld(
-      SEED,
-      authoredSeasons.at(-1) ?? YEAR,
-      ERA_RATING_MODE,
-      null,
-      null,
-      undefined,
-      null,
-      HISTORICAL_SETTINGS,
-      { advanced: true },
-    );
-    expect(nextGridAt(last, 1)).toBeNull();
+  });
+
+  it("carries the last season's teams, cars and engines on past the last season file", () => {
+    for (const retirement of [null, "random"] as const) {
+      const last = createWorld(
+        SEED,
+        Math.max(...authoredSeasons),
+        ERA_RATING_MODE,
+        null,
+        null,
+        undefined,
+        null,
+        { ...HISTORICAL_SETTINGS, retirement },
+        { advanced: true },
+      );
+      const rounds = last.season.races.length;
+      const view = nextGridAt(last, rounds);
+      expect(view?.year).toBe(last.year + 1);
+      expect(new Set(view?.teams.map((team) => team.teamId))).toEqual(
+        new Set(last.field.map((entrant) => entrant.teamId)),
+      );
+      expect(view?.teams.flatMap((team) => team.seats).length).toBe(last.field.length);
+      expect(Object.values(view?.engines ?? {}).every(({ was }) => was === null)).toBe(true);
+      expect([last.market?.folds, last.market?.entries]).toEqual([[], []]);
+      // A driver still racing in the last file has not retired there.
+      const retired = last.market?.events.filter((event) => event.kind === "retired") ?? [];
+      expect(retired.length).toBeLessThan(last.field.length);
+      if (retirement === null) {
+        expect(retired).toEqual([]);
+      }
+      expect(view?.teams.some((team) => team.seats.some((s) => s.state === "signed"))).toBe(true);
+      expect(last.market?.events.some((event) => event.afterRace > 0)).toBe(true);
+    }
   });
 
   it("puts nobody in two seats, nor in a seat and without a drive", () => {

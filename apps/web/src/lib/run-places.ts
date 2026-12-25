@@ -17,10 +17,16 @@
 import { seasonSeed } from "@alt-hist/data";
 import { linkOptions } from "@tanstack/react-router";
 import { cursorPlace, type Run } from "../store/season.js";
-import { type DecidedEra, type RevealedWorld, revealed } from "./reveal.js";
+import {
+  type DecidedEra,
+  newsAfter,
+  type RaceNews,
+  type RevealedWorld,
+  revealed,
+} from "./reveal.js";
 import { type SeasonTab, seasonTabLink } from "./season-tabs.js";
 import { nextEraYear } from "./seasons.js";
-import { comparePlaces, isReached, type Place, type View } from "./timeline.js";
+import { type Beat, comparePlaces, isReached, type Place, type View } from "./timeline.js";
 
 /** The era's roll of honour, which has one page whatever year it was reached after. */
 export const REVIEW_LINK = linkOptions({ to: "/run" });
@@ -49,6 +55,15 @@ export function linkTo(place: Place, tab?: SeasonTab) {
         to: "/run/$year/round/$round/race",
         params: { year, round: String(place.beat.round + 1) },
       });
+    case "testing":
+      return linkOptions({ to: "/run/$year/testing", params: { year } });
+    case "news":
+      return linkOptions({
+        to: "/run/$year/round/$round/news",
+        params: { year, round: String(place.beat.round + 1) },
+      });
+    case "finalMoves":
+      return linkOptions({ to: "/run/$year/final-moves", params: { year } });
     case "summary":
       return tab === undefined
         ? linkOptions({ to: "/run/$year", params: { year } })
@@ -64,7 +79,15 @@ export type RunLink = ReturnType<typeof linkTo>;
  * The pages inside `/run`. Each beat kind has one; `season` is the summary
  * beat's, and is also the year's own page from its grid on.
  */
-export type RunPage = "review" | "season" | "grid" | "qualifying" | "race";
+export type RunPage =
+  | "review"
+  | "season"
+  | "grid"
+  | "testing"
+  | "qualifying"
+  | "race"
+  | "news"
+  | "finalMoves";
 
 /** The URL's own parameters, before anything has checked them. */
 export interface RunParams {
@@ -92,7 +115,7 @@ export function placeFromParams(page: Exclude<RunPage, "review">, params: RunPar
   if (year === null) {
     return null;
   }
-  if (page === "qualifying" || page === "race") {
+  if (page === "qualifying" || page === "race" || page === "news") {
     const round = parseRound(params.round);
     return round === null ? null : { year, beat: { kind: page, round } };
   }
@@ -111,6 +134,8 @@ export type RunResolution =
       readonly view: View;
       /** Whether the reader has reached this year's summary, so its champions are known. */
       readonly finished: boolean;
+      /** On the news after a race and the final moves, what they tell, as it stood then. */
+      readonly news: RaceNews | null;
     }
   | {
       readonly kind: "review";
@@ -150,17 +175,35 @@ function roundsIn(run: Run, year: number): number {
 }
 
 /**
+ * Whether a season of `rounds` in this run has `beat` at all: a round it
+ * races, and what the market adds only in an advanced era. The last race's
+ * news is the final moves, so its round has no news page.
+ */
+function hasBeat(run: Run, beat: Beat, rounds: number): boolean {
+  const advanced = run.world.market !== null;
+  switch (beat.kind) {
+    case "qualifying":
+    case "race":
+      return beat.round < rounds;
+    case "news":
+      return advanced && beat.round + 1 < rounds;
+    case "testing":
+    case "finalMoves":
+      return advanced;
+    default:
+      return true;
+  }
+}
+
+/**
  * Whether the run can still get to `place`, which is ahead of the cursor: a
- * beat of the cursor's own year, or of a year an era goes on to, and a round
- * that year actually has.
+ * beat of the cursor's own year, or of a year an era goes on to, that the year
+ * actually has.
  */
 function canReach(run: Run, place: Place): boolean {
-  if (place.year !== run.world.year && !laterYears(run).includes(place.year)) {
-    return false;
-  }
-  const beat = place.beat;
   return (
-    (beat.kind !== "qualifying" && beat.kind !== "race") || beat.round < roundsIn(run, place.year)
+    (place.year === run.world.year || laterYears(run).includes(place.year)) &&
+    hasBeat(run, place.beat, roundsIn(run, place.year))
   );
 }
 
@@ -189,9 +232,8 @@ export function resolveRunPage(run: Run, page: RunPage, params: RunParams): RunR
     }
     // A year is decided from its summary, where its champions are named, not
     // only from its review: the roll of honour must not call it in progress.
-    const over = run.cursor.kind === "summary" || run.cursor.kind === "review";
-    const decided =
-      run.cursor.kind === "summary" ? { ...shown.crowned, seasons: shown.years } : shown.crowned;
+    const over = isReached(cursor, { year: cursor.year, beat: { kind: "summary" } });
+    const decided = over ? { ...shown.crowned, seasons: shown.years } : shown.crowned;
     return {
       kind: "review",
       place: {
@@ -214,10 +256,7 @@ export function resolveRunPage(run: Run, page: RunPage, params: RunParams): RunR
   }
   const world = shown.years.find((each) => each.year === place.year);
   const beat = place.beat;
-  if (
-    world === undefined ||
-    ((beat.kind === "qualifying" || beat.kind === "race") && beat.round >= world.season.rounds)
-  ) {
+  if (world === undefined || !hasBeat(run, beat, world.season.rounds)) {
     return toCursor;
   }
   if (beat.kind === "grid" && comparePlaces(place, cursor) !== 0) {
@@ -229,6 +268,12 @@ export function resolveRunPage(run: Run, page: RunPage, params: RunParams): RunR
     world,
     view: beat,
     finished: isReached(cursor, { year: place.year, beat: { kind: "summary" } }),
+    news:
+      beat.kind === "news"
+        ? newsAfter(run, place.year, beat.round + 1)
+        : beat.kind === "finalMoves"
+          ? newsAfter(run, place.year, world.season.rounds)
+          : null,
   };
 }
 
@@ -241,6 +286,12 @@ export function runPageOf(routeId: string): RunPage | null {
       return "season";
     case "/run/$year/grid":
       return "grid";
+    case "/run/$year/testing":
+      return "testing";
+    case "/run/$year/final-moves":
+      return "finalMoves";
+    case "/run/$year/round/$round/news":
+      return "news";
     case "/run/$year/round/$round/qualifying":
       return "qualifying";
     case "/run/$year/round/$round/race":
@@ -251,7 +302,7 @@ export function runPageOf(routeId: string): RunPage | null {
 }
 
 /** The setup pages a run is started from — so the page before its first one. */
-const SETUP_PAGES: readonly string[] = ["/season/new", "/era/new"];
+const SETUP_PAGES: readonly string[] = ["/season/new", "/era/new", "/advanced-era/new"];
 
 /**
  * Whether a navigation is the reader going **back past the run's first

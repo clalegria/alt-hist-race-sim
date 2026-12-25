@@ -14,7 +14,7 @@ import {
 } from "../lib/run-bar.js";
 import { cn, HIT_AREA, MONO_LINE } from "../lib/utils.js";
 import { StepArrows, TRAIL_SQUARE, TRAIL_SQUARE_LIVE } from "./PageSteps.js";
-import { RoundSegments } from "./RoundSegments.js";
+import { ProgressSegments } from "./ProgressSegments.js";
 import { Button, buttonClass } from "./ui/button.js";
 import {
   DropdownMenu,
@@ -166,12 +166,14 @@ export interface RunActionsProps {
   readonly state: RunBarState;
   /** True while the grid is being rearranged, which is not a moment to step on. */
   readonly editingGrid: boolean;
-  /** True on a round's qualifying or race page, whose trail leaves the least room. */
+  /** True on a round's qualifying, race or news page, whose trail leaves the least room. */
   readonly roundPage: boolean;
   readonly onContinue: () => void;
   readonly onSkip: () => void;
   /** Opens the jump dialog. */
   readonly onJump: () => void;
+  /** Opens the run's settings. */
+  readonly onSettings: () => void;
   /** Asks, then restarts this season. */
   readonly onRestartSeason: () => void;
   /** Asks, then restarts the whole era. */
@@ -254,9 +256,11 @@ function RestartButton({
   );
 }
 
-/** Which of ⋯'s groups an entry is in: on, over again, or out. */
-function menuGroup(entry: RunMenuEntry): "forward" | "over" | "out" {
-  return entry.key === "exit" ? "out" : entry.destructive ? "over" : "forward";
+/** Which of ⋯'s groups an entry is in: on, the run's settings, over again, or out. */
+function menuGroup(entry: RunMenuEntry): "forward" | "settings" | "over" | "out" {
+  if (entry.key === "exit") return "out";
+  if (entry.key === "settings") return "settings";
+  return entry.destructive ? "over" : "forward";
 }
 
 /*
@@ -329,6 +333,7 @@ export function RunActions(props: RunActionsProps) {
     continue: { label: "Continue", onSelect: props.onContinue },
     skip: { label: state.skip ?? "", onSelect: props.onSkip },
     jump: { label: "Jump to…", onSelect: props.onJump },
+    settings: { label: "Settings", onSelect: props.onSettings },
     restartSeason: { label: "Restart season", onSelect: props.onRestartSeason },
     restartEra: { label: "Restart era", onSelect: props.onRestartEra },
     exit: { label: "Exit run", onSelect: props.onExit },
@@ -365,7 +370,10 @@ export function RunActions(props: RunActionsProps) {
         </div>
       )}
       {layout.menu.length === 0 ? null : (
-        <DropdownMenu>
+        // Not modal: its entries open dialogs, and a modal menu and the settings
+        // dialog each switch the page's clicks off and back on, off for good when
+        // one opens over the other.
+        <DropdownMenu modal={false}>
           <DropdownMenuTrigger asChild>
             <Button variant="outline" aria-label="More run actions" className="shrink-0 px-3">
               <span aria-hidden="true">⋯</span>
@@ -428,7 +436,7 @@ export function RunActions(props: RunActionsProps) {
 
 /**
  * The run as a live session: a dot, the trail to this page, and under them
- * the season's rounds. The dot is lit on the cursor's own page and dims on
+ * the season's steps. The dot is lit on the cursor's own page and dims on
  * any other, like a stream's LIVE badge once you have scrolled back. Where
  * the run is, in words, is for screen readers only, which cannot see the
  * segments: on the cursor's page the trail says it, and away, Back to run
@@ -460,7 +468,7 @@ function RunPlace({
             : { after: <StepArrows steps={steps} className="hidden md:flex" /> })}
         />
       </div>
-      <RoundSegments rounds={state.rounds} done={state.roundsRun} />
+      <ProgressSegments steps={state.steps} done={state.stepsDone} />
       <span className="sr-only">{live ? state.cursor : `Run is at ${state.cursor}`}</span>
     </div>
   );

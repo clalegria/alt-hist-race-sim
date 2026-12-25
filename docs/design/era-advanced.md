@@ -76,20 +76,22 @@ What follows is only what stays advanced.
 - **DECIDED** — **Randomness** keeps its meaning: how chaotic the *races* are. It does not
   touch the market.
 - **DECIDED** — **Careers** are built (`.claude/rules/careers.md`) as two advanced-only
-  answers: *Driver career events: By adaptability*, the answer the dialog opens on (the
-  UI step), rolls off seasons and step downs on adaptability instead of the authored ones, and
+  answers: *Driver career events: By adaptability*, the answer the dialog opens on, rolls off seasons and step downs on adaptability instead of the authored ones, and
   a driver at a team other than last season's races his first season below his ratings by
   a random share adaptability caps; *Peak timing*, *Real* (the default) or *Random*, moves
   each peak season and plateau. Their numbers are starting values for the author to judge.
 - **DECIDED** — **Retirement** is built (`.claude/rules/market.md`): *random*, the answer
-  the dialog opens on (the UI step), or *historical*. Its numbers are starting values for the
+  the dialog opens on, or *historical*. Its numbers are starting values for the
   author to judge in the report.
 - **DECIDED** — **Teams**: *Historical*, *The first season's teams* (both built,
   `.claude/rules/teams-and-seats.md`), or an *intermediate* hybrid. Built on team lineage
   (`.claude/rules/team-eras.md`): a team's id is permanent across its names.
-- **DECIDED** — **The market is an answer of *Who drives where***, beside *Historical*
-  and the three reseat rules (`.claude/rules/teams-and-seats.md`), not a setting of its
-  own.
+- **DECIDED** — **The market is the mode** (`.claude/rules/market.md`): an advanced era
+  always starts from the real grid, *Who drives where* is not offered, and there are no
+  scenarios on its setup page for now.
+- **DECIDED** — **Settings during a run** stay open to read, and only what *Continue* does
+  after a race without news can change (`.claude/rules/web-run-settings.md`). More may
+  become changeable later.
 - **DECIDED** — **Car development**: *historical* or *random* — each year's car a random
   change from the last, built as *Chassis performance* from *previous season's chassis*
   (`.claude/rules/car-performance.md`). Game mode goes much deeper (§10).
@@ -233,12 +235,11 @@ What follows is only what stays advanced.
 
 ## 12. UI
 
-- **DECIDED** — **The beats of a year**: grid, pre-season testing, then qualifying, race and
-  news for each round. After the last race: the champions, one page with all the final
-  moves, the era's review, the next grid. News stops after every race, even a quiet one; a
-  setting to skip empty ones may come later. A run's last season has no news, as no season
-  follows. Like every page, these go through the gate, which cuts the market, reputations
-  and test at the cursor too (built, `.claude/rules/next-grid.md`).
+- **DECIDED** — **The beats of a year** are built (`.claude/rules/web-routing.md`,
+  `.claude/rules/next-grid.md`): testing, the news after each race and the final moves.
+- **DECIDED** — **The last authored season has news and a next grid too**, though the run
+  cannot go on to it yet: one day a run goes on past the real seasons, with generated
+  drivers. Until then that next season keeps the last one's teams, cars and engines.
 - **DECIDED** — **Testing** shows the three days' times and the media reports, nothing of
   the market.
 - **DECIDED** — **News and rumours** shows what is new since the last race, confirmed moves
@@ -271,8 +272,8 @@ What follows is only what stays advanced.
   raced, in real life before the run or in it, and the *junior series*. Only those who can
   be signed: not retired, and of an age to be (`canRace`). The app never names the real
   championship.
-- **DECIDED** — **No driver is moved by hand** in this mode, in any season.
-- **DECIDED** — **Cars and engines are not edited by hand** in this mode either.
+- **DECIDED** — **Nothing on the grid is edited by hand** in this mode, in any season
+  (built): drivers, cars or engines.
 - **DECIDED** — **Next season's engines** show from the first race, from the real entry
   lists, until the engine market (§14) exists.
 - **DECIDED** — **The page's look**: `docs/style/news-and-rumours.md` and its mockup, a
@@ -319,15 +320,14 @@ What follows is only what stays advanced.
     - 14d. The gate: `revealed()` cuts the market, reputations and test at the cursor, so
       no page can show what has not happened yet; extra cars announced. Built.
     - 14e. The beats: testing, news after each race and the final moves join the timeline,
-      with their addresses, *Continue* and the run bar; the pages plain for now.
+      with their addresses, *Continue* and the run bar; the pages plain for now. Built.
     - 14f. Starting a run: `era-advanced` turned on in `lib/modes.ts`, its settings in the
-      run settings dialog, nothing on the grid editable by hand.
+      run settings dialog, nothing on the grid editable by hand. Built.
     - 14g. The testing page: the three days' times and the media reports.
     - 14h. The news page's two halves: the news, earlier news, and next season's grid.
     - 14i. The rest of the news page: this season's grid and the standings as views, the
       drivers without a drive, the tabs on a narrow screen.
-    - 14j. The end of a season: the page of final moves, then the next grid; a run's last
-      season, which has none.
+    - 14j. The end of a season: the page of final moves, then the next grid.
     - 14k. The career records on the existing screens (the era's champions, `era-basic`
       included).
     - 14l. Reputations in place of ratings on every page of a run but the result pages,

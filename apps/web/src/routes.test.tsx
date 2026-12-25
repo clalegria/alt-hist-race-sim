@@ -149,7 +149,7 @@ describe("the top nav", () => {
   it("greys out an area with a page while its mode is unbuilt", async () => {
     // Not in today's list, so drawn from a synthetic one: an entry for a mode
     // the menu says is not there must not lead into it.
-    const unbuilt: Area = { label: "Market", to: "/era/new", mode: "era-advanced" };
+    const unbuilt: Area = { label: "Market", to: "/era/new", mode: "game" };
     const router = createRouter({
       routeTree: createRootRoute({ component: () => <TopNav areas={[unbuilt]} /> }),
       history: createMemoryHistory({ initialEntries: ["/"] }),
@@ -319,6 +319,7 @@ describe("the run bar", () => {
         onContinue={noop}
         onSkip={noop}
         onJump={noop}
+        onSettings={noop}
         onRestartSeason={noop}
         onRestartEra={noop}
         onExit={noop}
@@ -428,8 +429,8 @@ describe("the run bar", () => {
     const start = html.indexOf("grid-template-columns:repeat(");
     expect(start).toBeGreaterThan(-1);
     const segments = html.slice(start, html.indexOf("</div>", start));
-    expect(segments.match(/<span/g)).toHaveLength(state.rounds);
-    expect(segments.match(/data-done=""/g)).toHaveLength(state.roundsRun);
+    expect(segments.match(/<span/g)).toHaveLength(state.steps);
+    expect(segments.match(/data-done=""/g)).toHaveLength(state.stepsDone);
   });
 
   it("lights the live dot on the cursor's own page only", async () => {
@@ -488,8 +489,8 @@ describe("the Resume run card", () => {
       <ResumeRun
         title="Era from 1980"
         detail="somewhere"
-        rounds={16}
-        roundsRun={3}
+        steps={16}
+        stepsDone={3}
         link={linkTo(place)}
       />,
     );
@@ -499,7 +500,7 @@ describe("the Resume run card", () => {
 
   it("offers Exit run beside the link, not inside it", async () => {
     const html = await inRouter(
-      <ResumeRun title="Era from 1980" detail="somewhere" rounds={16} roundsRun={0} link={grid} />,
+      <ResumeRun title="Era from 1980" detail="somewhere" steps={16} stepsDone={0} link={grid} />,
     );
     expect(html).toContain(">Exit run</button>");
     // A button inside an <a> is invalid HTML, and clicking it would follow the link.
@@ -518,19 +519,19 @@ describe("the Resume run card", () => {
       <ResumeRun
         title="Run"
         detail={bar.cursor}
-        rounds={bar.rounds}
-        roundsRun={bar.roundsRun}
+        steps={bar.steps}
+        stepsDone={bar.stepsDone}
         link={grid}
       />,
     );
     const count = (needle: string) => html.split(needle).length - 1;
     // Every segment carries its done fill as a variant; only the run ones are marked.
-    expect(count("data-[done]:bg-primary")).toBe(bar.rounds);
-    expect(count('data-done=""')).toBe(bar.roundsRun);
+    expect(count("data-[done]:bg-primary")).toBe(bar.steps);
+    expect(count('data-done=""')).toBe(bar.stepsDone);
   });
 
   it("shows a car only when it is handed one", async () => {
-    const props = { title: "Run", detail: "Grid", rounds: 16, roundsRun: 0, link: grid };
+    const props = { title: "Run", detail: "Grid", steps: 16, stepsDone: 0, link: grid };
     expect(await inRouter(<ResumeRun {...props} />)).not.toContain("<svg");
     const html = await inRouter(
       <ResumeRun {...props} car={{ drawing: <svg />, label: "The leader" }} />,

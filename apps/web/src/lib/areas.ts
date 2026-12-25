@@ -31,7 +31,7 @@ export interface Area {
 export const AREAS: readonly Area[] = [
   { label: "Season", to: "/season/new", mode: "season" },
   { label: "Era", to: "/era/new", mode: "era-basic" },
-  { label: "Advanced era", mode: "era-advanced" },
+  { label: "Advanced era", to: "/advanced-era/new", mode: "era-advanced" },
   { label: "Game", mode: "game" },
   { label: "Editor", mode: "edit-ratings" },
   { label: "About", to: "/about" },

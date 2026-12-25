@@ -7,8 +7,9 @@
 import { championshipStandings } from "@alt-hist/engine";
 import { describe, expect, it } from "vitest";
 import { cursorPlace, type Run } from "../store/season.js";
-import { seededWorld, YEAR } from "../test-support.js";
+import { advancedBeats, advancedWorld, eraAt, seededWorld, YEAR } from "../test-support.js";
 import { driverName } from "./names.js";
+import { newsStops } from "./news.js";
 import { driversLink, teamsLink } from "./roster-places.js";
 import {
   type BarWidth,
@@ -65,10 +66,11 @@ describe("the run bar's actions", () => {
       next: `${YEAR} · Round 1 of ${ROUNDS} · Qualifying`,
       skip: "Simulate whole season",
       jump: false,
+      settings: false,
       restartSeason: false,
       restartEra: false,
-      rounds: ROUNDS,
-      roundsRun: 0,
+      steps: ROUNDS,
+      stepsDone: 0,
     });
   });
 
@@ -78,7 +80,7 @@ describe("the run bar's actions", () => {
     for (const beat of beats) {
       const bar = runBarFor(era(beat));
       const name = JSON.stringify(beat);
-      expect(bar.rounds, name).toBe(ROUNDS);
+      expect(bar.steps, name).toBe(ROUNDS);
       const expected =
         beat.kind === "grid"
           ? 0
@@ -87,9 +89,9 @@ describe("the run bar's actions", () => {
             : beat.kind === "race"
               ? beat.round + 1
               : ROUNDS;
-      expect(bar.roundsRun, name).toBe(expected);
-      expect(bar.roundsRun, name).toBeGreaterThanOrEqual(before);
-      before = bar.roundsRun;
+      expect(bar.stepsDone, name).toBe(expected);
+      expect(bar.stepsDone, name).toBeGreaterThanOrEqual(before);
+      before = bar.stepsDone;
     }
     expect(before).toBe(ROUNDS);
   });
@@ -207,6 +209,61 @@ describe("the run bar's actions", () => {
   it("names the run on the Resume card", () => {
     expect(runTitle(season({ kind: "grid" }))).toBe(`${YEAR} season`);
     expect(runTitle(era({ kind: "grid" }))).toBe(`Era from ${YEAR}`);
+  });
+});
+
+describe("an advanced era's run bar", () => {
+  const advanced = advancedWorld();
+  const rounds = advanced.season.races.length;
+  const beats = advancedBeats(rounds);
+
+  it("counts the test, each race, its news and the final moves as a step each", () => {
+    const done = beats.map((beat) => runBarFor(eraAt(advanced, beat)).stepsDone);
+    const { steps } = runBarFor(eraAt(advanced, { kind: "grid" }));
+    expect(steps).toBe(1 + 2 * rounds);
+    expect(done[0]).toBe(0);
+    expect(done.at(-1)).toBe(steps);
+    for (let i = 1; i < beats.length; i += 1) {
+      const beat = beats[i] as Beat;
+      const counted = ["testing", "race", "news", "finalMoves"].includes(beat.kind);
+      expect((done[i] ?? 0) - (done[i - 1] ?? 0), JSON.stringify(beat)).toBe(counted ? 1 : 0);
+    }
+  });
+
+  it("offers its settings once the first grid is behind, and a run without a market none", () => {
+    for (const beat of beats) {
+      const bar = runBarFor(eraAt(advanced, beat));
+      expect(bar.settings, JSON.stringify(beat)).toBe(beat.kind !== "grid");
+      const { menu } = runActionsFor(bar, { away: false, editingGrid: false, roundPage: false });
+      const entry = menu.find(({ key }) => key === "settings");
+      expect(entry !== undefined).toBe(bar.settings);
+      expect(entry?.destructive ?? false).toBe(false);
+    }
+    for (const beat of beatsOf(ROUNDS)) {
+      expect(runBarFor(era(beat)).settings).toBe(false);
+    }
+  });
+
+  it("names the news as next after a race that had some, or after any when asked to", () => {
+    const next = (stopAtEmpty: boolean, round: number) =>
+      runBarFor(eraAt(advanced, { kind: "race", round }), stopAtEmpty).next;
+    const stops = newsStops(advanced, false);
+    for (let round = 0; round + 1 < rounds; round += 1) {
+      expect(next(true, round)).toContain("News");
+      expect(next(false, round)?.includes("News"), `round ${round}`).toBe(stops?.[round]);
+    }
+  });
+
+  it("is offered the rest of the season until its last race is run", () => {
+    const skip = (beat: Beat) => runBarFor(eraAt(advanced, beat)).skip;
+    expect(skip({ kind: "testing" })).toBe(skip({ kind: "grid" }));
+    expect(skip({ kind: "news", round: 0 })).toBe(skip({ kind: "race", round: 0 }));
+    expect(skip({ kind: "race", round: rounds - 1 })).toBeNull();
+    expect(skip({ kind: "finalMoves" })).toBeNull();
+  });
+
+  it("is titled as the advanced era it is", () => {
+    expect(runTitle(eraAt(advanced, { kind: "grid" }))).not.toBe(runTitle(era({ kind: "grid" })));
   });
 });
 
@@ -635,7 +692,7 @@ describe("the breadcrumbs' menus", () => {
         expect(menu?.items, label).toHaveLength(ROUNDS);
         menu?.items.forEach((item, round) => {
           expect(item.link, `${label} round ${round}`).toEqual(
-            roundLink(at, YEAR, page.kind, round),
+            roundLink(at, YEAR, page.kind, round, ROUNDS),
           );
           expect(item.current).toBe(round === page.round);
           expect(item.label.startsWith(`${round + 1} · `)).toBe(true);
@@ -710,7 +767,7 @@ describe("the leader on the Resume card", () => {
   it("is the team of whoever tops the table as far as the cursor, never further", () => {
     for (const beat of beatsOf(ROUNDS)) {
       // The races the run bar counts as shown: the table goes no further.
-      const shown = runBarFor(season(beat)).roundsRun;
+      const shown = runBarFor(season(beat)).stepsDone;
       if (shown === 0) {
         continue;
       }
@@ -729,7 +786,7 @@ describe("the leader on the Resume card", () => {
       if (label === undefined) {
         continue;
       }
-      const shown = runBarFor(era(beat)).roundsRun;
+      const shown = runBarFor(era(beat)).stepsDone;
       const table = { ...world.season, races: world.season.races.slice(0, shown) };
       const leader = championshipStandings(table, world.points)[0];
       const name = JSON.stringify(beat);

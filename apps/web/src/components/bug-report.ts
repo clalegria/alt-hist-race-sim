@@ -21,14 +21,17 @@ const RUN_FIELD = "entry.1105900486";
 /**
  * The run in one line: enough to replay it. The seed, year and, in an era, the
  * year and seed it started on; the ability and the luck always, since a report
- * cannot lean on the reader knowing the defaults; then every setting off real
- * history.
+ * cannot lean on the reader knowing the defaults; then every setting off its
+ * default.
  */
 export function runDetails(run: Run): string {
   const { world } = run;
+  const advanced = world.market !== null;
   const era =
     run.kind === "era"
-      ? [`era from ${run.run.startYear}, first seed ${run.run.seasons[0]?.seed ?? world.seed}`]
+      ? [
+          `${advanced ? "advanced era" : "era"} from ${run.run.startYear}, first seed ${run.run.seasons[0]?.seed ?? world.seed}`,
+        ]
       : [];
   const settings = [
     { name: "Driver ability", value: world.ratingMode === "peak" ? PEAK_LABEL : "As they were" },
@@ -36,7 +39,7 @@ export function runDetails(run: Run): string {
       name: "Luck on the day",
       value: `${randomnessLabel(world.randomness)} (${world.randomness})`,
     },
-    ...whatIfsOf(world.settings),
+    ...whatIfsOf(world.settings, advanced),
   ];
   return [
     `Seed ${world.seed}`,

@@ -19,6 +19,12 @@ export function placeLabel(place: Place): string {
       return `${place.year} · Round ${beat.round + 1} · Qualifying`;
     case "race":
       return `${place.year} · Round ${beat.round + 1} · Race`;
+    case "testing":
+      return `${place.year} · Pre-season testing`;
+    case "news":
+      return `${place.year} · Round ${beat.round + 1} · News`;
+    case "finalMoves":
+      return `${place.year} · Final moves`;
     case "summary":
       return `${place.year} · End of the season`;
     case "review":

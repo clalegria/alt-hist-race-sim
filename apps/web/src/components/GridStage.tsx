@@ -63,6 +63,7 @@ export function GridStage({
   arrangement = null,
   previousLineup = null,
   pool = drivers,
+  editable = true,
   onApply,
   onEditingChange,
 }: {
@@ -116,6 +117,8 @@ export function GridStage({
    * overalls and the carry-over all read the ratings the season will race on.
    */
   pool?: readonly Driver[];
+  /** False where the reader cannot change the grid: no way into the editor. */
+  editable?: boolean;
   /** Absent in tests, where nothing is clicked. The controls still render. */
   onApply?: (edit: GridEdit) => void;
   /**
@@ -158,62 +161,61 @@ export function GridStage({
   // choice, not one per switch. See `lib/sort-preference.ts`.
   const [sort, setSort] = useSortOrder();
 
-  const action =
-    grid.edit === undefined ? (
-      <Button variant="outline" onClick={grid.start}>
-        Edit grid
+  const action = !editable ? undefined : grid.edit === undefined ? (
+    <Button variant="outline" onClick={grid.start}>
+      Edit grid
+    </Button>
+  ) : (
+    <>
+      <Button
+        // A grid with a car nobody is driving is not a grid, so Apply is shut
+        // until every seat is filled. Disabled rather than hidden, and said
+        // out loud under the header: the reader is one name short of running
+        // the season, and a button that quietly vanished would read as the
+        // editor breaking.
+        disabled={grid.open.length > 0}
+        onClick={grid.apply}
+      >
+        Apply grid
       </Button>
-    ) : (
-      <>
-        <Button
-          // A grid with a car nobody is driving is not a grid, so Apply is shut
-          // until every seat is filled. Disabled rather than hidden, and said
-          // out loud under the header: the reader is one name short of running
-          // the season, and a button that quietly vanished would read as the
-          // editor breaking.
-          disabled={grid.open.length > 0}
-          onClick={grid.apply}
-        >
-          Apply grid
-        </Button>
-        {/* Copy and Restore are wanted once in an edit, if at all: on a phone
+      {/* Copy and Restore are wanted once in an edit, if at all: on a phone
             they wait in ⋯, as the run bar's rarer actions do, and the cards
             start higher up the screen. */}
-        {grid.previous === null ? null : (
-          <Button variant="outline" className={WIDE_ACTION} onClick={grid.copyPrevious}>
-            Copy {grid.previous.year} grid
+      {grid.previous === null ? null : (
+        <Button variant="outline" className={WIDE_ACTION} onClick={grid.copyPrevious}>
+          Copy {grid.previous.year} grid
+        </Button>
+      )}
+      <Button
+        variant="outline"
+        className={WIDE_ACTION}
+        disabled={grid.untouched}
+        onClick={grid.restore}
+      >
+        Restore {year} grid
+      </Button>
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <Button variant="outline" aria-label="More grid actions" className="px-3 sm:hidden">
+            <span aria-hidden="true">⋯</span>
           </Button>
-        )}
-        <Button
-          variant="outline"
-          className={WIDE_ACTION}
-          disabled={grid.untouched}
-          onClick={grid.restore}
-        >
-          Restore {year} grid
-        </Button>
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <Button variant="outline" aria-label="More grid actions" className="px-3 sm:hidden">
-              <span aria-hidden="true">⋯</span>
-            </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end">
-            {grid.previous === null ? null : (
-              <DropdownMenuItem onSelect={grid.copyPrevious}>
-                Copy {grid.previous.year} grid
-              </DropdownMenuItem>
-            )}
-            <DropdownMenuItem disabled={grid.untouched} onSelect={grid.restore}>
-              Restore {year} grid
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end">
+          {grid.previous === null ? null : (
+            <DropdownMenuItem onSelect={grid.copyPrevious}>
+              Copy {grid.previous.year} grid
             </DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
-        <Button variant="ghost" onClick={grid.stop}>
-          Cancel
-        </Button>
-      </>
-    );
+          )}
+          <DropdownMenuItem disabled={grid.untouched} onSelect={grid.restore}>
+            Restore {year} grid
+          </DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
+      <Button variant="ghost" onClick={grid.stop}>
+        Cancel
+      </Button>
+    </>
+  );
 
   // The pool, for the sidebar and the phone's sheet alike. `picked` is the
   // sheet's close; the sidebar has nothing to close.

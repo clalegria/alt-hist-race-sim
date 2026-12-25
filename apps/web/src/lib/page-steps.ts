@@ -9,7 +9,7 @@
  * and the way there is Continue. Pure, so every rule is tested without a
  * router or a store.
  *
- * - A session steps to the same session of the round either side, through
+ * - A session, or the news after a race, steps to the same page of the round either side, through
  *   `roundPlace`, and across the edge of a year in an era: the first round's
  *   previous is last year's final round, the last round's next is next year's
  *   first.
@@ -29,7 +29,7 @@ import { type CrumbLink, yearsReached } from "./run-bar.js";
 import { laterYears, linkTo } from "./run-places.js";
 import type { SeasonTab } from "./season-tabs.js";
 import { seasonSeed } from "./seasons.js";
-import { roundPlace } from "./session-nav.js";
+import { type RoundPage, roundPlace } from "./session-nav.js";
 import type { Place } from "./timeline.js";
 
 /** One way to a neighbouring page. */
@@ -92,12 +92,12 @@ function roundsIn(run: Run, year: number): number {
 function sessionStep(
   run: Run,
   direction: Direction,
-  kind: "qualifying" | "race",
+  kind: RoundPage,
   from: number,
   year: number,
   round: number,
 ): Step {
-  const reached = roundPlace(cursorPlace(run), year, kind, round);
+  const reached = roundPlace(cursorPlace(run), year, kind, round, roundsIn(run, year));
   const lands = reached?.beat.kind ?? kind;
   const name = grandPrix(year, round);
   return step(
@@ -110,12 +110,7 @@ function sessionStep(
 }
 
 /** The sessions either side of a `kind` session in `round` of `year`. */
-function sessionSteps(
-  run: Run,
-  year: number,
-  kind: "qualifying" | "race",
-  round: number,
-): PageSteps {
+function sessionSteps(run: Run, year: number, kind: RoundPage, round: number): PageSteps {
   const years = yearsReached(run);
   const at = years.indexOf(year);
   const before = years[at - 1];
@@ -240,6 +235,7 @@ export function stepsFor(
   switch (at.beat.kind) {
     case "qualifying":
     case "race":
+    case "news":
       return sessionSteps(run, at.year, at.beat.kind, at.beat.round);
     case "summary":
       return seasonSteps(run, at.year, seasonTab);

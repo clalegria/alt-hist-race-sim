@@ -163,12 +163,15 @@ function sheetOf(race: RaceResult): QualifyingSheet {
 function racesSeen(beat: Beat, rounds: number): number {
   switch (beat.kind) {
     case "grid":
+    case "testing":
       return 0;
     case "qualifying":
       return beat.round;
     case "race":
+    case "news":
       return beat.round + 1;
     case "summary":
+    case "finalMoves":
     case "review":
       return rounds;
   }
@@ -182,12 +185,16 @@ function racesSeen(beat: Beat, rounds: number): number {
 function newsSeen(beat: Beat, rounds: number): number {
   switch (beat.kind) {
     case "grid":
+    case "testing":
       return 0;
     case "qualifying":
     case "race":
       return beat.round;
+    case "news":
+      return beat.round + 1;
     case "summary":
       return Math.max(0, rounds - 1);
+    case "finalMoves":
     case "review":
       return rounds;
   }
@@ -248,7 +255,7 @@ function marketSoFar(world: World, racesRun: number, seen: number): MarketSoFar 
     const told = <T extends { readonly afterRace: number }>(items: readonly T[]) =>
       items.filter((item) => item.afterRace <= racesRun);
     const rounds = world.season.races.length;
-    const nextIds = (worked.inputs.nextTeams ?? []).map(({ teamId }) => teamId);
+    const nextIds = worked.inputs.nextTeams.map(({ teamId }) => teamId);
     return {
       racesRun,
       events: told(market.events),
@@ -328,8 +335,8 @@ export interface RaceNews {
    */
   readonly market: MarketSoFar;
   readonly reputations: GridReputations;
-  /** Next season's grid; null in a run's last season. */
-  readonly nextGrid: NextGridView | null;
+  /** Next season's grid, the season after the last season file's included. */
+  readonly nextGrid: NextGridView;
 }
 
 /**
@@ -348,9 +355,10 @@ export function newsAfter(run: Run, year: number, racesRun: number): RaceNews | 
   const seen = past === undefined ? newsSeen(run.cursor, rounds) : rounds;
   const market = racesRun > seen ? null : marketSoFar(world, racesRun, seen);
   const reputations = market === null ? null : reputationsAfter(world, racesRun);
-  return market === null || reputations === null
+  const nextGrid = market === null ? null : nextGridAt(world, racesRun);
+  return market === null || reputations === null || nextGrid === null
     ? null
-    : { racesRun, market, reputations, nextGrid: nextGridAt(world, racesRun) };
+    : { racesRun, market, reputations, nextGrid };
 }
 
 /**

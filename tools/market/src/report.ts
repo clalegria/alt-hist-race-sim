@@ -171,9 +171,9 @@ export interface MarketYear {
   readonly market: MarketState;
   /** Who was without a drive, by id (`unemployedPool`). */
   readonly unemployed: readonly string[];
-  /** The season market's turns, or null when no season follows. */
+  /** The season market's turns, or null for a year that kept no reputations to read them off. */
   readonly turns: SeasonMarket | null;
-  /** Each driver's disappointment with the season, null when no season follows. */
+  /** Each driver's disappointment with the season, null as the turns are. */
   readonly disappointment: Readonly<Record<string, Disappointment>> | null;
   /** The retired stars who looked for a drive, by id. */
   readonly comebackSeekers: readonly string[];
@@ -464,7 +464,7 @@ const EVENT_LABELS: Readonly<Record<MarketEvent["kind"], string>> = {
 
 /**
  * The year's rumours, in the order they surfaced, each with how it ended
- * (`rumourOutcome`), read against next season's teams. None without a next season.
+ * (`rumourOutcome`), read against next season's teams. None without the year's turns.
  */
 function rumoursReport(entry: MarketYear, names: Names): string[] {
   const { year, market, turns } = entry;

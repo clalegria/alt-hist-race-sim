@@ -740,4 +740,67 @@ export const STEPS: readonly Step[] = [
       await page.getByText("after round 1").first().waitFor();
     },
   },
+  {
+    name: "advanced-setup",
+    reach: async (page) => {
+      await navTo(page, "Advanced era");
+      await pickYear(page, `Start from ${YEAR}`);
+    },
+  },
+  {
+    name: "advanced-settings",
+    reach: async (page) => {
+      // The tab the driver market fills: its three settings and the ages alone.
+      await settingsTab(await openSettings(page), "Drivers");
+    },
+  },
+  {
+    name: "advanced-grid",
+    reach: async (page) => {
+      await page.getByRole("dialog").getByRole("button", { name: "Done" }).click();
+      await button(page, `Start an advanced era in ${YEAR}`).click();
+      await button(page, "End it and start").click();
+      await cursorAt(page, `${YEAR} · Grid`);
+    },
+  },
+  {
+    name: "advanced-testing",
+    reach: async (page) => {
+      await runAction(page, "Continue");
+      await cursorAt(page, `${YEAR} · Pre-season testing`);
+    },
+  },
+  {
+    name: "advanced-settings-locked",
+    reach: async (page) => {
+      // Mid-run the settings are read only, but for the one below, which Stop
+      // turns on so that round 1's news is a stop whether or not it has any.
+      await button(page, "More run actions").click();
+      await page.getByRole("menuitem", { name: "Settings", exact: true }).click();
+      await page
+        .getByRole("dialog", { name: "Settings" })
+        .getByRole("group", { name: "Rounds without news" })
+        .getByRole("button", { name: "Stop", exact: true })
+        .click();
+    },
+  },
+  {
+    name: "advanced-news",
+    reach: async (page) => {
+      await page.getByRole("dialog").getByRole("button", { name: "Close" }).first().click();
+      for (const session of ["Qualifying", "Race", "News"]) {
+        await runAction(page, "Continue");
+        await cursorAt(page, `${YEAR} · Round 1 of \\d+ · ${session}`);
+      }
+    },
+  },
+  {
+    name: "advanced-final-moves",
+    reach: async (page) => {
+      await runAction(page, "Simulate rest of season");
+      await cursorAt(page, `${YEAR} · End of the season`);
+      await runAction(page, "Continue");
+      await cursorAt(page, `${YEAR} · Final moves`);
+    },
+  },
 ];

@@ -78,6 +78,40 @@ describe("the links around a session", () => {
   });
 });
 
+describe("the news of an advanced era's rounds", () => {
+  const NEWS = ROUNDS - 1;
+
+  it("is a third page of its round once reached, and of every round but the last", () => {
+    const newsAt = (cursor: Beat, round: number) =>
+      sessionNav(at(cursor), at({ kind: "race", round }), NEWS)?.news;
+    expect(newsAt({ kind: "race", round: 0 }, 0)).toBeNull();
+    // Continue may have passed it by: from the next qualifying it can still be read.
+    for (const cursor of [
+      { kind: "news", round: 0 },
+      { kind: "qualifying", round: 1 },
+    ] as const) {
+      expect(newsAt(cursor, 0)).toEqual(linkTo(at({ kind: "news", round: 0 })));
+    }
+    expect(newsAt({ kind: "summary" }, ROUNDS - 1)).toBeUndefined();
+  });
+
+  it("is not a page of a round in a run without a market", () => {
+    expect(sessionNav(at({ kind: "summary" }), at({ kind: "race", round: 0 }))).not.toHaveProperty(
+      "news",
+    );
+  });
+
+  it("leads to another round's news, or the furthest page of it there is", () => {
+    const to = (cursor: Beat, round: number) =>
+      roundPlace(at(cursor), YEAR, "news", round, ROUNDS)?.beat;
+    expect(to({ kind: "summary" }, 0)).toEqual({ kind: "news", round: 0 });
+    expect(to({ kind: "summary" }, ROUNDS - 1)).toEqual({ kind: "race", round: ROUNDS - 1 });
+    expect(to({ kind: "race", round: 1 }, 1)).toEqual({ kind: "race", round: 1 });
+    expect(to({ kind: "qualifying", round: 1 }, 1)).toEqual({ kind: "qualifying", round: 1 });
+    expect(to({ kind: "news", round: 0 }, 1)).toBeUndefined();
+  });
+});
+
 describe("moving to another round", () => {
   it("keeps the session where it is reached, falls back to qualifying, else goes nowhere", () => {
     for (const cursorBeat of beatsOf(ROUNDS)) {
@@ -87,7 +121,7 @@ describe("moving to another round", () => {
           const label = `${JSON.stringify(cursorBeat)} → ${kind} ${round}`;
           const same = at({ kind, round });
           const qualifying = at({ kind: "qualifying", round });
-          const place = roundPlace(cursor, YEAR, kind, round);
+          const place = roundPlace(cursor, YEAR, kind, round, ROUNDS);
           if (isReached(cursor, same)) {
             expect(place, label).toEqual(same);
           } else if (isReached(cursor, qualifying)) {
@@ -95,7 +129,7 @@ describe("moving to another round", () => {
           } else {
             expect(place, label).toBeNull();
           }
-          expect(roundLink(cursor, YEAR, kind, round), label).toEqual(
+          expect(roundLink(cursor, YEAR, kind, round, ROUNDS), label).toEqual(
             place === null ? null : linkTo(place),
           );
         }
@@ -106,7 +140,7 @@ describe("moving to another round", () => {
   it("reaches all three outcomes across a season's cursors", () => {
     const outcomes = new Set<string>();
     for (const cursorBeat of beatsOf(ROUNDS)) {
-      const place = roundPlace(at(cursorBeat), YEAR, "race", ROUNDS - 1);
+      const place = roundPlace(at(cursorBeat), YEAR, "race", ROUNDS - 1, ROUNDS);
       outcomes.add(place === null ? "none" : place.beat.kind);
     }
     expect([...outcomes].sort()).toEqual(["none", "qualifying", "race"]);

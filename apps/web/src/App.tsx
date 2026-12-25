@@ -2,22 +2,25 @@ import { Outlet } from "@tanstack/react-router";
 import { createContext, useContext, useEffect, useMemo, useState } from "react";
 import { KeptNames } from "./components/EntryNames.js";
 import { KeptLiveries } from "./components/Liveries.js";
+import type { EmptyNewsChoice } from "./components/MarketSettings.js";
 import { StepArrows, StepLinks } from "./components/PageSteps.js";
 import { RunActions, type RunActionsProps, RunBar } from "./components/RunBar.js";
 import { JumpDialog, type RunConfirm, RunConfirmDialog } from "./components/RunDialogs.js";
-import type { RunChoice } from "./components/RunSettingsDialog.js";
+import { type RunChoice, RunSettingsDialog } from "./components/RunSettingsDialog.js";
 import { SeasonHistoryProvider } from "./components/SeasonHistory.js";
 import { SeasonView } from "./components/SeasonView.js";
 import { SiteFooter } from "./components/SiteFooter.js";
 import { TopNav } from "./components/TopNav.js";
+import { useEmptyNews } from "./components/useEmptyNews.js";
 import type { GridEdit } from "./components/useGridDraft.js";
 import type { PageSteps } from "./lib/page-steps.js";
-import { type DecidedEra, type RevealedWorld, revealed } from "./lib/reveal.js";
+import { type DecidedEra, type RaceNews, type RevealedWorld, revealed } from "./lib/reveal.js";
 import { PAGE_OF } from "./lib/roster-places.js";
 import { type Crumb, type ReturnLink, runBarFor } from "./lib/run-bar.js";
 import type { SeasonTab, SeasonTabLink } from "./lib/season-tabs.js";
 import { adjacentSeason } from "./lib/seasons.js";
 import { type RoundPages, racePage, type SessionNav } from "./lib/session-nav.js";
+import { settingsLock } from "./lib/settings-lock.js";
 import type { Place, View } from "./lib/timeline.js";
 import { cn } from "./lib/utils.js";
 import { isUntouched, type Run, racedLineup, useSeasonStore } from "./store/season.js";
@@ -142,6 +145,7 @@ export function RunFrame({
   steps = null,
   returnTo,
   roundPage,
+  emptyNews,
   onContinue,
   onSkip,
   onJump,
@@ -160,8 +164,10 @@ export function RunFrame({
   steps?: PageSteps | null;
   /** The way back to where the run is, while the page is elsewhere. */
   returnTo: ReturnLink | null;
-  /** The page is a round's qualifying or race, whose long trail leaves the bar less room. */
+  /** The page is a round's qualifying, race or news, whose long trail leaves the bar less room. */
   roundPage: boolean;
+  /** What Continue does after a race without news, which an advanced era's Settings change. */
+  emptyNews: EmptyNewsChoice;
   onContinue: () => void;
   onSkip: () => void;
   /** Jump to…, once the reader has picked where. */
@@ -180,8 +186,8 @@ export function RunFrame({
   children: React.ReactNode;
 }) {
   const [editingGrid, setEditingGrid] = useState(false);
-  const [asking, setAsking] = useState<RunConfirm | "jump" | null>(null);
-  const state = runBarFor(run);
+  const [asking, setAsking] = useState<RunConfirm | "jump" | "settings" | null>(null);
+  const state = runBarFor(run, emptyNews.stop);
   // Every year the reader has reached, the cursor's cut at the cursor: what
   // the career panel behind any name on any page of the run reads.
   const years = useMemo(() => revealed(run).years, [run]);
@@ -195,6 +201,9 @@ export function RunFrame({
     onSkip,
     onJump: () => {
       setAsking("jump");
+    },
+    onSettings: () => {
+      setAsking("settings");
     },
     onRestartSeason: () => {
       setAsking("restartSeason");
@@ -213,7 +222,11 @@ export function RunFrame({
   };
   // A held Back is asked as an exit, whatever else was being asked.
   const confirming: RunConfirm | null =
-    leaving !== null ? "exit" : asking === "jump" || asking === "replace" ? null : asking;
+    leaving !== null
+      ? "exit"
+      : asking === "jump" || asking === "settings" || asking === "replace"
+        ? null
+        : asking;
   const confirmed: Record<RunConfirm, () => void> = {
     exit: () => {
       if (leaving !== null) {
@@ -290,13 +303,32 @@ export function RunFrame({
           setAsking(null);
         }}
       />
+      {/* Only once the settings are fixed: until then the grid page's own are open. */}
+      <RunSettingsDialog
+        open={asking === "settings"}
+        onOpenChange={(open) => {
+          setAsking(open ? "settings" : null);
+        }}
+        choice={{
+          randomness: run.world.randomness,
+          ratingMode: run.world.ratingMode,
+          settings: run.world.settings,
+        }}
+        year={run.world.year}
+        unit={run.kind}
+        eraSettings={run.kind === "era"}
+        advanced={run.world.market !== null}
+        emptyNews={emptyNews}
+        lock={settingsLock(run)}
+      />
     </GridEditingContext.Provider>
   );
 }
 
 /**
  * One beat of one season, on its own page: the grid, a session or the
- * summary, for whichever year of the run the URL names.
+ * summary, or one of an advanced era's own, for whichever year of the run the
+ * URL names.
  *
  * `run` is present only inside an era, and is the years before this one: it
  * changes whether the year switcher is offered, which settings the grid's
@@ -317,7 +349,7 @@ export function SeasonPage({
   world,
   view,
   run,
-  settingsLock = null,
+  settingsLock: lock = null,
   backToSetupLock,
   onBackToSetup,
   onYearChange,
@@ -326,6 +358,7 @@ export function SeasonPage({
   tabs,
   pagesOf,
   sessionNav,
+  news,
 }: {
   world: RevealedWorld;
   view: View;
@@ -344,7 +377,10 @@ export function SeasonPage({
   pagesOf?: (round: number) => RoundPages;
   /** On a session's page: the links around it. */
   sessionNav?: SessionNav | null;
+  /** On the news after a race and the final moves, what they tell. */
+  news?: RaceNews | null;
 }) {
+  const emptyNews = useEmptyNews();
   const setGrid = useSeasonStore((state) => state.setGrid);
   const setRunSettings = useSeasonStore((state) => state.setRunSettings);
   const setEditingGrid = useContext(GridEditingContext);
@@ -368,6 +404,7 @@ export function SeasonPage({
     previousYear === null ? undefined : run?.seasons.find((season) => season.year === previousYear);
   const previousLineup = previousWorld === undefined ? null : racedLineup(previousWorld);
   const editable = view.kind === "grid";
+  const advanced = world.market !== null;
 
   return (
     <SeasonView
@@ -376,7 +413,7 @@ export function SeasonPage({
       inEra={run !== undefined}
       previousLineup={previousLineup}
       {...(run === undefined && editable && onYearChange !== undefined ? { onYearChange } : {})}
-      {...(editable
+      {...(editable && !advanced
         ? {
             onGridChange: (edit: GridEdit) => {
               setGrid(edit.lineup, edit.engines, edit.chassis, edit.engineRatings, edit.trends);
@@ -384,8 +421,9 @@ export function SeasonPage({
           }
         : {})}
       onGridEditingChange={setEditingGrid}
-      settingsLock={settingsLock}
-      {...(editable && settingsLock === null
+      settingsLock={lock}
+      {...(advanced ? { emptyNews } : {})}
+      {...(editable && lock === null
         ? {
             onSettingsChange: (choice: RunChoice) => {
               setRunSettings(choice.randomness, choice.settings, choice.ratingMode);
@@ -403,6 +441,7 @@ export function SeasonPage({
       {...(tabs === undefined ? {} : { tabs })}
       {...(pagesOf === undefined ? {} : { pagesOf })}
       {...(sessionNav === undefined ? {} : { sessionNav })}
+      {...(news === undefined ? {} : { news })}
     />
   );
 }
