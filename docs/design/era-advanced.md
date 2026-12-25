@@ -24,7 +24,7 @@ files. Where it sits in the build order is *driver market* in `docs/ROADMAP.md`.
 - **DECIDED** — **On a branch.** The work lives on the `era-advanced` git branch and
   reaches `main`, which is the live site, in one merge once the whole mode works, UI
   included. Merge `main` into the branch now and then so the two don't drift apart.
-- **DECIDED** — **A report before a UI.** Until the last step of the build order the
+- **DECIDED** — **A report before a UI.** Until the UI step of the build order the
   market's output, each year's events in order, the contracts and next season's grid,
   goes to a plain text or bare HTML file, with no thought to the app's pages or look.
   Run settings (§3) are the report's flags until the UI step puts them in the dialog.
@@ -204,8 +204,7 @@ What follows is only what stays advanced.
   team. Only for the reader: no market decision reads them. The reports go by the
   timesheets for speed, reliability and form, and by a blurred look at the real cars for
   long runs, tyre wear and handling, so they are sometimes wrong. Numbers: starting values.
-- **DECIDED** — On screen it is a new step in the reveal, before the first qualifying,
-  advanced mode only (build order, the UI).
+- **DECIDED** — On screen it is a step of its own (§12).
 
 ## 10. Game mode (far future, notes only)
 
@@ -234,20 +233,49 @@ What follows is only what stays advanced.
 
 ## 12. UI
 
-- **DECIDED** — A "next season grid" with open seats, updated as signings happen, and an
-  event feed as signings, sackings, retirements and team changes occur. Both are pages
-  of the run and, like every page, go through the gate (`revealed()`), showing nothing
-  past the reveal cursor.
-- **PROPOSED** — A market event stamped with its round (§2) is a new kind of beat
-  (`.claude/rules/web-app.md`); in game mode a **decision** beat blocks Continue until
-  answered, the button turning into "Respond to …". Their entries in the top nav (Inbox,
-  Market, *Next season's grid*, My team) are rows in `lib/areas.ts`, each with an
-  optional unread count.
-- **OPEN** — Whether an event *stops* Continue (an interstitial the reader must pass, FM's
-  news pop-up) or only lands in the feed with an unread badge. Probably both, per event
-  importance.
-- **PROPOSED** — Rumoured seats drawn apart from confirmed ones (dotted, question-marked),
-  so the grid visibly firms up through the season.
+- **DECIDED** — **The beats of a year**: grid, pre-season testing, then qualifying, race and
+  news for each round. After the last race: the champions, one page with all the final
+  moves, the era's review, the next grid. News stops after every race, even a quiet one; a
+  setting to skip empty ones may come later. A run's last season has no news, as no season
+  follows. Like every page, these go through the gate (`revealed()`), which must cut the
+  market, reputations and test at the cursor too: today it passes them whole.
+- **DECIDED** — **Testing** shows the three days' times and the media reports, nothing of
+  the market.
+- **DECIDED** — **News and rumours** shows what is new since the last race, confirmed moves
+  and rumours apart, and next season's grid as it stands. A seat is *signed* (green: someone
+  holds a contract for next year, staying or arriving), *undecided* (yellow: its driver's
+  contract is ending) or *open* (grey: he has signed elsewhere, retired or been let go),
+  each with a mark and a word, never colour alone. A season's news stays readable afterwards.
+- **DECIDED** — **Two or three names for every unsettled seat**, a team's seats sharing one
+  list: real rumours first, then *favourites*, those the team would most want now and could
+  plausibly get. Favourites are for the reader and change no signing.
+- **DECIDED** — **Talk of a sacking** is a new rumour about a driver under contract, drawn
+  likelier the worse his season by the measure that decides sackings (`disappointments`,
+  so far). Many survive it. For the reader only.
+- **DECIDED** — **A new team announces it is joining** on a race of its own, before it first
+  signs anyone, as a folding team announces (`seasonFolds`). Until then it is only
+  rumoured, shown beside the grid; a team said to be in trouble keeps its place, marked.
+- **DECIDED** — **Reputation is a 1-100 number with a bar**, as driver ratings are drawn, for
+  drivers and teams. Later step: a run shows only reputations, and ratings only under a
+  *show spoilers* setting.
+- **DECIDED** — Hiding ratings covers this mode only; the season and basic era modes have no
+  reputations to show instead.
+- **OPEN** — What the grid's car and engine ratings become while ratings are hidden.
+- **DECIDED** — **Drivers without a drive** are two lists, best reputed first: those who have
+  raced, in real life before the run or in it, and the *junior series*. Only those who can
+  be signed: not retired, and of an age to be (`canRace`). The app never names the real
+  championship.
+- **DECIDED** — **No driver is moved by hand** in this mode, in any season.
+- **DECIDED** — **Cars and engines are not edited by hand** in this mode either.
+- **DECIDED** — **Next season's engines** show from the first race, from the real entry
+  lists, until the engine market (§14) exists.
+- **DECIDED** — **The page's look**: `docs/style/news-and-rumours.md` and its mockup, a
+  starting point to adjust once built.
+- **DECIDED** — The new numbers (sacking talk, favourites, announcements) are starting
+  values for the author to judge in the report.
+- **PROPOSED** — In game mode a **decision** beat blocks Continue until answered, the button
+  turning into "Respond to …"; its top nav entries (Inbox, Market, My team) are rows in
+  `lib/areas.ts`, each with an optional unread count.
 
 ## 13. Market balance: what is left
 
@@ -277,11 +305,31 @@ What follows is only what stays advanced.
 12. Pre-season testing, its media reports in the report. Built.
 13. Market balance, part three: who signs when, late vacancies, stars without a seat, the
     memory of a sacking, two number ones, champions racing on. Built.
-14. The engine market and works-team locks.
-15. The intermediate grid mode.
-16. Rookie supply.
-17. The multi-season dominance harness.
-18. The UI (§12): the next-season grid, the event feed, the settings in the run settings
-    dialog, testing as a step in the reveal; `era-advanced` turned on in `lib/modes.ts`.
-    Last, the career records reach the existing screens (the era's champions, `era-basic`
-    included). Then the branch merges into `main`.
+14. The UI (§12), each part a step of its own:
+    - 14a. The news page's mockup (`docs/style/news-and-rumours.md`). Built.
+    - 14b. New market events, printed in the report: a new team's announcement, before its
+      first signing, and talk of a sacking.
+    - 14c. Next season's grid after each race, as data, printed in the report: each seat's
+      state, the names in the running (rumours, then favourites), rookies, teams that might
+      join or are leaving, the drivers without a drive.
+    - 14d. The gate: `revealed()` cuts the market, reputations and test at the cursor, so
+      no page can show what has not happened yet.
+    - 14e. The beats: testing, news after each race and the final moves join the timeline,
+      with their addresses, *Continue* and the run bar; the pages plain for now.
+    - 14f. Starting a run: `era-advanced` turned on in `lib/modes.ts`, its settings in the
+      run settings dialog, nothing on the grid editable by hand.
+    - 14g. The testing page: the three days' times and the media reports.
+    - 14h. The news page's two halves: the news, earlier news, and next season's grid.
+    - 14i. The rest of the news page: this season's grid and the standings as views, the
+      drivers without a drive, the tabs on a narrow screen.
+    - 14j. The end of a season: the page of final moves, then the next grid; a run's last
+      season, which has none.
+    - 14k. The career records on the existing screens (the era's champions, `era-basic`
+      included).
+    - 14l. Reputations in place of ratings on every page of a run, ratings behind *show
+      spoilers*.
+15. The engine market and works-team locks.
+16. The intermediate grid mode.
+17. Rookie supply.
+18. The multi-season dominance harness.
+19. The branch merges into `main`.
