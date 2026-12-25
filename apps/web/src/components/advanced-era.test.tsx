@@ -6,8 +6,10 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { STARTING_RANDOMNESS_LEVEL } from "../lib/preferences.js";
+import { revealYear } from "../lib/reveal.js";
 import { resolveRunPage } from "../lib/run-places.js";
 import { ADVANCED_SETTINGS } from "../lib/run-settings.js";
+import { roundPages } from "../lib/session-nav.js";
 import type { Beat, View } from "../lib/timeline.js";
 import { inRouter, renderRoute } from "../test-router.js";
 import {
@@ -37,11 +39,34 @@ describe("the pages the market adds", () => {
     );
   };
 
-  it("draws testing: the reports, and every day's times", async () => {
+  it("draws testing: the reports first, then the best times and each day's, one showing", async () => {
     const html = await page("testing");
+    const sheets = 1 + (world.preseason?.days.length ?? 0);
     expect(html.split("<h1").length - 1).toBe(1);
-    expect(html).toContain("Media reports");
-    expect(html.split("<table").length - 1).toBe(world.preseason?.days.length);
+    expect(html.indexOf("Media reports")).toBeGreaterThan(-1);
+    expect(html.indexOf("Media reports")).toBeLessThan(html.indexOf("<table"));
+    expect(html.split("<table").length - 1).toBe(sheets);
+    expect(html.split('role="tab"').length - 1).toBe(sheets);
+    expect(html.split('hidden=""').length - 1).toBe(sheets - 1);
+  });
+
+  it("lists testing on the calendar, linked once it is reached", async () => {
+    const calendar = (of: typeof world, cursor: Beat) =>
+      inRouter(
+        <SeasonView
+          world={revealYear(of, cursor)}
+          view={{ kind: "summary" }}
+          finished={false}
+          tab="calendar"
+          pagesOf={(round) => roundPages(YEAR, round)}
+        />,
+      );
+    const href = `href="/run/${YEAR}/testing"`;
+    const ahead = await calendar(world, { kind: "grid" });
+    expect(ahead).toContain(">Testing<");
+    expect(ahead).not.toContain(href);
+    expect(await calendar(world, { kind: "testing" })).toContain(href);
+    expect(await calendar(seededWorld(), REVIEW)).not.toContain(">Testing<");
   });
 
   it("draws the news and the final moves, with next season's grid", async () => {

@@ -13,7 +13,8 @@
  *   `roundPlace`, and across the edge of a year in an era: the first round's
  *   previous is last year's final round, the last round's next is next year's
  *   first.
- * - A season steps to the years either side, on the tab on screen.
+ * - A season steps to the years either side, on the tab on screen, and an
+ *   advanced era's testing to theirs.
  * - A driver or a team steps through everyone in the run so far, A to Z as
  *   the index sorts by name (`compareRosterNames`): drivers by surname, teams
  *   by the name the index shows them under.
@@ -30,7 +31,7 @@ import { laterYears, linkTo } from "./run-places.js";
 import type { SeasonTab } from "./season-tabs.js";
 import { seasonSeed } from "./seasons.js";
 import { type RoundPage, roundPlace } from "./session-nav.js";
-import type { Place } from "./timeline.js";
+import { isReached, type Place } from "./timeline.js";
 
 /** One way to a neighbouring page. */
 export interface Step {
@@ -132,13 +133,22 @@ function sessionSteps(run: Run, year: number, kind: RoundPage, round: number): P
   return { previous, next };
 }
 
-/** The seasons either side of `year`, on `tab`; a next one the era can still reach has no link. */
-function seasonSteps(run: Run, year: number, tab: SeasonTab | undefined): PageSteps {
+/** The years either side of `year`: the last one reached before it, and the next, reached or not. */
+function yearsBeside(
+  run: Run,
+  year: number,
+): { before: number | undefined; reachedAfter: number | undefined; after: number | undefined } {
   const years = yearsReached(run);
   const at = years.indexOf(year);
   const before = years[at - 1];
   const reachedAfter = years[at + 1];
   const after = reachedAfter ?? laterYears(run).find((later) => later > year);
+  return { before, reachedAfter, after };
+}
+
+/** The seasons either side of `year`, on `tab`; a next one the era can still reach has no link. */
+function seasonSteps(run: Run, year: number, tab: SeasonTab | undefined): PageSteps {
+  const { before, reachedAfter, after } = yearsBeside(run, year);
   const seasonStep = (direction: Direction, other: number, reached: boolean) =>
     step(
       direction,
@@ -150,6 +160,25 @@ function seasonSteps(run: Run, year: number, tab: SeasonTab | undefined): PageSt
   return {
     previous: before === undefined ? null : seasonStep("Previous", before, true),
     next: after === undefined ? null : seasonStep("Next", after, reachedAfter !== undefined),
+  };
+}
+
+/** The testing of the years either side of `year`; one still ahead has no link. */
+function testingSteps(run: Run, year: number): PageSteps {
+  const { before, after } = yearsBeside(run, year);
+  const testingStep = (direction: Direction, other: number) => {
+    const place: Place = { year: other, beat: { kind: "testing" } };
+    return step(
+      direction,
+      "testing",
+      String(other),
+      `${other} testing`,
+      isReached(cursorPlace(run), place) ? linkTo(place) : null,
+    );
+  };
+  return {
+    previous: before === undefined ? null : testingStep("Previous", before),
+    next: after === undefined ? null : testingStep("Next", after),
   };
 }
 
@@ -216,8 +245,8 @@ function rosterSteps(run: Run, page: "driver" | "team", id: string): PageSteps {
 }
 
 /**
- * The steps from the page at `at`: a session's, a season's, a driver's or a
- * team's. Null on every other page — the grid, the era's overview, an index.
+ * The steps from the page at `at`: a session's, testing's, a season's, a
+ * driver's or a team's. Null on every other page — the grid, the era's overview, an index.
  *
  * `at` is a page the reader has reached, as the run bar's trail is given it;
  * `seasonTab` is the tab a season page has open, if its URL names one.
@@ -237,6 +266,8 @@ export function stepsFor(
     case "race":
     case "news":
       return sessionSteps(run, at.year, at.beat.kind, at.beat.round);
+    case "testing":
+      return testingSteps(run, at.year);
     case "summary":
       return seasonSteps(run, at.year, seasonTab);
     default:

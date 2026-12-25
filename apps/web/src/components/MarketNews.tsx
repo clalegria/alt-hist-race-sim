@@ -16,11 +16,12 @@ import { Card, CardBand } from "./ui/card.js";
 export function MarketNews({ year, news }: { year: number; news: RaceNews }) {
   const teamIn = useTeamNameIn();
   const { confirmed, rumours } = newsLines(news.market, year, teamIn);
+  const items = (lines: readonly string[]) => lines.map((text) => ({ text }));
   return (
     <div className="grid gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] lg:items-start">
       <div className="flex flex-col gap-6">
-        <NewsList title="Confirmed" lines={confirmed} none="Nothing new." />
-        <NewsList title="Rumours" lines={rumours} none="Nothing new." />
+        <NewsList title="Confirmed" items={items(confirmed)} none="Nothing new." />
+        <NewsList title="Rumours" items={items(rumours)} none="Nothing new." />
       </div>
       <NextGrid grid={news.nextGrid} />
     </div>

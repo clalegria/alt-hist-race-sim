@@ -104,6 +104,11 @@ export function roundPages(year: number, round: number): RoundPages {
   };
 }
 
+/** The page of `year`'s pre-season testing: where the calendar's testing row leads. */
+export function testingPage(year: number): RunLink {
+  return linkTo({ year, beat: { kind: "testing" } });
+}
+
 /** The race page of `round` (zero-based) of `year`: where a race by race's round leads. */
 export function racePage(year: number, round: number): RunLink {
   return roundPages(year, round).race;

@@ -2,6 +2,8 @@
 paths:
   - "packages/engine/src/preseason/**"
   - "apps/web/src/lib/preseason.ts"
+  - "apps/web/src/lib/testing-times.ts"
+  - "apps/web/src/components/TestingPage.tsx"
 ---
 
 # Pre-season testing
@@ -28,5 +30,10 @@ The advanced era's test before round 1 (`World.preseason`): timesheets and media
   topic for a team, so two never contradict each other.
 - **A report is a fact** (`MediaReport`: a kind and whom it is about); whoever shows it words
   it, and never shows the truth beside it.
+- **The page is the reports, then one timesheet at a time**: everyone's best of the week
+  (`weekBests`, derived on read), then each day. It always opens on the best times.
+- **A breakdown is never named on screen**: a car shows few laps, or *No time*.
+- **It is browsed like any session**: the rounds menu, the calendar (a row above round 1,
+  never counted as a round) and the steps to the years either side.
 - **A new signing** is read off `formerTeams`: his latest team is another one. A rookie is
   never one.

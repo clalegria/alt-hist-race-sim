@@ -240,8 +240,8 @@ What follows is only what stays advanced.
 - **DECIDED** — **The last authored season has news and a next grid too**, though the run
   cannot go on to it yet: one day a run goes on past the real seasons, with generated
   drivers. Until then that next season keeps the last one's teams, cars and engines.
-- **DECIDED** — **Testing** shows the three days' times and the media reports, nothing of
-  the market.
+- **DECIDED** — **Testing** is built (`.claude/rules/preseason.md`): the media reports, then
+  the times, nothing of the market.
 - **DECIDED** — **News and rumours** shows what is new since the last race, confirmed moves
   and rumours apart, and next season's grid as it stands. A seat is *signed* (green: someone
   holds a contract for next year, staying or arriving), *undecided* (yellow: its driver's
@@ -323,7 +323,7 @@ What follows is only what stays advanced.
       with their addresses, *Continue* and the run bar; the pages plain for now. Built.
     - 14f. Starting a run: `era-advanced` turned on in `lib/modes.ts`, its settings in the
       run settings dialog, nothing on the grid editable by hand. Built.
-    - 14g. The testing page: the three days' times and the media reports.
+    - 14g. The testing page: the three days' times and the media reports. Built.
     - 14h. The news page's two halves: the news, earlier news, and next season's grid.
     - 14i. The rest of the news page: this season's grid and the standings as views, the
       drivers without a drive, the tabs on a narrow screen.

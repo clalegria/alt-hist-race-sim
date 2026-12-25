@@ -771,6 +771,12 @@ export const STEPS: readonly Step[] = [
     },
   },
   {
+    name: "advanced-testing-day",
+    reach: async (page) => {
+      await page.getByRole("tab", { name: "Day 1", exact: true }).click();
+    },
+  },
+  {
     name: "advanced-settings-locked",
     reach: async (page) => {
       // Mid-run the settings are read only, but for the one below, which Stop
@@ -801,6 +807,21 @@ export const STEPS: readonly Step[] = [
       await cursorAt(page, `${YEAR} · End of the season`);
       await runAction(page, "Continue");
       await cursorAt(page, `${YEAR} · Final moves`);
+    },
+  },
+  {
+    name: "advanced-calendar",
+    reach: async (page) => {
+      // Testing's row, above round 1, by way of the final moves' own trail.
+      await page
+        .getByRole("link", { name: String(YEAR), exact: true })
+        .first()
+        .click();
+      await page
+        .getByRole("navigation", { name: "Season" })
+        .getByRole("link", { name: "Calendar", exact: true })
+        .click();
+      await page.getByRole("link", { name: "Pre-season testing page" }).waitFor();
     },
   },
 ];

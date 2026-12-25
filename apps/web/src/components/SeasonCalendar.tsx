@@ -1,5 +1,6 @@
 import type { CalendarRace } from "@alt-hist/data";
 import type { PointsScale, RaceResult, SeasonResult } from "@alt-hist/engine";
+import type { RunLink } from "../lib/run-places.js";
 import type { RoundPages } from "../lib/session-nav.js";
 import { cn, DISPLAY_CAPS, MONO_LINE } from "../lib/utils.js";
 import { type Disclosure, DisclosureButton } from "./DisclosureButton.js";
@@ -220,6 +221,40 @@ export function CalendarRow({
   );
 }
 
+/** An advanced era's pre-season testing on the calendar: its page's link, once there is one. */
+export interface CalendarTesting {
+  readonly reached: boolean;
+  /** Null while it is not reached, and in a test without a router. */
+  readonly link: RunLink | null;
+}
+
+/**
+ * The test before round 1: no number, no pole and no winner, only the way to its page.
+ * `indented` starts it behind an invisible chevron, in line with the rounds that open.
+ */
+function TestingRow({ reached, link, indented }: CalendarTesting & { indented: boolean }) {
+  return (
+    <TableRow className="text-muted-foreground hover:bg-transparent">
+      <TableCell className={ROUND} />
+      <TableCell className={GRAND_PRIX}>
+        <span className="flex items-center gap-1">
+          {indented ? (
+            <span aria-hidden="true" className="invisible mr-1 text-xs">
+              ▶
+            </span>
+          ) : null}
+          <span className={cn(DISPLAY_CAPS, reached ? "text-foreground" : "text-subtle")}>
+            Testing
+          </span>
+          {link === null ? null : <PageLink link={link} label="Pre-season testing page" />}
+        </span>
+      </TableCell>
+      <TableCell className={POLE} />
+      <TableCell className={NAME_COLUMN} />
+    </TableRow>
+  );
+}
+
 /**
  * Every round of a season, with its pole and winner once the reader has seen
  * them.
@@ -233,7 +268,8 @@ export function CalendarRow({
  * `pagesOf` gives a round's pages, and with it each name gains the page icon:
  * to its race on a round raced, to its qualifying on the pending round,
  * nothing on a round ahead. It is the season's table of contents, so each
- * entry leads to its page; opening the row is the quick look.
+ * entry leads to its page; opening the row is the quick look. `testing` puts an
+ * advanced era's test above round 1, uncounted, since it is no round.
  */
 export function SeasonCalendar({
   season,
@@ -242,6 +278,7 @@ export function SeasonCalendar({
   teamFor,
   rounds = season.races.length,
   pending = null,
+  testing = null,
   pagesOf,
 }: {
   season: SeasonResult;
@@ -254,6 +291,8 @@ export function SeasonCalendar({
   rounds?: number;
   /** The round whose qualifying alone is revealed, and who took its pole. */
   pending?: { readonly round: number; readonly poleDriverId: string } | null;
+  /** The test before round 1; null in a run that has none. */
+  testing?: CalendarTesting | null;
   /** A round's pages, by its zero-based index. Absent in a test without a router. */
   pagesOf?: ((round: number) => RoundPages) | undefined;
 }) {
@@ -275,6 +314,7 @@ export function SeasonCalendar({
           </TableRow>
         </TableHeader>
         <TableBody>
+          {testing === null ? null : <TestingRow {...testing} indented={raced > 0} />}
           {Array.from({ length: rounds }, (_, index) => {
             const round = calendar[index];
             const race = season.races[index];

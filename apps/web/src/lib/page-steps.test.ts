@@ -217,6 +217,28 @@ describe("season steps", () => {
   });
 });
 
+describe("testing steps", () => {
+  const testing: Beat = { kind: "testing" };
+
+  it("step to the testing of the years either side", () => {
+    const run = eraSecond(testing);
+    expect(stepsFor(run, at(YEAR + 1, testing))?.previous).toEqual({
+      title: `Previous testing: ${YEAR}`,
+      label: `${YEAR} testing`,
+      link: linkTo(at(YEAR, testing)),
+    });
+    const back = stepsFor(run, at(YEAR, testing));
+    expect(back?.previous).toBeNull();
+    expect(back?.next?.link).toEqual(linkTo(at(YEAR + 1, testing)));
+  });
+
+  it("have no link to a year whose grid alone is reached", () => {
+    const next = stepsFor(eraSecond({ kind: "grid" }), at(YEAR, testing))?.next;
+    expect(next?.link).toBeNull();
+    expect(next?.title).toBe(`Next testing: ${YEAR + 1} (not reached yet)`);
+  });
+});
+
 describe("driver and team steps", () => {
   const run = eraSecond(END);
   const roster = rosterOf(revealed(run).years);

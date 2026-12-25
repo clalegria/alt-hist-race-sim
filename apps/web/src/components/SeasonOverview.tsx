@@ -16,7 +16,7 @@ import type { RevealedWorld } from "../lib/reveal.js";
 import { seatingArrangement } from "../lib/run-settings.js";
 import type { SeasonTab, SeasonTabLink } from "../lib/season-tabs.js";
 import { enteredSeason, historicalEngineRatings, seasonSeed } from "../lib/seasons.js";
-import type { RoundPages } from "../lib/session-nav.js";
+import { type RoundPages, testingPage } from "../lib/session-nav.js";
 import { useSortOrder } from "../lib/sort-preference.js";
 import { cn, MONO_LABEL } from "../lib/utils.js";
 import { useEntryName, useTeamCountry } from "./EntryNames.js";
@@ -301,6 +301,15 @@ export function SeasonOverview({
             teamFor={teamFor}
             rounds={season.rounds}
             pagesOf={pagesOf}
+            testing={
+              world.market === null
+                ? null
+                : {
+                    reached: world.preseason !== null,
+                    link:
+                      pagesOf === undefined || world.preseason === null ? null : testingPage(year),
+                  }
+            }
             pending={
               season.qualifying === null
                 ? null

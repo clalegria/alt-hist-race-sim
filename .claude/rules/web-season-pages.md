@@ -37,10 +37,10 @@ either side. Which URL shows what, and the gate, are `web-routing.md`.
   breadcrumb's sections menu reads too. Add a section there, once.
 - **Only the cursor's grid has a grid page**, to edit; a raced one's URL goes to the
   season page's Grid tab (`resolveRunPage`), the one drawing of a past grid.
-- **The calendar lists every round of the season.** A round not reached is greyed, does
-  not open and leaves its pole and winner empty; only the round whose qualifying alone is
-  revealed shows `NOT_YET`, for its winner. A reached round's name links its page
-  (`pagesOf`), and opening the row is the quick look.
+- **The calendar lists every round of the season**, under an advanced era's testing. A
+  round not reached is greyed, does not open and leaves its pole and winner empty; only the
+  round whose qualifying alone is revealed shows `NOT_YET`, for its winner. A reached
+  round's name links its page (`pagesOf`), and opening the row is the quick look.
 - **A phone's calendar row is round and winner**: Pole shows from `sm`, the Grand Prix
   wraps, and the names are `tight` in `max-w-0` cells. Never a sideways scroll, and
   nothing in a Grand Prix that cannot wrap: one row's widest line sets every row's.
@@ -49,11 +49,11 @@ either side. Which URL shows what, and the gate, are `web-routing.md`.
   between rounds goes through `roundPlace`, shared by the breadcrumbs' menus and the steps.
 - **One `stepsFor` per page, drawn twice**: `‹` `›` (`StepArrows`) after the run bar's
   trail from `md` up and at the left of a phone's pinned foot band below it, and named at
-  the foot (`StepLinks`), on a session, season, driver or team page, never "Not reached
-  yet". A place ahead is a disabled span saying "not yet"; both arrows always draw, so `›`
-  never moves.
-- **A session step keeps its kind and crosses years** in an era; a season steps among the
-  years reached; people go A to Z over the roster, drivers by surname, as the index sorts
+  the foot (`StepLinks`), on a session, testing, season, driver or team page, never "Not
+  reached yet". A place ahead is a disabled span saying "not yet"; both arrows always draw,
+  so `›` never moves.
+- **A session step keeps its kind and crosses years** in an era; testing and a season step
+  year to year; people go A to Z over the roster, drivers by surname, as the index sorts
   by name (`compareRosterNames`).
 - **Links come in as props**, so `SeasonView` renders without a router; a test that needs
   them renders inside `inRouter` (`test-router.tsx`).
