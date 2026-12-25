@@ -1004,6 +1004,8 @@ export interface NextGridView extends NextGrid {
   readonly engines: Readonly<
     Record<string, { readonly next: string; readonly was: string | null }>
   >;
+  /** The last season of the contract each driver racing now opened the season with. */
+  readonly contractEnds: Readonly<Record<string, number>>;
   /** Everyone named who has never started a race, real or in the run, this season's included. */
   readonly rookies: readonly string[];
   /** The drivers without a drive, best reputed first: those who have raced, and the junior series. */
@@ -1034,13 +1036,14 @@ export function nextGridOf(
   }
   const next = year + 1;
   const rounds = season.races.length;
+  const contracts = contractsAtOpening(year, inputs.marketFrom?.contracts ?? [], market.events);
   const grid = nextGridAfter({
     year,
     rounds,
     racesRun,
     seats,
     cars: inputs.cars,
-    contracts: contractsAtOpening(year, inputs.marketFrom?.contracts ?? [], market.events),
+    contracts,
     market,
     nextTeams,
   });
@@ -1116,6 +1119,11 @@ export function nextGridOf(
           ? []
           : [[teamId, { next: engineId, was: now === engineId ? null : now }]];
       }),
+    ),
+    contractEnds: Object.fromEntries(
+      contracts
+        .filter(({ driverId, teamId }) => racing.get(driverId) === teamId)
+        .map(({ driverId, lastSeason }) => [driverId, lastSeason]),
     ),
     rookies: [...named].filter((driverId) => !hasRaced(driverId)),
     available: {

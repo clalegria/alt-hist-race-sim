@@ -4,7 +4,6 @@ paths:
   - "apps/web/src/lib/market.ts"
   - "apps/web/src/lib/reveal.ts"
   - "apps/web/src/lib/news*.ts"
-  - "apps/web/src/components/MarketNews.tsx"
   - "tools/market/src/report.ts"
 ---
 

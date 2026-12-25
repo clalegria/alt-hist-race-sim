@@ -139,6 +139,16 @@
   --color-home-edge: oklch(72% 0.125 80);
 
   /*
+   * A seat on next season's grid: signed for, or its driver's contract ending.
+   * Each is always beside its icon and its word, and an open seat is plain grey.
+   * As text on the card, signed is 7.9:1 and undecided 9.5:1; both stay above
+   * 4.5:1 on their own faint fill, and signed under its foreground.
+   */
+  --color-signed: oklch(75% 0.15 148);
+  --color-signed-foreground: oklch(18% 0.02 250);
+  --color-undecided: oklch(82% 0.14 85);
+
+  /*
    * Archivo is a grotesque with a signage/industrial cast — close enough to a
    * neutral UI face to stay legible in dense tables, far enough from the
    * default system stack to not read as unstyled. IBM Plex Mono carries every
@@ -247,6 +257,10 @@
    * on a grey card washes out entirely on a white one. */
   --color-home: oklch(82% 0.13 88);
   --color-home-edge: oklch(62% 0.12 75);
+  /* 5.6:1 and 5.8:1 as text on the card; signed is 5.3:1 under its foreground. */
+  --color-signed: oklch(50% 0.14 148);
+  --color-signed-foreground: oklch(98% 0.01 250);
+  --color-undecided: oklch(51% 0.11 75);
 }
 
 /* Keeps scrollbars and form controls in step with the chosen theme. */
@@ -658,6 +672,9 @@ body::before {
   --color-wet-foreground: oklch(98% 0.01 250);
   --color-home: oklch(85% 0.11 88);
   --color-home-edge: oklch(72% 0.125 80);
+  --color-signed: oklch(75% 0.15 148);
+  --color-signed-foreground: oklch(18% 0.02 250);
+  --color-undecided: oklch(82% 0.14 85);
   --pattern-major-tint: oklch(100% 0 0 / 0.032);
   --pattern-minor-tint: oklch(100% 0 0 / 0.019);
   --pattern-gap-tint: oklch(100% 0 0 / 0.09);

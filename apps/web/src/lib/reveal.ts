@@ -39,6 +39,7 @@ import {
   type NextGridView,
   type YearMarketInputs,
 } from "./market.js";
+import { changedSeats } from "./next-season.js";
 import type { Beat, Place } from "./timeline.js";
 
 /** One car's qualifying: where it lined up, and nothing about the race. */
@@ -205,6 +206,7 @@ interface Worked {
   readonly inputs: YearMarketInputs;
   readonly reputations: Map<number, GridReputations>;
   readonly markets: Map<string, MarketSoFar>;
+  readonly nextGrids: Map<number, NextGridView | null>;
 }
 
 const workedOut = new WeakMap<World, Worked>();
@@ -223,6 +225,7 @@ function workedOf(world: World): Worked | null {
     inputs: marketInputsOf({ ...world, reputations }),
     reputations: new Map(),
     markets: new Map(),
+    nextGrids: new Map(),
   };
   workedOut.set(world, fresh);
   return fresh;
@@ -284,6 +287,14 @@ function reputationsAfter(world: World, racesRun: number): GridReputations | nul
     : once(worked.reputations, racesRun, () => gridReputationsOf(worked.inputs, racesRun));
 }
 
+/** Next season's grid after `racesRun` races; null outside an advanced era. */
+function nextGridAfterRaces(world: World, racesRun: number): NextGridView | null {
+  const worked = workedOf(world);
+  return worked === null
+    ? null
+    : once(worked.nextGrids, racesRun, () => nextGridAt(world, racesRun));
+}
+
 /** One year of the run as a reader at `beat` of it has seen it. */
 export function revealYear(world: World, beat: Beat): RevealedWorld {
   const { races } = world.season;
@@ -337,6 +348,10 @@ export interface RaceNews {
   readonly reputations: GridReputations;
   /** Next season's grid, the season after the last season file's included. */
   readonly nextGrid: NextGridView;
+  /** The team each driver of this season's grid races for, by driver. */
+  readonly racingFor: Readonly<Record<string, string>>;
+  /** Which of each team's seats on it changed with this race's news, by team, in seat order. */
+  readonly changed: Readonly<Record<string, readonly boolean[]>>;
 }
 
 /**
@@ -355,10 +370,22 @@ export function newsAfter(run: Run, year: number, racesRun: number): RaceNews | 
   const seen = past === undefined ? newsSeen(run.cursor, rounds) : rounds;
   const market = racesRun > seen ? null : marketSoFar(world, racesRun, seen);
   const reputations = market === null ? null : reputationsAfter(world, racesRun);
-  const nextGrid = market === null ? null : nextGridAt(world, racesRun);
+  const nextGrid = market === null ? null : nextGridAfterRaces(world, racesRun);
   return market === null || reputations === null || nextGrid === null
     ? null
-    : { racesRun, market, reputations, nextGrid };
+    : {
+        racesRun,
+        market,
+        reputations,
+        nextGrid,
+        racingFor: Object.fromEntries(
+          world.field.map(({ driverId, teamId }) => [driverId, teamId]),
+        ),
+        changed: changedSeats(
+          nextGrid.teams,
+          (racesRun === 0 ? nextGrid : nextGridAfterRaces(world, racesRun - 1))?.teams ?? [],
+        ),
+      };
 }
 
 /**

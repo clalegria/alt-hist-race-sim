@@ -1,92 +1,208 @@
-import type { NextSeat } from "@alt-hist/engine";
-import type { NextGridView } from "../lib/market.js";
-import { driverName } from "../lib/names.js";
-import { newsLines } from "../lib/news-lines.js";
-import type { RaceNews } from "../lib/reveal.js";
-import { cn, MONO_LABEL } from "../lib/utils.js";
-import { useTeamNameIn } from "./EntryNames.js";
-import { NewsList } from "./NewsList.js";
+import { useId, useMemo, useState } from "react";
+import { championshipsAfter } from "../lib/championship.js";
+import type { RaceNews, RevealedWorld } from "../lib/reveal.js";
+import { tabMemory } from "../lib/tab-memory.js";
+import { cn } from "../lib/utils.js";
+import { CompactStandings } from "./CompactStandings.js";
+import { DriversAvailable } from "./DriversAvailable.js";
+import { NextSeasonGrid, ThisSeasonGrid } from "./MarketGrid.js";
+import { MarketPeopleProvider } from "./MarketMarks.js";
+import { NewsPanel } from "./NewsPanel.js";
+import { Tabs, tabIds } from "./Tabs.js";
 import { Card, CardBand } from "./ui/card.js";
+
+/** The page's two halves, as tabs where they do not fit side by side. */
+type NewsTab = "news" | "grid";
+
+const NEWS_TABS: readonly { readonly key: NewsTab; readonly label: string }[] = [
+  { key: "news", label: "News" },
+  { key: "grid", label: "Grid" },
+];
+
+/** The half last left on, which the next news page opens on (`lib/tab-memory.ts`). */
+const newsTabs = tabMemory<NewsTab>(
+  "news",
+  NEWS_TABS.map((one) => one.key),
+);
+
+/** What the grid's panel shows. Never remembered: next season's grid is what the page is for. */
+type BoardView = "next" | "now" | "standings";
 
 /**
  * The driver market after a race, or after the last one, the final moves:
- * what is new, and next season's grid as it stands. Plain lists for now; how
- * it will look is `docs/style/news-and-rumours.md`.
+ * what is new beside next season's grid as it stands, as
+ * `docs/style/news-and-rumours.md` draws it.
+ *
+ * The news stays on screen while the longer grid scrolls: stuck by its foot,
+ * at least a window tall, so one longer than the window still scrolls to its
+ * end. Below `lg` the two halves are tabs, as a race's are, and the drivers
+ * available go under the grid. All of it is always rendered, and CSS or
+ * `hidden` puts away what is not chosen.
  */
-export function MarketNews({ year, news }: { year: number; news: RaceNews }) {
-  const teamIn = useTeamNameIn();
-  const { confirmed, rumours } = newsLines(news.market, year, teamIn);
-  const items = (lines: readonly string[]) => lines.map((text) => ({ text }));
+export function MarketNews({ world, news }: { world: RevealedWorld; news: RaceNews }) {
+  const { year, field } = world;
+  const { nextGrid } = news;
+  const people = useMemo(
+    () => ({
+      racing: new Set(field.map(({ driverId }) => driverId)),
+      rookies: new Set(nextGrid.rookies),
+    }),
+    [field, nextGrid.rookies],
+  );
+  const source = useMemo(
+    () => ({ market: news.market, year, racingFor: news.racingFor }),
+    [news, year],
+  );
+  const championships = useMemo(
+    () => championshipsAfter(world.season, news.racesRun, world.points),
+    [world.season, news.racesRun, world.points],
+  );
+
+  const [tab, setTab] = useState<NewsTab>(newsTabs.last);
+  const [view, setView] = useState<BoardView>("next");
+  const idPrefix = useId();
+  /** A half's tab attributes, and below `lg` hidden unless it is the one chosen. */
+  const half = (key: NewsTab, className?: string) => {
+    const ids = tabIds(idPrefix, key);
+    return {
+      role: "tabpanel",
+      id: ids.panel,
+      "aria-labelledby": ids.tab,
+      className: cn(className, key !== tab && "max-lg:hidden"),
+    };
+  };
+
+  const views: readonly {
+    readonly key: BoardView;
+    readonly label: string;
+    readonly title: string;
+    readonly body: React.ReactNode;
+  }[] = [
+    {
+      key: "next",
+      label: `${nextGrid.year} grid`,
+      title:
+        news.racesRun < world.season.rounds
+          ? `${nextGrid.year} grid so far`
+          : `${nextGrid.year} grid`,
+      body: <NextSeasonGrid news={news} />,
+    },
+    {
+      key: "now",
+      label: `${year} grid`,
+      title: `${year} grid`,
+      body: <ThisSeasonGrid world={world} news={news} />,
+    },
+    {
+      key: "standings",
+      label: "Standings",
+      title: `${year} standings`,
+      body: (
+        <div className="divide-border grid sm:grid-cols-2 max-sm:divide-y sm:divide-x">
+          <CompactStandings
+            flush
+            title="Drivers"
+            standings={championships.drivers.standings}
+            previousPositions={championships.drivers.previous}
+            clinchedBy={championships.drivers.champion?.driverId}
+          />
+          <CompactStandings
+            flush
+            title="Constructors"
+            standings={championships.constructors.standings}
+            previousPositions={championships.constructors.previous}
+            clinchedBy={championships.constructors.champion?.teamId}
+          />
+        </div>
+      ),
+    },
+  ];
+
   return (
-    <div className="grid gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] lg:items-start">
-      <div className="flex flex-col gap-6">
-        <NewsList title="Confirmed" items={items(confirmed)} none="Nothing new." />
-        <NewsList title="Rumours" items={items(rumours)} none="Nothing new." />
+    <MarketPeopleProvider value={people}>
+      <div className="flex flex-col gap-4">
+        <Tabs
+          label="News and grid"
+          className="-mt-2 self-end lg:hidden"
+          panels={{
+            items: NEWS_TABS,
+            selected: tab,
+            idPrefix,
+            onPick: (key) => {
+              const picked = key as NewsTab;
+              setTab(picked);
+              newsTabs.remember(picked);
+            },
+          }}
+        />
+        <div className="grid gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] lg:items-start">
+          <div className="flex flex-col gap-4 max-lg:contents lg:sticky lg:bottom-4 lg:min-h-[calc(100dvh-8rem)] lg:self-end">
+            <div {...half("news")}>
+              <NewsPanel source={source} />
+            </div>
+            <DriversAvailable
+              year={year}
+              available={nextGrid.available}
+              className={cn(
+                "max-lg:order-last",
+                (tab !== "grid" || view !== "next") && "max-lg:hidden",
+              )}
+            />
+          </div>
+          <div {...half("grid")}>
+            <Board views={views} view={view} onView={setView} />
+          </div>
+        </div>
       </div>
-      <NextGrid grid={news.nextGrid} />
-    </div>
+    </MarketPeopleProvider>
   );
 }
 
-/** How a seat stands, after its driver's name. */
-function seatLine(seat: NextSeat): string {
-  switch (seat.state) {
-    case "signed":
-      return `${driverName(seat.driverId)}, until ${seat.until}`;
-    case "undecided":
-      return `${driverName(seat.driverId)}, undecided`;
-    case "open":
-      return "Open";
-  }
-}
-
-/** Next season's grid: each team's seats, who else is in the running, and who has no drive. */
-function NextGrid({ grid }: { grid: NextGridView }) {
-  const teamIn = useTeamNameIn();
-  const names = (driverIds: readonly string[]) => driverIds.map(driverName).join(", ");
-  const { raced, juniors } = grid.available;
-  const facts: readonly (readonly [string, string])[] = [
-    ["Might join", grid.joining.map(({ teamId }) => teamIn(teamId, grid.year)).join(", ")],
-    ["Will not race", grid.leaving.map((teamId) => teamIn(teamId, grid.year - 1)).join(", ")],
-    ["Without a drive", names(raced.map(({ driverId }) => driverId))],
-    ["Junior series", names(juniors.map(({ driverId }) => driverId))],
-  ];
+/** The panel beside the news, one view of three at a time. */
+function Board({
+  views,
+  view,
+  onView,
+}: {
+  views: readonly {
+    readonly key: BoardView;
+    readonly label: string;
+    readonly title: string;
+    readonly body: React.ReactNode;
+  }[];
+  view: BoardView;
+  onView: (view: BoardView) => void;
+}) {
+  const idPrefix = useId();
   return (
     <Card>
-      <CardBand title={`${grid.year} grid`} label="As it stands" />
-      <ul className="divide-border divide-y text-sm">
-        {grid.teams.map((team) => (
-          <li key={team.teamId} className="grid gap-x-3 px-3 py-2 sm:grid-cols-[10rem_1fr]">
-            <span className="font-semibold">{teamIn(team.teamId, grid.year)}</span>
-            <div>
-              {team.seats.map((seat, index) => (
-                <p
-                  // biome-ignore lint/suspicious/noArrayIndexKey: a seat is its position.
-                  key={index}
-                  className={cn(seat.state !== "signed" && "text-muted-foreground")}
-                >
-                  {seatLine(seat)}
-                </p>
-              ))}
-              {team.names.length === 0 ? null : (
-                <p className="text-muted-foreground text-xs">
-                  In the running: {names(team.names.map(({ driverId }) => driverId))}
-                </p>
-              )}
-            </div>
-          </li>
-        ))}
-      </ul>
-      <dl className="border-border flex flex-col gap-2 border-t px-3 py-2.5 text-sm">
-        {facts
-          .filter(([, value]) => value !== "")
-          .map(([name, value]) => (
-            <div key={name}>
-              <dt className={MONO_LABEL}>{name}</dt>
-              <dd className="text-muted-foreground">{value}</dd>
-            </div>
-          ))}
-      </dl>
+      <CardBand title={views.find(({ key }) => key === view)?.title}>
+        <Tabs
+          label="What the panel shows"
+          panels={{
+            items: views,
+            selected: view,
+            idPrefix,
+            onPick: (key) => {
+              onView(key as BoardView);
+            },
+          }}
+        />
+      </CardBand>
+      {views.map(({ key, body }) => {
+        const ids = tabIds(idPrefix, key);
+        return (
+          <div
+            key={key}
+            role="tabpanel"
+            id={ids.panel}
+            aria-labelledby={ids.tab}
+            hidden={key !== view}
+          >
+            {body}
+          </div>
+        );
+      })}
     </Card>
   );
 }

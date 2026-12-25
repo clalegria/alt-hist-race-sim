@@ -65,6 +65,7 @@ export function CompactStandings({
   standings,
   previousPositions,
   clinchedBy,
+  flush = false,
 }: {
   title: string;
   standings: readonly Standing[];
@@ -78,6 +79,8 @@ export function CompactStandings({
    * champion's accent for every remaining round, not only the one it happened on.
    */
   clinchedBy?: string | undefined;
+  /** Drawn inside another panel: no frame of its own, and its title a level down. */
+  flush?: boolean;
 }) {
   // View state, and only this table's — nothing else cares whether it is open.
   const [expanded, setExpanded] = useState(false);
@@ -85,9 +88,9 @@ export function CompactStandings({
   const rows = expanded || !canExpand ? standings : standings.slice(0, COLLAPSED_ROWS);
 
   return (
-    <Card>
+    <Card className={cn(flush && "border-0")}>
       {/* The classification's slim head band, so the two read as one row of towers. */}
-      <CardBand title={title} />
+      <CardBand title={title} as={flush ? "h3" : "h2"} />
       <Table>
         <HiddenTableHeader
           columns={[

@@ -801,6 +801,41 @@ export const STEPS: readonly Step[] = [
     },
   },
   {
+    // Mid-season, when seats are filling: the page at its fullest.
+    name: "advanced-news-later",
+    reach: async (page) => {
+      for (let round = 2; round <= 9; round += 1) {
+        for (const session of ["Qualifying", "Race", "News"]) {
+          await runAction(page, "Continue");
+          await cursorAt(page, `${YEAR} · Round ${round} of \\d+ · ${session}`);
+        }
+      }
+      await button(page, /^Show earlier news/).click();
+    },
+  },
+  {
+    name: "advanced-news-grid",
+    reach: async (page) => {
+      // The other half of a phone's page; on a wide screen both are up already.
+      const grid = page.getByRole("tab", { name: "Grid", exact: true });
+      if (await grid.isVisible()) {
+        await grid.click();
+      }
+    },
+  },
+  {
+    name: "advanced-news-this-season",
+    reach: async (page) => {
+      await page.getByRole("tab", { name: `${YEAR} grid`, exact: true }).click();
+    },
+  },
+  {
+    name: "advanced-news-standings",
+    reach: async (page) => {
+      await page.getByRole("tab", { name: "Standings", exact: true }).click();
+    },
+  },
+  {
     name: "advanced-final-moves",
     reach: async (page) => {
       await runAction(page, "Simulate rest of season");

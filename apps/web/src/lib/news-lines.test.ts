@@ -4,7 +4,7 @@ import type { MarketEvent, MediaReport } from "@alt-hist/engine";
 import { describe, expect, it } from "vitest";
 import { SEED, YEAR } from "../test-support.js";
 import { driverName } from "./names.js";
-import { mediaLine, newsLines } from "./news-lines.js";
+import { earlierNews, lineText, mediaLine, type NewsLine, newsLines } from "./news-lines.js";
 import type { KnownRumour, MarketSoFar } from "./reveal.js";
 
 const entry = SEED.entries[0];
@@ -23,7 +23,16 @@ const NONE: MarketSoFar = {
   rumours: [],
 };
 
-const lines = (said: Partial<MarketSoFar>) => newsLines({ ...NONE, ...said }, YEAR, teamIn);
+const source = (said: Partial<MarketSoFar>, racingFor: Record<string, string> = {}) => ({
+  market: { ...NONE, ...said },
+  year: YEAR,
+  racingFor,
+});
+const text = (line: NewsLine) => lineText(line, teamIn);
+const lines = (said: Partial<MarketSoFar>, racingFor?: Record<string, string>) => {
+  const { confirmed, rumours } = newsLines(source(said, racingFor));
+  return { confirmed: confirmed.map(text), rumours: rumours.map(text) };
+};
 const event = (kind: MarketEvent["kind"], afterRace = 2): MarketEvent => ({
   kind,
   driverId,
@@ -80,6 +89,62 @@ describe("the news in words", () => {
   it("tells one race's news alone", () => {
     const said = lines({ events: [event("signed", 1), event("sacked"), event("retired", 3)] });
     expect(said.confirmed).toEqual(lines({ events: [event("sacked")] }).confirmed);
+  });
+
+  it("says which team a driver who signs elsewhere leaves, and none when he leaves none", () => {
+    const [from, to] = [teamId, SEED.entries[1]?.teamId ?? ""];
+    const signed = { ...event("signed"), teamId: to };
+    const leaving = teamIn(from, YEAR);
+    expect(lines({ events: [signed] }, { [driverId]: from }).confirmed[0]).toContain(leaving);
+    expect(lines({ events: [signed] }).confirmed[0]).not.toContain("leaving");
+    expect(lines({ events: [signed] }, { [driverId]: to }).confirmed[0]).not.toContain("leaving");
+  });
+
+  it("tells one driver's news together, as it happened, the biggest story first", () => {
+    const other = SEED.entries[1]?.drivers[0] ?? "";
+    const retires = { ...event("retired"), driverId: other };
+    const said = lines({ events: [retires, event("released"), event("signed")] }).confirmed;
+    expect(said).toEqual([
+      ...lines({ events: [event("released")] }).confirmed,
+      ...lines({ events: [event("signed")] }).confirmed,
+      ...lines({ events: [retires] }).confirmed,
+    ]);
+  });
+
+  it("says why a driver is let go when his team folds or cuts a car", () => {
+    const change = { teamId, year: YEAR, afterRace: 2 };
+    const released = [event("released")];
+    const said = [
+      lines({ events: released }),
+      lines({ events: released, folds: [change] }),
+      lines({ events: released, carCuts: [{ ...change, seats: 1 }] }),
+    ].map(({ confirmed }) => confirmed.at(-1));
+    expect(new Set(said).size).toBe(said.length);
+  });
+
+  it("tells talk of a driver's own team as talks to stay", () => {
+    const move = { kind: "move", driverId, teamId, year: YEAR, afterRace: 2, ended: null } as const;
+    const own = lines({ rumours: [move] }, { [driverId]: teamId }).rumours;
+    expect(own).not.toEqual(lines({ rumours: [move] }).rumours);
+  });
+
+  it("notes how a rumour ended, and nothing while it is still in the air", () => {
+    const note = (ended: KnownRumour["ended"]) =>
+      newsLines(
+        source({ rumours: [{ kind: "retire", driverId, year: YEAR, afterRace: 2, ended }] }),
+      ).rumours[0]?.ended;
+    expect(note(null)).toBeNull();
+    expect(note({ cameTrue: true, afterRace: 7 })).toContain("round 7");
+    expect(note({ cameTrue: false, afterRace: 7 })).not.toBe(
+      note({ cameTrue: true, afterRace: 7 }),
+    );
+  });
+
+  it("keeps earlier races' news apart, the latest first, without the quiet ones", () => {
+    const events = [event("signed", 1), event("retired", 3), event("sacked", 5)];
+    const earlier = earlierNews(source({ events, racesRun: 5 }));
+    expect(earlier.map(({ afterRace }) => afterRace)).toEqual([3, 1]);
+    expect(earlierNews(source({ events, racesRun: 1 }))).toEqual([]);
   });
 });
 

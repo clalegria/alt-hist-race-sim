@@ -1124,6 +1124,7 @@ describe("nextGridReport", () => {
     reputations: figures(["a", "b", "c", "d", "kid"]),
     prestiges: figures(["t1", "t2"]),
     engines: {},
+    contractEnds: {},
     rookies: ["kid"],
     available: { raced: [], juniors: [] },
     ...over,

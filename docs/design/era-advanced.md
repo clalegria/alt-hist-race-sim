@@ -242,13 +242,9 @@ What follows is only what stays advanced.
   drivers. Until then that next season keeps the last one's teams, cars and engines.
 - **DECIDED** — **Testing** is built (`.claude/rules/preseason.md`): the media reports, then
   the times, nothing of the market.
-- **DECIDED** — **News and rumours** shows what is new since the last race, confirmed moves
-  and rumours apart, and next season's grid as it stands. A seat is *signed* (green: someone
-  holds a contract for next year, staying or arriving), *undecided* (yellow: its driver's
-  contract is ending) or *open* (grey: he has signed elsewhere, retired or been let go),
-  each with a mark and a word, never colour alone. A season's news stays readable afterwards,
-  each page as it stood after its race; only a rumour settled since carries a subtle, muted
-  note of how it ended.
+- **DECIDED** — **News and rumours** is built (`.claude/rules/web-news-page.md`), looking as
+  `docs/style/news-and-rumours.md` and its mockup have it, to adjust once played. The final
+  moves share it until 14j.
 - **DECIDED** — **Reputations move with the news page**, after every race. The qualifying, race
   and championship pages show none and do not change.
 - **DECIDED** — **Contracts are known from the opening**, but the grid page before the first
@@ -260,24 +256,16 @@ What follows is only what stays advanced.
 - **DECIDED** — **The silly season must not be boring**: favourites need not be strictly
   plausible, and a few rumours a season are outlandish, most of them false. How many is
   to be balanced once the pages can be read.
-- **DECIDED** — A team's own driver who is its first choice is marked *favourite to stay*. A
-  driver whose seat for next year has gone is listed without a drive, marked as still racing.
 - **DECIDED** — **Reputation is a 1-100 number with a bar**, as driver ratings are drawn, for
   drivers and teams. Later step: a run shows only reputations, and ratings only under a
   *show spoilers* setting.
 - **DECIDED** — Hiding ratings covers this mode only; the season and basic era modes have no
   reputations to show instead.
 - **OPEN** — What the grid's car and engine ratings become while ratings are hidden.
-- **DECIDED** — **Drivers without a drive** are two lists, best reputed first: those who have
-  raced, in real life before the run or in it, and the *junior series*. Only those who can
-  be signed: not retired, and of an age to be (`canRace`). The app never names the real
-  championship.
 - **DECIDED** — **Nothing on the grid is edited by hand** in this mode, in any season
   (built): drivers, cars or engines.
 - **DECIDED** — **Next season's engines** show from the first race, from the real entry
   lists, until the engine market (§14) exists.
-- **DECIDED** — **The page's look**: `docs/style/news-and-rumours.md` and its mockup, a
-  starting point to adjust once built.
 - **DECIDED** — The new numbers (sacking talk, long shots, favourites, announcements) are
   starting values for the author to judge in the report.
 - **PROPOSED** — In game mode a **decision** beat blocks Continue until answered, the button
@@ -325,8 +313,9 @@ What follows is only what stays advanced.
       run settings dialog, nothing on the grid editable by hand. Built.
     - 14g. The testing page: the three days' times and the media reports. Built.
     - 14h. The news page's two halves: the news, earlier news, and next season's grid.
+      Built.
     - 14i. The rest of the news page: this season's grid and the standings as views, the
-      drivers without a drive, the tabs on a narrow screen.
+      drivers without a drive, the tabs on a narrow screen. Built.
     - 14j. The end of a season: the page of final moves, then the next grid.
     - 14k. The career records on the existing screens (the era's champions, `era-basic`
       included).

@@ -1,14 +1,7 @@
 import type { CalendarRace, SeasonLineup } from "@alt-hist/data";
-import {
-  championshipStandings,
-  constructorStandings,
-  constructorsTitleClinchedBy,
-  driversTitleClinchedBy,
-  type RaceResult,
-  type RaceWeather,
-  type SeasonResult,
-} from "@alt-hist/engine";
+import type { RaceResult, RaceWeather } from "@alt-hist/engine";
 import { useId, useMemo, useState } from "react";
+import { championshipsAfter } from "../lib/championship.js";
 import { count } from "../lib/format.js";
 import { keptNotes } from "../lib/kept.js";
 import { driverCountry, driverName } from "../lib/names.js";
@@ -18,7 +11,6 @@ import type { SeasonTab, SeasonTabLink } from "../lib/season-tabs.js";
 import { enteredSeason, historicalEngineRatings, seasonSeed } from "../lib/seasons.js";
 import type { RoundPages, SessionNav } from "../lib/session-nav.js";
 import { EDITING_LOCK } from "../lib/settings-lock.js";
-import { positionsOf } from "../lib/standings.js";
 import { tabMemory } from "../lib/tab-memory.js";
 import type { View } from "../lib/timeline.js";
 import { cn, MONO_LABEL } from "../lib/utils.js";
@@ -47,16 +39,6 @@ import type { GridEdit } from "./useGridDraft.js";
 /** Where a round is held, for home advantage; empty if the calendar is short. */
 function roundCountry(calendar: readonly CalendarRace[], round: number): string {
   return calendar[round]?.country ?? "";
-}
-
-/**
- * Everything raced up to and including a round.
- *
- * Mid-season standings need no special support: the championship is derived from
- * results on read, so a shorter list of results is simply an earlier table.
- */
-function seasonSoFar(season: SeasonResult, throughRound: number): SeasonResult {
-  return { races: season.races.slice(0, throughRound + 1) };
 }
 
 /**
@@ -111,54 +93,12 @@ function RaceStage({
 }) {
   const nameOf = useEntryName();
   const countryOf = useTeamCountry();
-  const soFar = useMemo(() => seasonSoFar(world.season, view.round), [world.season, view.round]);
-  const points = world.points;
-  const drivers = useMemo(() => championshipStandings(soFar, points), [soFar, points]);
-  const constructors = useMemo(() => constructorStandings(soFar, points), [soFar, points]);
-
-  // The table as it stood a round ago, so each row can show what it gained or
-  // lost. Round one has no "before" and gets undefined, so nobody reads as
-  // having climbed from nowhere. (An empty previous table would degrade to the
-  // same thing — every lookup missing — but saying so outright is clearer than
-  // relying on it.)
-  const previous = useMemo(() => {
-    if (view.round === 0) {
-      return { drivers: undefined, constructors: undefined };
-    }
-    const before = seasonSoFar(world.season, view.round - 1);
-    return {
-      drivers: positionsOf(championshipStandings(before, points)),
-      constructors: positionsOf(constructorStandings(before, points)),
-    };
-  }, [world.season, view.round, points]);
-
+  const { drivers, constructors } = useMemo(
+    () => championshipsAfter(world.season, view.round + 1, world.points),
+    [world.season, view.round, world.points],
+  );
   const country = roundCountry(seasonSeed(world.year).calendar, view.round);
-  // The season's length, not the races revealed: the clinch arithmetic needs
-  // every round still to come.
-  const total = world.season.rounds;
-  const remaining = total - soFar.races.length;
-
-  // Who, if anyone, can no longer be caught, and whether that became true on
-  // this round. The banner is shown only on the round it happens; the standings
-  // accent below stays from then on, which is what the two halves are for.
-  const titles = useMemo(() => {
-    const after = (round: number) => {
-      const table = seasonSoFar(world.season, round);
-      const left = total - table.races.length;
-      return {
-        driver: driversTitleClinchedBy(championshipStandings(table, points), left, points),
-        team: constructorsTitleClinchedBy(constructorStandings(table, points), left, points),
-      };
-    };
-    const now = after(view.round);
-    const before = view.round === 0 ? { driver: null, team: null } : after(view.round - 1);
-    return {
-      driver: now.driver,
-      driverIsNew: now.driver !== null && before.driver === null,
-      team: now.team,
-      teamIsNew: now.team !== null && before.team === null,
-    };
-  }, [world.season, view.round, total, points]);
+  const remaining = world.season.rounds - (view.round + 1);
 
   const [tab, setTab] = useState<RaceTab>(raceTabs.last);
   const idPrefix = useId();
@@ -189,44 +129,51 @@ function RaceStage({
           },
         }}
       />
-      {titles.driver !== null && titles.driverIsNew ? (
+      {drivers.champion !== null && drivers.isNew ? (
         <TitleBanner
           title="Drivers"
-          name={driverName(titles.driver.driverId)}
-          country={driverCountry(titles.driver.driverId)}
+          name={driverName(drivers.champion.driverId)}
+          country={driverCountry(drivers.champion.driverId)}
         />
       ) : null}
-      {titles.team !== null && titles.teamIsNew ? (
+      {constructors.champion !== null && constructors.isNew ? (
         <TitleBanner
           title="Constructors"
-          name={nameOf(titles.team.teamId)}
-          country={countryOf(titles.team.teamId)}
+          name={nameOf(constructors.champion.teamId)}
+          country={countryOf(constructors.champion.teamId)}
         />
       ) : null}
 
       <div className="grid gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)] lg:items-start">
         <div {...panel("classification")}>
           <Section title="Classification">
-            <RaceClassification race={race} points={points} country={country} badge car podium />
+            <RaceClassification
+              race={race}
+              points={world.points}
+              country={country}
+              badge
+              car
+              podium
+            />
           </Section>
         </div>
 
         <aside {...panel("standings", "flex flex-col gap-4")}>
           <p className={MONO_LABEL}>
-            Championship after {count(soFar.races.length, "round")}
+            Championship after {count(view.round + 1, "round")}
             {remaining === 0 ? "" : ` (${remaining} remaining)`}
           </p>
           <CompactStandings
             title="Drivers"
-            standings={drivers}
-            previousPositions={previous.drivers}
-            clinchedBy={titles.driver?.driverId}
+            standings={drivers.standings}
+            previousPositions={drivers.previous}
+            clinchedBy={drivers.champion?.driverId}
           />
           <CompactStandings
             title="Constructors"
-            standings={constructors}
-            previousPositions={previous.constructors}
-            clinchedBy={titles.team?.teamId}
+            standings={constructors.standings}
+            previousPositions={constructors.previous}
+            clinchedBy={constructors.champion?.teamId}
           />
         </aside>
       </div>
@@ -436,7 +383,7 @@ function SeasonBody({
         <header>
           <PageHeading title="Final moves" sub={`After the ${world.year} season`} />
         </header>
-        <MarketNews year={world.year} news={news} />
+        <MarketNews key={world.year} world={world} news={news} />
       </div>
     );
   }
@@ -485,7 +432,8 @@ function SeasonBody({
     return (
       <>
         {header()}
-        <MarketNews year={world.year} news={news} />
+        {/* A page of its own per race, so each opens on next season's grid. */}
+        <MarketNews key={`${world.year}-${news.racesRun}`} world={world} news={news} />
       </>
     );
   }
