@@ -1,8 +1,20 @@
 import { describe, expect, it } from "vitest";
 import { createRng, createRngFromSource } from "../rng/index.js";
 import type { Rng } from "../rng/types.js";
-import { type FoldConstants, MARKET_CONSTANTS, type MarketConstants } from "./constants.js";
-import { type FoldInputs, falseFoldRumours, foldRng, seasonFolds } from "./folds.js";
+import {
+  type AnnouncementConstants,
+  type FoldConstants,
+  MARKET_CONSTANTS,
+  type MarketConstants,
+} from "./constants.js";
+import {
+  carCutRng,
+  type FoldInputs,
+  falseFoldRumours,
+  foldRng,
+  seasonCarCuts,
+  seasonFolds,
+} from "./folds.js";
 import type { Rumour } from "./types.js";
 
 /** A generator that returns `value` on every draw, counting the draws. */
@@ -375,5 +387,59 @@ describe("seasonFolds: order and determinism", () => {
     expect(foldRng(5).next()).toBe(foldRng(5).next());
     expect(foldRng(5).next()).not.toBe(foldRng(6).next());
     expect(foldRng(5).next()).not.toBe(createRng(5).next());
+  });
+});
+
+describe("seasonCarCuts", () => {
+  const cutConfig = (over: Partial<AnnouncementConstants> = {}): MarketConstants => {
+    const { reluctance: _, ...off } = OFF;
+    return { ...MARKET_CONSTANTS, carCuts: { ...off, ...over } };
+  };
+  const runs = (teamId: string, seats: number, nextSeats: number, prestige = 50) => ({
+    teamId,
+    seats,
+    nextSeats,
+    prestige,
+  });
+  const cars = [runs("cuts", 3, 1), runs("same", 2, 2), runs("grows", 1, 2), runs("lone", 1, 1)];
+  const given = { year: YEAR, afterRace: ROUNDS, teams: cars };
+
+  it("announces exactly the teams with fewer cars next season, within it, with next year's count", () => {
+    for (const seed of SEEDS) {
+      const { carCuts } = seasonCarCuts(given, createRng(seed), cutConfig({ lateOdds: 0.5 }));
+      expect(carCuts).toHaveLength(1);
+      expect(carCuts[0]).toMatchObject({ year: YEAR, teamId: "cuts", seats: 1 });
+      expect(carCuts[0]?.afterRace).toBeGreaterThanOrEqual(1);
+      expect(carCuts[0]?.afterRace).toBeLessThanOrEqual(ROUNDS);
+    }
+  });
+
+  it("talks of a real one before it is announced", () => {
+    for (const seed of SEEDS) {
+      const { carCuts, rumours } = seasonCarCuts(
+        given,
+        createRng(seed),
+        cutConfig({ rumourOdds: 1 }),
+      );
+      expect(rumours.map((rumour) => [rumour.kind, teamOf(rumour)])).toEqual([["carCut", "cuts"]]);
+      expect(rumours[0]?.afterRace).toBeLessThan(carCuts[0]?.afterRace ?? 0);
+    }
+  });
+
+  it("talks falsely only of teams with a car to spare", () => {
+    const { rumours } = seasonCarCuts(
+      given,
+      counting(0).rng,
+      cutConfig({ falseRumours: [{ from: 1900, perSeason: 9 }], falloff: 1 }),
+    );
+    expect(rumours.map(teamOf)).toEqual(["same"]);
+  });
+
+  it("draws nothing in an era without any, and has a stream of its own", () => {
+    const { rng, draws } = counting(0);
+    const steady = { ...given, teams: cars.slice(1) };
+    expect(seasonCarCuts(steady, rng, cutConfig())).toEqual({ carCuts: [], rumours: [] });
+    expect(draws()).toBe(0);
+    expect(carCutRng(3).next()).not.toBe(foldRng(3).next());
   });
 });

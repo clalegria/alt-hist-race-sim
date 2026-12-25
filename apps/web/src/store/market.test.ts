@@ -4,7 +4,7 @@
  * touching a race. No assertion reads what a seed produced.
  */
 
-import { FIRST_AUTHORED_SEASON } from "@alt-hist/data";
+import { authoredSeasons, FIRST_AUTHORED_SEASON, hasSeason, seasonSeed } from "@alt-hist/data";
 import { contractOf, coversSeason } from "@alt-hist/engine";
 import { describe, expect, it } from "vitest";
 import { unemployedPool, yearMarket } from "../lib/market.js";
@@ -16,6 +16,7 @@ import {
   ERA_RATING_MODE,
   marketInputsOf,
   nextEraWorld,
+  nextGridAt,
   type Run,
   type World,
 } from "./season.js";
@@ -294,5 +295,151 @@ describe("the end-of-season market", () => {
     );
     expect(again.field).toEqual(second.field);
     expect(again.market).toEqual(second.market);
+  });
+});
+
+describe("next season's grid", () => {
+  const first = eraWorld(true);
+  const worlds = [first, nextEraWorld(first, nextYear())];
+  /** Each world after each of its races, the last included. */
+  const grids = worlds.flatMap((world) =>
+    world.season.races.map((_, index) => {
+      const view = nextGridAt(world, index + 1);
+      if (view === null) {
+        throw new Error(`No grid after race ${index + 1} of ${world.year}`);
+      }
+      return { world, racesRun: index + 1, view };
+    }),
+  );
+
+  it("exists only in an advanced era with a season to follow", () => {
+    expect(nextGridAt(eraWorld(false), 1)).toBeNull();
+    const last = createWorld(
+      SEED,
+      authoredSeasons.at(-1) ?? YEAR,
+      ERA_RATING_MODE,
+      null,
+      null,
+      undefined,
+      null,
+      HISTORICAL_SETTINGS,
+      { advanced: true },
+    );
+    expect(nextGridAt(last, 1)).toBeNull();
+  });
+
+  it("puts nobody in two seats, nor in a seat and without a drive", () => {
+    for (const { view } of grids) {
+      const seated = view.teams.flatMap((team) =>
+        team.seats.flatMap((seat) => (seat.state === "open" ? [] : [seat.driverId])),
+      );
+      expect(new Set(seated).size).toBe(seated.length);
+      const free = [...view.available.raced, ...view.available.juniors].map((d) => d.driverId);
+      expect(new Set(free).size).toBe(free.length);
+      expect(free.filter((id) => seated.includes(id))).toEqual([]);
+    }
+  });
+
+  it("has a figure for everyone and every team it names", () => {
+    for (const { view } of grids) {
+      const named = [
+        ...view.teams.flatMap((team) => [
+          ...team.seats.flatMap((seat) => (seat.state === "open" ? [] : [seat.driverId])),
+          ...team.names.map((name) => name.driverId),
+        ]),
+        ...view.available.raced.map((driver) => driver.driverId),
+        ...view.available.juniors.map((driver) => driver.driverId),
+      ];
+      for (const id of named) {
+        expect(view.reputations[id]?.now, id).toBeGreaterThan(0);
+      }
+      for (const team of view.teams) {
+        expect(view.prestiges[team.teamId]?.now, team.teamId).toBeGreaterThan(0);
+        expect(view.engines[team.teamId]?.next, team.teamId).toBeDefined();
+      }
+    }
+  });
+
+  it("lists the best teams and the best free drivers first", () => {
+    for (const { view } of grids) {
+      const standing = view.teams.map((team) => view.prestiges[team.teamId]?.now ?? 0);
+      expect(standing).toEqual([...standing].sort((a, b) => b - a));
+      for (const list of [view.available.raced, view.available.juniors]) {
+        const order = list.map((driver) => driver.reputation);
+        expect(order).toEqual([...order].sort((a, b) => b - a));
+      }
+    }
+  });
+
+  it("ends the season as the grid the next one signs over: its contracts, and no other", () => {
+    for (const { world, racesRun, view } of grids) {
+      if (racesRun < world.season.races.length) {
+        continue;
+      }
+      const held = (world.market?.contracts ?? [])
+        .filter((contract) => contract.lastSeason > world.year)
+        .map((contract) => `${contract.driverId}|${contract.teamId}`);
+      const signed = view.teams.flatMap((team) =>
+        team.seats.flatMap((seat) =>
+          seat.state === "signed" ? [`${seat.driverId}|${team.teamId}`] : [],
+        ),
+      );
+      expect(signed.sort()).toEqual(held.sort());
+    }
+  });
+
+  it("shows a driver still racing without next year's seat as still at his team", () => {
+    let shown = 0;
+    for (const { world, view } of grids) {
+      const teams = new Map(world.field.map((entrant) => [entrant.driverId, entrant.teamId]));
+      for (const driver of view.available.raced) {
+        expect(driver.racingFor).toBe(teams.get(driver.driverId) ?? null);
+        shown += driver.racingFor === null ? 0 : 1;
+      }
+    }
+    expect(shown).toBeGreaterThan(0);
+  });
+});
+
+describe("the year's new teams", () => {
+  const years = authoredSeasons.filter((year) => hasSeason(year + 1));
+  const idsOf = (year: number) => [
+    ...new Set(seasonSeed(year).entries.map((entry) => entry.teamId)),
+  ];
+  const joiningAfter = (year: number) =>
+    idsOf(year + 1).filter((teamId) => !idsOf(year).includes(teamId));
+  const year = years.find((each) => joiningAfter(each).length > 0) ?? 0;
+  const world = createWorld(
+    SEED,
+    year,
+    ERA_RATING_MODE,
+    null,
+    null,
+    undefined,
+    null,
+    HISTORICAL_SETTINGS,
+    { advanced: true },
+  );
+  const market = world.market;
+
+  it("each says so once, before anyone signs for it or is linked with it", () => {
+    expect(market?.entries.map((entry) => entry.teamId).sort()).toEqual(joiningAfter(year).sort());
+    for (const { teamId, afterRace } of market?.entries ?? []) {
+      const signings = (market?.events ?? []).filter(
+        (event) => event.teamId === teamId && event.kind === "signed",
+      );
+      expect(signings.every((event) => event.afterRace >= afterRace)).toBe(true);
+      const heard = Math.min(
+        afterRace,
+        ...(market?.rumours ?? []).flatMap((rumour) =>
+          rumour.kind === "enter" && rumour.teamId === teamId ? [rumour.afterRace] : [],
+        ),
+      );
+      for (const rumour of market?.rumours ?? []) {
+        if (rumour.kind === "move" && rumour.teamId === teamId) {
+          expect(rumour.afterRace).toBeGreaterThanOrEqual(heard);
+        }
+      }
+    }
   });
 });

@@ -1,10 +1,13 @@
 import {
   emptyMarket,
   type MarketEvent,
+  type MarketState,
+  type NextSeat,
   type PreseasonTest,
   type Rumour,
   type SeasonMarket,
 } from "@alt-hist/engine";
+import type { NextGridView } from "@alt-hist/web/src/lib/market.js";
 import { describe, expect, it } from "vitest";
 import {
   type Championship,
@@ -13,6 +16,7 @@ import {
   type MarketYear,
   marketYearReport,
   type Names,
+  nextGridReport,
   peaksReport,
   preseasonReport,
   reputationsReport,
@@ -216,6 +220,7 @@ describe("marketYearReport", () => {
     disappointment: null,
     comebackSeekers: [],
     careers: [],
+    nextGrids: [],
     preseason: null,
     soFar: {
       marks: [2, 4],
@@ -297,6 +302,7 @@ describe("marketYearReport", () => {
           refusals: [{ driverId: "c", teamId: "t2", prestige: 35, bar: 38.5 }],
           approaches: [],
           soundings: [],
+          favourites: [],
         },
       ],
       picks: [
@@ -461,6 +467,7 @@ describe("marketYearReport", () => {
           refusals: [],
           approaches: [],
           soundings: [],
+          favourites: [],
         },
       ],
       payOffs: [],
@@ -531,6 +538,7 @@ describe("runReport", () => {
       soFar: { marks: [], rows: [] },
       championship: NO_CHAMPIONSHIP,
       careers: [],
+      nextGrids: [],
       preseason: null,
     };
     const text = runReport(
@@ -588,6 +596,7 @@ describe("the next season's grid", () => {
     soFar: { marks: [], rows: [] },
     championship: NO_CHAMPIONSHIP,
     careers: [],
+    nextGrids: [],
     preseason: null,
   });
   const gridLine = (text: string, year: number) =>
@@ -663,6 +672,7 @@ describe("runSummary", () => {
       teams: [{ ...totals, teamId: drivers[0]?.teamId ?? "", cars: 1, points: 1 }],
     },
     careers: [],
+    nextGrids: [],
     preseason: null,
   });
   const text = runSummary(
@@ -839,6 +849,7 @@ describe("marketYearReport: rumours and shocks", () => {
     disappointment: null,
     comebackSeekers: [],
     careers: [],
+    nextGrids: [],
     preseason: null,
     soFar: { marks: [], rows: [] },
     championship: CHAMPIONSHIP,
@@ -1081,5 +1092,202 @@ describe("marketYearReport: rumours and shocks", () => {
       const text = withFolds([fold("t2", 2), fold("t1", 1)], [], []);
       expect(text.indexOf("Team t1 1990")).toBeLessThan(text.indexOf("Team t2 1990"));
     });
+  });
+});
+
+describe("nextGridReport", () => {
+  const names: Names = {
+    driver: (id) => `Driver ${id}`,
+    team: (id, year) => `Team ${id} ${year}`,
+    born: () => 1960,
+  };
+  const quiet = { retiring: false, losing: false, staying: false, linked: [] };
+  const team = (teamId: string, seats: readonly NextSeat[]) => ({
+    teamId,
+    isNew: false,
+    trouble: false,
+    carCutTalk: false,
+    carCut: false,
+    seats,
+    names: [],
+  });
+  const figures = (ids: readonly string[]) =>
+    Object.fromEntries(ids.map((id) => [id, { opened: 10, now: 50 }]));
+  const view = (over: Partial<NextGridView>): NextGridView => ({
+    year: 1991,
+    racesRun: 4,
+    teams: [],
+    joining: [],
+    leaving: [],
+    reputations: figures(["a", "b", "c", "d", "kid"]),
+    prestiges: figures(["t1", "t2"]),
+    engines: {},
+    rookies: ["kid"],
+    available: { raced: [], juniors: [] },
+    ...over,
+  });
+  const report = (over: Partial<NextGridView>) => nextGridReport(view(over), names).join("\n");
+
+  it("says how each seat stands, with the talk about its driver", () => {
+    const text = report({
+      teams: [
+        team("t1", [
+          {
+            state: "signed",
+            driverId: "a",
+            how: "contract",
+            until: 1992,
+            from: null,
+            talk: { ...quiet, losing: true, linked: ["t2"] },
+          },
+          {
+            state: "signed",
+            driverId: "b",
+            how: "joins",
+            until: 1993,
+            from: "t2",
+            talk: quiet,
+          },
+          {
+            state: "signed",
+            driverId: "kid",
+            how: "joins",
+            until: 1991,
+            from: null,
+            talk: quiet,
+          },
+        ]),
+        team("t2", [
+          {
+            state: "undecided",
+            driverId: "c",
+            favourite: true,
+            talk: { ...quiet, retiring: true },
+          },
+          { state: "open", was: { driverId: "b", why: "signed", teamId: "t1" } },
+          { state: "open", was: null },
+        ]),
+      ],
+    });
+    expect(text.startsWith("The 1991 grid after race 4\n")).toBe(true);
+    expect(text).toMatch(
+      /contract\s+Driver a 50\.0\s+until 1992; said to be losing the seat; linked with Team t2 1991/,
+    );
+    expect(text).toMatch(/new\s+Driver b 50\.0\s+until 1993; from Team t2 1991/);
+    expect(text).toMatch(/new\s+Driver kid \(R\) 50\.0\s+until 1991; from the junior series/);
+    expect(text).toMatch(/undecided\s+Driver c 50\.0\s+favourite to stay; said to be retiring/);
+    expect(text).toMatch(/open\s+-\s+Driver b goes to Team t1 1991/);
+    expect(text).toMatch(/open\s+-\s+nobody yet/);
+  });
+
+  it("lists the names in the running, and what is said of the team", () => {
+    const text = report({
+      teams: [
+        {
+          ...team("t1", [{ state: "open", was: null }]),
+          isNew: true,
+          trouble: true,
+          names: [
+            { driverId: "a", kind: "rumour" },
+            { driverId: "kid", kind: "favourite" },
+          ],
+        },
+      ],
+    });
+    expect(text).toMatch(/names\s+-\s+Driver a 50\.0 rumour, Driver kid \(R\) 50\.0 favourite/);
+    expect(text).toMatch(/team\s+-\s+new team; said to be in trouble/);
+  });
+
+  it("closes with who joins, who leaves, new engines and the drivers without a drive", () => {
+    const text = report({
+      teams: [team("t1", [{ state: "open", was: null }])],
+      joining: [{ teamId: "t9", since: 2 }],
+      leaving: ["t3"],
+      engines: { t1: { next: "ford", was: "judd" }, t2: { next: "ford", was: null } },
+      available: {
+        raced: [{ driverId: "d", reputation: 50, age: 30, racingFor: "t2" }],
+        juniors: [],
+      },
+    });
+    expect(text).toContain("Said to be joining since race 2: Team t9 1991");
+    expect(text).toContain("Not racing: Team t3 1990");
+    expect(text).toContain("New engines: Team t1 1991 judd to ford");
+    expect(text).not.toContain("Team t2 1991 ");
+    expect(text).toContain("Without a drive (1): Driver d 50.0 still at Team t2 1990");
+    expect(text).toContain("Junior series (0): None");
+  });
+});
+
+describe("the year's announcements and talk", () => {
+  const names: Names = {
+    driver: (id) => `Driver ${id}`,
+    team: (id, year) => `Team ${id} ${year}`,
+    born: () => 1960,
+  };
+  const market: MarketState = {
+    ...emptyMarket(1990),
+    events: [
+      { year: 1990, afterRace: 2, kind: "signed", driverId: "a", teamId: "new", lastSeason: 1991 },
+      { year: 1990, afterRace: 1, kind: "released", driverId: "b", teamId: "t1", lastSeason: 1990 },
+    ],
+    rumours: [
+      { kind: "enter", year: 1990, afterRace: 0, teamId: "new" },
+      { kind: "sack", year: 1990, afterRace: 1, driverId: "a", teamId: "t1" },
+      { kind: "carCut", year: 1990, afterRace: 1, teamId: "t2" },
+      { kind: "move", year: 1990, afterRace: 1, driverId: "b", teamId: "t2", longShot: true },
+    ],
+    entries: [{ year: 1990, afterRace: 1, teamId: "new" }],
+    carCuts: [{ year: 1990, afterRace: 1, teamId: "t1", seats: 1 }],
+  };
+  const text = marketYearReport(
+    {
+      year: 1990,
+      seed: 5,
+      seats: [
+        { driverId: "a", teamId: "t1" },
+        { driverId: "b", teamId: "t1" },
+      ],
+      market,
+      unemployed: [],
+      turns: {
+        market,
+        order: [],
+        picks: [],
+        ticks: [],
+        payOffs: [],
+        openings: [],
+        sackings: [],
+        unfilled: 0,
+        newChallenges: [],
+        lateRetirements: [],
+        partnerships: [],
+      },
+      disappointment: null,
+      comebackSeekers: [],
+      soFar: { marks: [], rows: [] },
+      championship: CHAMPIONSHIP,
+      careers: [],
+      nextGrids: [],
+      preseason: null,
+    },
+    names,
+  ).join("\n");
+
+  it("lists a new team with the talk before it and its first signing", () => {
+    expect(text).toMatch(
+      /Teams joining \(1\)\n.*\nAfter race 1\s+Team new 1991\s+talked of before race 1\s+first signed Driver a after race 2/,
+    );
+  });
+
+  it("lists a team cutting a car with whom it let go", () => {
+    expect(text).toMatch(
+      /Teams cutting a car \(1\)\n.*\nAfter race 1\s+Team t1 1990\s+no talk first\s+1 next season\s+released Driver b/,
+    );
+  });
+
+  it("prints talk of a sacking and a car cut, and marks a long shot", () => {
+    expect(text).toMatch(/Driver a\s+said to be losing the Team t1 1990 seat/);
+    expect(text).toMatch(/Team t2 1990\s+said to be cutting a car/);
+    expect(text).toMatch(/Driver b\s+linked with Team t2 1990 \(long shot\)/);
   });
 });

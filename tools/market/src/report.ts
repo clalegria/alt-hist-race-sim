@@ -19,9 +19,11 @@ import {
   coversSeason,
   type Disappointment,
   type DriverStanding,
+  type DriverTalk,
   type MarketEvent,
   type MarketState,
   type MediaReport,
+  type NextSeat,
   type PreseasonTest,
   type RetirementReason,
   type Rumour,
@@ -32,6 +34,7 @@ import {
   sackOdds,
   standingOf,
 } from "@alt-hist/engine";
+import type { AvailableDriver, NextGridView } from "@alt-hist/web/src/lib/market.js";
 
 /** Points to two places at most, without trailing zeros: 245, 185.64, 0.14. */
 export function formatPoints(points: number): string {
@@ -182,6 +185,8 @@ export interface MarketYear {
   readonly championship: Championship;
   /** What the run's rolled careers did to the season's drivers, by driver. */
   readonly careers: readonly CareerLine[];
+  /** Next season's grid as it stood after some of the season's races, in race order. */
+  readonly nextGrids: readonly NextGridView[];
 }
 
 /**
@@ -478,20 +483,24 @@ function rumoursReport(entry: MarketYear, names: Names): string[] {
           driver(rumour.driverId),
           racedFor.get(rumour.driverId) === rumour.teamId
             ? `in talks to stay at ${team(rumour.teamId)}`
-            : `linked with ${team(rumour.teamId)}`,
+            : `linked with ${team(rumour.teamId)}${rumour.longShot === true ? " (long shot)" : ""}`,
         ];
+      case "sack":
+        return [driver(rumour.driverId), `said to be losing the ${team(rumour.teamId)} seat`];
       case "retire":
         return [driver(rumour.driverId), "said to be retiring"];
       case "comeback":
         return [driver(rumour.driverId), "said to be coming back"];
       case "fold":
         return [team(rumour.teamId), "said to be in trouble"];
+      case "carCut":
+        return [team(rumour.teamId), "said to be cutting a car"];
       case "enter":
         return [team(rumour.teamId, year + 1), `said to be entering in ${year + 1}`];
     }
   };
   const rows = market.rumours.map((rumour) => {
-    const outcome = rumourOutcome(rumour, market.events, rounds, nextTeams, market.folds);
+    const outcome = rumourOutcome(rumour, market.events, rounds, nextTeams, market.folds, market);
     const when =
       outcome.afterRace >= rounds ? "at the season's end" : `after race ${outcome.afterRace}`;
     return [
@@ -502,7 +511,7 @@ function rumoursReport(entry: MarketYear, names: Names): string[] {
   });
   return [
     `Rumours (${rows.length})`,
-    "Talk read off what the paddock can see: turned-down offers, teams sounding drivers out, top teams' approaches, age, a retired star looking around, a team in trouble. The market reads only talk of a fold: drivers shy away from that team.",
+    "Talk read off what the paddock can see: turned-down offers, teams sounding drivers out, top teams' approaches, age, a poor season, a retired star looking around, a team in trouble. A long shot is made up, and says so only here. The market reads only talk of a fold: drivers shy away from that team.",
     ...(rows.length === 0 ? ["None"] : columns([["When", "Who", "Said", "How it ended"], ...rows])),
   ];
 }
@@ -593,6 +602,51 @@ function shocksReport(entry: MarketYear, names: Names): string[] {
     ];
   });
   const rounds = entry.championship.rounds.length;
+  /** When a team said so, and the talk before it. */
+  const announced = (
+    word: { readonly teamId: string; readonly afterRace: number },
+    kind: Rumour["kind"],
+    inYear: number,
+  ) => {
+    const talk = market.rumours.find(
+      (rumour) => rumour.kind === kind && "teamId" in rumour && rumour.teamId === word.teamId,
+    );
+    return [
+      word.afterRace >= rounds ? "At the season's end" : whenInSeason(word.afterRace),
+      names.team(word.teamId, inYear) ?? word.teamId,
+      talk === undefined
+        ? "no talk first"
+        : `talked of ${whenInSeason(talk.afterRace).toLowerCase()}`,
+    ];
+  };
+  const inOrder = <T extends { readonly afterRace: number }>(words: readonly T[]) =>
+    [...words].sort((x, y) => x.afterRace - y.afterRace);
+  const joining = inOrder(market.entries).map((entrant) => {
+    const signing = market.events
+      .filter((event) => event.kind === "signed" && event.teamId === entrant.teamId)
+      .sort((x, y) => x.afterRace - y.afterRace)[0];
+    return [
+      ...announced(entrant, "enter", year + 1),
+      signing === undefined
+        ? "signed nobody"
+        : `first signed ${driver(signing.driverId)} ${whenInSeason(signing.afterRace).toLowerCase()}`,
+    ];
+  });
+  const carCuts = inOrder(market.carCuts).map((carCut) => {
+    const freed = market.events
+      .filter(
+        (event) =>
+          event.kind === "released" &&
+          event.teamId === carCut.teamId &&
+          event.afterRace === carCut.afterRace,
+      )
+      .map((event) => driver(event.driverId));
+    return [
+      ...announced(carCut, "carCut", year),
+      `${carCut.seats} next season`,
+      freed.length === 0 ? "nobody released" : `released ${freed.join(", ")}`,
+    ];
+  });
   const folds = [...market.folds]
     .sort((x, y) => x.afterRace - y.afterRace)
     .map((fold) => {
@@ -621,6 +675,14 @@ function shocksReport(entry: MarketYear, names: Names): string[] {
     `Teams folding (${folds.length})`,
     "A team not racing next season says so; from then its contracts for next season are void.",
     ...(folds.length === 0 ? ["None"] : columns(folds)),
+    "",
+    `Teams joining (${joining.length})`,
+    "A team new next season says so before it first signs anyone, or with an owner who drives for it.",
+    ...(joining.length === 0 ? ["None"] : columns(joining)),
+    "",
+    `Teams cutting a car (${carCuts.length})`,
+    "A team racing on with fewer cars says so; whoever no longer fits is released.",
+    ...(carCuts.length === 0 ? ["None"] : columns(carCuts)),
     "",
     `Bought out of a contract (${poached.length})`,
     "A top team buying a driver out of his contract with a clearly smaller one; he races this season out for it.",
@@ -652,6 +714,93 @@ function shocksReport(entry: MarketYear, names: Names): string[] {
     `Looked to come out of retirement (${comebacks.length})`,
     "A star retired a few seasons, not yet too old: likelier the better he is still remembered.",
     ...(comebacks.length === 0 ? ["None"] : columns(comebacks)),
+  ];
+}
+
+/** How many drivers without a drive a grid lists of each kind. */
+const AVAILABLE_SHOWN = 8;
+
+/**
+ * Next season's grid as it stood after a race, as the news page will show it:
+ * a line a seat, then the names in the running, then who might join, who
+ * leaves and who is without a drive.
+ */
+export function nextGridReport(view: NextGridView, names: Names): string[] {
+  const { year } = view;
+  const team = (id: string) => names.team(id, year) ?? names.team(id, year - 1) ?? id;
+  const rookies = new Set(view.rookies);
+  const driver = (id: string) =>
+    `${names.driver(id) ?? id}${rookies.has(id) ? " (R)" : ""} ${figure(view.reputations[id]?.now ?? 0)}`;
+  const talked = (talk: DriverTalk) => [
+    ...(talk.losing ? ["said to be losing the seat"] : []),
+    ...(talk.retiring ? ["said to be retiring"] : []),
+    ...(talk.staying ? ["in talks to stay"] : []),
+    ...(talk.linked.length > 0 ? [`linked with ${talk.linked.map(team).join(", ")}`] : []),
+  ];
+  const seat = (each: NextSeat): string[] => {
+    if (each.state === "open") {
+      const { was } = each;
+      const why =
+        was === null
+          ? "nobody yet"
+          : `${names.driver(was.driverId) ?? was.driverId} ${was.why === "retired" ? "retires" : was.why === "letGo" ? "was let go" : `goes to ${team(was.teamId ?? "")}`}`;
+      return ["open", "-", why];
+    }
+    if (each.state === "undecided") {
+      const notes = [...(each.favourite ? ["favourite to stay"] : []), ...talked(each.talk)];
+      return ["undecided", driver(each.driverId), notes.join("; ")];
+    }
+    const free = rookies.has(each.driverId) ? "from the junior series" : "was without a drive";
+    const from = each.from === null ? free : `from ${team(each.from)}`;
+    const notes = [`until ${each.until}`, ...(each.how === "joins" ? [from] : [])];
+    const label = { contract: "contract", renewed: "renewed", joins: "new" }[each.how];
+    return [label, driver(each.driverId), [...notes, ...talked(each.talk)].join("; ")];
+  };
+  const rows = view.teams.flatMap((each) => {
+    const marks = [
+      ...(each.isNew ? ["new team"] : []),
+      ...(each.trouble ? ["said to be in trouble"] : []),
+      ...(each.carCutTalk ? ["said to be cutting a car"] : []),
+      ...(each.carCut ? ["cutting a car"] : []),
+    ];
+    const named = each.names.map(({ driverId, kind }) => `${driver(driverId)} ${kind}`);
+    const head = `${team(each.teamId)} ${figure(view.prestiges[each.teamId]?.now ?? 0)}`;
+    return [
+      ...each.seats.map((one) => [head, ...seat(one)]),
+      ...(named.length > 0 ? [[head, "names", "-", named.join(", ")]] : []),
+      ...(marks.length > 0 ? [[head, "team", "-", marks.join("; ")]] : []),
+    ];
+  });
+  const list = (label: string, drivers: readonly AvailableDriver[]) => [
+    `${label} (${drivers.length}): ${
+      drivers
+        .slice(0, AVAILABLE_SHOWN)
+        .map(
+          (each) =>
+            driver(each.driverId) +
+            (each.racingFor === null ? "" : ` still at ${names.team(each.racingFor, year - 1)}`),
+        )
+        .join(", ") || "None"
+    }`,
+  ];
+  const engines = view.teams.flatMap(({ teamId }) => {
+    const engine = view.engines[teamId];
+    return engine === undefined || engine.was === null || engine.was === engine.next
+      ? []
+      : [`${team(teamId)} ${engine.was} to ${engine.next}`];
+  });
+  return [
+    `The ${year} grid after race ${view.racesRun}`,
+    ...columns(rows),
+    ...view.joining.map(
+      (each) => `Said to be joining since race ${each.since}: ${team(each.teamId)}`,
+    ),
+    ...(view.leaving.length > 0
+      ? [`Not racing: ${view.leaving.map((id) => names.team(id, year - 1) ?? id).join(", ")}`]
+      : []),
+    ...(engines.length > 0 ? [`New engines: ${engines.join(", ")}`] : []),
+    ...list("Without a drive", view.available.raced),
+    ...list("Junior series", view.available.juniors),
   ];
 }
 
@@ -1011,6 +1160,7 @@ export function marketYearReport(
           "",
           ...leansReport(entry, names),
           "",
+          ...entry.nextGrids.flatMap((view) => [...nextGridReport(view, names), ""]),
         ]),
     ...careersReport(year, entry.careers, names),
     "",

@@ -3190,3 +3190,115 @@ describe("seasonMarket: no two number ones", () => {
     expect(payOff).toMatchObject({ driverId: "star", replacement: "ace", gap: 30 });
   });
 });
+
+describe("seasonMarket: a team cutting a car", () => {
+  const NOW = 2;
+  const teams = [team("big", 1, 80), team("lotus", 1, 60)];
+  const pool = { ace: 90, good: 70, fair: 50, slow: 30 };
+  const cutting = (afterRace: number) => [{ teamId: "lotus", seats: NOW, afterRace }];
+  const run = (
+    afterRace: number,
+    contracts: readonly Contract[] = [],
+    owners: SeasonMarketInputs["owners"] = [],
+  ) =>
+    seasonMarket(
+      state(contracts),
+      ticking({ ...inputs(teams, pool, owners), carCuts: cutting(afterRace) }),
+      fixed(0.5),
+      withBars(),
+    );
+  const heldAt = (market: MarketState, teamId: string) =>
+    market.contracts
+      .filter((c) => c.teamId === teamId && c.lastSeason >= NEXT)
+      .map((c) => c.driverId);
+
+  it("signs for the cars it has until it says so, then releases the least reputed at that race", () => {
+    const announced = 4;
+    const { market, picks } = run(announced);
+    const signed = picks.filter((pick) => pick.teamId === "lotus").map((pick) => pick.driverId);
+    expect(signed).toEqual(["good", "fair"]);
+    const released = market.events.filter((e) => e.kind === "released");
+    expect(released.map((e) => [e.driverId, e.teamId, e.afterRace])).toEqual([
+      ["fair", "lotus", announced],
+    ]);
+    expect(heldAt(market, "lotus")).toEqual(["good"]);
+  });
+
+  it("signs for next season's cars alone once it has said so", () => {
+    const { market, picks } = run(1);
+    expect(picks.filter((pick) => pick.teamId === "lotus")).toHaveLength(1);
+    expect(market.events.some((e) => e.kind === "released")).toBe(false);
+  });
+
+  it("keeps an owner over a better driver", () => {
+    const { market } = run(
+      3,
+      [deal("ace", "lotus", 1999, 2003)],
+      [{ driverId: "slow", teamId: "lotus" }],
+    );
+    expect(heldAt(market, "lotus")).toEqual(["slow"]);
+    expect(kinds(market, "ace")).toContain("released");
+  });
+
+  it("said after the last race, leaves it at next season's cars all the same", () => {
+    const { market } = run(7);
+    expect(heldAt(market, "lotus")).toEqual(["good"]);
+    expect(market.events.find((e) => e.kind === "released")).toMatchObject({
+      driverId: "fair",
+      afterRace: 7,
+    });
+  });
+});
+
+describe("seasonMarket: favourites", () => {
+  const teams = [team("big", 1, 80), team("mid", 2, 60), team("small", 1, 40)];
+  const pool = { ace: 90, good: 70, fair: 50, slow: 30, slower: 20 };
+  /** Nobody signs before the end, so every seat is open after every race. */
+  const waiting = (favourites: Partial<MarketConstants["favourites"]>): MarketConstants => ({
+    ...withBars(),
+    opening: { top: 1, bottom: 1, spread: 0 },
+    favourites: { names: 2, teamsPerDriver: 3, reach: 100, ...favourites },
+  });
+  const at = (constants: MarketConstants, base = inputs(teams, pool), from = state()) =>
+    seasonMarket(from, ticking(base), fixed(0.5), constants).ticks[0]?.favourites ?? [];
+
+  it("lists each team with a seat open, most prestigious first, its best scored drivers in order", () => {
+    const favourites = at(waiting({}));
+    expect(favourites.map((each) => each.teamId)).toEqual(["big", "mid", "small"]);
+    expect(favourites.every((each) => each.afterRace === 1)).toBe(true);
+    expect(favourites[0]?.driverIds).toEqual(["ace", "good"]);
+  });
+
+  it("names nobody at more teams than the cap", () => {
+    for (const teamsPerDriver of [1, 2]) {
+      const named = at(waiting({ teamsPerDriver })).flatMap((each) => each.driverIds);
+      for (const driverId of named) {
+        expect(named.filter((id) => id === driverId).length).toBeLessThanOrEqual(teamsPerDriver);
+      }
+    }
+  });
+
+  it("leaves out a driver who can expect far better, more of them the shorter the reach", () => {
+    const small = (reach: number) =>
+      at(waiting({ reach })).find((each) => each.teamId === "small")?.driverIds ?? [];
+    expect(small(100)).toContain("ace");
+    expect(small(5)).not.toContain("ace");
+    expect(small(5).length).toBeGreaterThan(0);
+  });
+
+  it("marks a team's own driver it would keep as staying, not as a name for the seat", () => {
+    const own = state([deal("ace", "big", 1999, YEAR)]);
+    const big = at(waiting({}), inputs(teams, pool), own).find((each) => each.teamId === "big");
+    expect(big?.staying).toEqual(["ace"]);
+    expect(big?.driverIds).not.toContain("ace");
+  });
+
+  it("is read by no signing", () => {
+    const market = (names: number) =>
+      seasonMarket(state(), ticking(inputs(teams, pool)), createRng(4), {
+        ...withBars(),
+        favourites: { names, teamsPerDriver: 3, reach: 6 },
+      }).market;
+    expect(market(0)).toEqual(market(5));
+  });
+});

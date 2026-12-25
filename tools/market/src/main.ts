@@ -1,6 +1,7 @@
 /**
  * `pnpm market <year> [--seed N] [--seasons K] [--retirement random|historical]
- * [--career-events adaptability|authored|none] [--peak-timing real|random]`:
+ * [--career-events adaptability|authored|none] [--peak-timing real|random]
+ * [--every-race]`:
  * the market report for an
  * advanced era starting in `year`, written to `tools/market/out/<year>.txt`
  * (gitignored).
@@ -15,7 +16,8 @@
  * historical until they become flags here: *Retirement*, random unless
  * `--retirement historical`; *Driver career events*, by adaptability unless
  * `--career-events` says otherwise; *Peak timing*, real unless
- * `--peak-timing random`.
+ * `--peak-timing random`. Next season's grid prints at each quarter of the
+ * season, or with `--every-race` after every race but the last.
  */
 
 import { mkdirSync, writeFileSync } from "node:fs";
@@ -61,6 +63,7 @@ import {
   ERA_RATING_MODE,
   marketInputsOf,
   nextEraWorld,
+  nextGridAt,
   type World,
 } from "@alt-hist/web/src/store/season.js";
 import {
@@ -82,7 +85,7 @@ if (first === undefined || last === undefined) {
 
 function usage(): never {
   console.error(
-    "Usage: pnpm market <year> [--seed N] [--seasons K] [--retirement random|historical] [--career-events adaptability|authored|none] [--peak-timing real|random], a start year with a season and career figures",
+    "Usage: pnpm market <year> [--seed N] [--seasons K] [--retirement random|historical] [--career-events adaptability|authored|none] [--peak-timing real|random] [--every-race], a start year with a season and career figures",
   );
   process.exit(1);
 }
@@ -95,6 +98,7 @@ const { values, positionals } = parseArgs({
     retirement: { type: "string" },
     "career-events": { type: "string" },
     "peak-timing": { type: "string" },
+    "every-race": { type: "boolean", default: false },
   },
 });
 const retirement =
@@ -148,14 +152,16 @@ const teamName = (id: string, inYear: number) => {
 };
 const driverName = (id: string) => drivers.get(id)?.name;
 
+/** Races run at each quarter of a season, its end not among them. */
+const quartersOf = (rounds: number) => [
+  ...new Set([0.25, 0.5, 0.75].map((q) => Math.round(rounds * q)).filter((n) => n > 0)),
+];
+
 /** Reputation so far at each quarter of the season and its end: the app's own rule. */
 function soFarOf(world: World): SoFar {
   const rounds = world.season.races.length;
   const before = world.reputationsFrom ?? openingReputations(world.year, ERA_RATING_MODE);
-  const marks = [
-    ...new Set([0.25, 0.5, 0.75].map((q) => Math.round(rounds * q)).filter((n) => n > 0)),
-    rounds,
-  ];
+  const marks = [...quartersOf(rounds), rounds];
   const constants = MARKET_CONSTANTS.reputation;
   // The run's drivers, its rolled careers on them: what the run's head starts read.
   const pool = driverPoolOf(world.settings, world.market?.careers);
@@ -274,6 +280,10 @@ function marketYear(world: World): MarketYear {
     world.reputations === null
       ? null
       : yearMarket(marketInputsOf({ ...world, reputations: world.reputations }));
+  const rounds = world.season.races.length;
+  const shown = values["every-race"]
+    ? Array.from({ length: rounds - 1 }, (_, index) => index + 1)
+    : quartersOf(rounds);
   return {
     year: world.year,
     seed: world.seed,
@@ -287,6 +297,7 @@ function marketYear(world: World): MarketYear {
     preseason: world.preseason,
     championship: championshipOf(world),
     careers: careersOf(world),
+    nextGrids: shown.flatMap((racesRun) => nextGridAt(world, racesRun) ?? []),
   };
 }
 

@@ -118,6 +118,12 @@ export interface MarketState {
   readonly rumours: readonly Rumour[];
   /** That year's folds only, like `rumours`: each team folding and when it said so. */
   readonly folds: readonly Fold[];
+  /** That year's announcements of new teams, like `folds`. */
+  readonly entries: readonly Entry[];
+  /** That year's teams cutting cars, like `folds`. */
+  readonly carCuts: readonly CarCut[];
+  /** Whom each team with a seat open would most want, race by race, that year's only. */
+  readonly favourites: readonly Favourites[];
 }
 
 /**
@@ -129,6 +135,39 @@ export interface Fold {
   readonly year: number;
   readonly afterRace: number;
   readonly teamId: string;
+}
+
+/** A team new next season saying so after `afterRace` races, before or as it first signs anyone (`seasonEntries`). */
+export interface Entry {
+  readonly year: number;
+  readonly afterRace: number;
+  readonly teamId: string;
+}
+
+/**
+ * A team racing on with fewer cars, announcing it after `afterRace` races.
+ * Until then it signs for the cars it has; from then it runs `seats`, and
+ * whoever no longer fits is released (`seasonCarCuts`).
+ */
+export interface CarCut {
+  readonly year: number;
+  readonly afterRace: number;
+  readonly teamId: string;
+  /** Its cars next season. */
+  readonly seats: number;
+}
+
+/**
+ * Whom a team with a seat open after `afterRace` races would most want of the
+ * drivers it could plausibly get, for the reader only: no signing reads it.
+ */
+export interface Favourites {
+  readonly afterRace: number;
+  readonly teamId: string;
+  /** Drivers of other teams or none, most wanted first. */
+  readonly driverIds: readonly string[];
+  /** Its own drivers out of contract it would choose first for its open seats. */
+  readonly staying: readonly string[];
 }
 
 /** A team a driver has raced for: the last season he did, and the titles he won with it. */
@@ -150,11 +189,22 @@ export interface Stint {
  * Talk in the paddock, stamped like an event (`afterRace`), for the reader;
  * the market reads only a `fold`, a driver shying away from the team. `move`: a driver linked with a team, his
  * own for a new contract; `retire`: a driver said to be stopping; `fold`: a
- * team said to be in trouble; `enter`: a team said to be joining next season.
+ * team said to be in trouble; `enter`: a team said to be joining next season;
+ * `carCut`: a team said to be cutting a car; `sack`: a driver under contract
+ * said to be losing his seat at his team.
  */
 export type Rumour =
   | {
       readonly kind: "move";
+      readonly year: number;
+      readonly afterRace: number;
+      readonly driverId: string;
+      readonly teamId: string;
+      /** An outlandish link nobody in the market made (`longShots`): for the report, never the reader. */
+      readonly longShot?: true;
+    }
+  | {
+      readonly kind: "sack";
       readonly year: number;
       readonly afterRace: number;
       readonly driverId: string;
@@ -167,7 +217,7 @@ export type Rumour =
       readonly driverId: string;
     }
   | {
-      readonly kind: "fold" | "enter";
+      readonly kind: "fold" | "enter" | "carCut";
       readonly year: number;
       readonly afterRace: number;
       readonly teamId: string;

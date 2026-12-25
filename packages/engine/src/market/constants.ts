@@ -623,14 +623,87 @@ export interface RumourConstants {
   readonly entryOdds: number;
   /** The share of the season, 0-1, by which a rumour of a retirement, a comeback or a new team surfaces. */
   readonly earlyShare: number;
+  /** Talk of a sacking (`sackTalk`): starting values. */
+  readonly sackTalk: SackTalkConstants;
+  /** Outlandish links (`longShots`): starting values. */
+  readonly longShots: LongShotConstants;
 }
 
-/** One era's false fold rumours, for the seasons from `from` on. */
+/**
+ * Talk that a driver under contract is losing his seat: its chance over the
+ * season so far rises in a straight line with his disappointment so far.
+ */
+export interface SackTalkConstants {
+  /** Disappointment, 1-100 points, at or below which nobody talks, and at which the chance is `odds`. */
+  readonly from: number;
+  readonly full: number;
+  /** The highest chance, 0-1, that a driver is talked about in a season. */
+  readonly odds: number;
+}
+
+/** Links nobody in the market made: a few a season, the odd one far-fetched. */
+export interface LongShotConstants {
+  /** How many a season, on average. */
+  readonly perSeason: number;
+  /**
+   * How far apart, in prestige points 1-100, the driver's team and the one he
+   * is linked with are, either way: nearer is ordinary talk, further absurd.
+   */
+  readonly gapFrom: number;
+  readonly gapTo: number;
+  /** The share of the season, 0-1, by which one surfaces. */
+  readonly until: number;
+}
+
+/**
+ * Favourites (`seasonMarket.ts`): the names a team's open seat is shown with
+ * when no rumour gives them. For the reader only. Starting values for the
+ * author to judge in the report; none is fitted.
+ */
+export interface FavouriteConstants {
+  /** How many names a team is given. */
+  readonly names: number;
+  /** How many teams at most one driver is a favourite at, the most prestigious first. */
+  readonly teamsPerDriver: number;
+  /**
+   * How far, in prestige points 1-100, a team may fall short of the seat a
+   * driver can expect and still name him: more makes bolder lists.
+   */
+  readonly reach: number;
+}
+
+/** One era's false talk of teams folding or cutting a car, for the seasons from `from` on. */
 export interface FoldEra {
   readonly from: number;
-  /** How many teams a season are said to be in trouble without folding, on average. */
+  /** How many teams a season are talked of without doing it, on average. */
   readonly perSeason: number;
 }
+
+/** How a team's bad news about next season comes out: when it says so, and the talk before it. */
+export interface AnnouncementConstants {
+  /** The share of the season, 0-1, by which it is announced; talk of it surfaces in it too. */
+  readonly announceShare: number;
+  /** The chance, 0-1, a team keeps it quiet until after the last race. */
+  readonly lateOdds: number;
+  /** The chance, 0-1, it is talked about at a race before the announcement. */
+  readonly rumourOdds: number;
+  /** The eras of false talk, earliest first; a year before the first reads the first. */
+  readonly falseRumours: readonly FoldEra[];
+  /**
+   * How fast false talk falls off up the prestige order, 0-1: each team
+   * above the least prestigious is this share as likely as the one below it.
+   */
+  readonly falloff: number;
+}
+
+/**
+ * A team racing on with fewer cars (`folds.ts`), announced like a fold; its
+ * talk moves nobody. False talk runs at the cars really cut a season in each
+ * decade's season files, worked out once and written here, and ends with
+ * them: every team has had to run two since. Starting values for the author
+ * to judge in the report; none is fitted.
+ */
+export type CarCutConstants = AnnouncementConstants;
 
 /**
  * A team folding (`folds.ts`): a team racing this season but not the next
@@ -639,13 +712,7 @@ export interface FoldEra {
  * from a team it names. Starting values for the author to judge in the
  * report; none is fitted.
  */
-export interface FoldConstants {
-  /** The share of the season, 0-1, by which a fold is announced; talk of one surfaces in it too. */
-  readonly announceShare: number;
-  /** The chance, 0-1, a team folding keeps it quiet until after the last race. */
-  readonly lateOdds: number;
-  /** The chance, 0-1, a team folding is talked about at a race before it announces. */
-  readonly rumourOdds: number;
+export interface FoldConstants extends AnnouncementConstants {
   /**
    * The eras, earliest first; a year before the first reads the first. Each
    * figure is the teams a season in that decade's season files missing from
@@ -653,11 +720,6 @@ export interface FoldConstants {
    * about as often as real folds did; a decade with none gets a little, never none.
    */
   readonly falseRumours: readonly FoldEra[];
-  /**
-   * How fast false talk falls off up the prestige order, 0-1: each team
-   * above the least prestigious is this share as likely as the one below it.
-   */
-  readonly falloff: number;
   /** What a driver takes off the seat of a team talked of as folding, in prestige points 1-100. */
   readonly reluctance: number;
 }
@@ -790,6 +852,8 @@ export interface MarketConstants {
   readonly partnerships: PartnershipConstants;
   readonly rumours: RumourConstants;
   readonly folds: FoldConstants;
+  readonly carCuts: CarCutConstants;
+  readonly favourites: FavouriteConstants;
   /** A driver's reputation, from results, titles and team-mates. */
   readonly reputation: StandingConstants;
   readonly duels: DuelConstants;
@@ -892,6 +956,8 @@ export const MARKET_CONSTANTS: MarketConstants = {
     comebackOdds: { looking: 0.75, idle: 0.2 },
     entryOdds: 0.75,
     earlyShare: 0.4,
+    sackTalk: { from: 12, full: 28, odds: 0.85 },
+    longShots: { perSeason: 1.5, gapFrom: 12, gapTo: 45, until: 0.75 },
   },
   folds: {
     announceShare: 0.75,
@@ -910,6 +976,21 @@ export const MARKET_CONSTANTS: MarketConstants = {
     falloff: 0.5,
     reluctance: 10,
   },
+  carCuts: {
+    announceShare: 0.75,
+    lateOdds: 0.2,
+    rumourOdds: 0.75,
+    falseRumours: [
+      { from: 1950, perSeason: 0.5 },
+      { from: 1960, perSeason: 0.1 },
+      { from: 1970, perSeason: 0.5 },
+      { from: 1980, perSeason: 0.6 },
+      { from: 1990, perSeason: 0.3 },
+      { from: 1993, perSeason: 0 },
+    ],
+    falloff: 0.5,
+  },
+  favourites: { names: 3, teamsPerDriver: 3, reach: 6 },
   reputation: {
     unknown: 22,
     skillMidpoint: 75,

@@ -106,7 +106,17 @@ const C: MarketConstants = {
     comebackOdds: { looking: 0, idle: 0 },
     entryOdds: 0,
     earlyShare: 0.4,
+    sackTalk: { from: 0, full: 1, odds: 0 },
+    longShots: { perSeason: 0, gapFrom: 0, gapTo: 0, until: 0 },
   },
+  carCuts: {
+    announceShare: 0.75,
+    lateOdds: 0,
+    rumourOdds: 0,
+    falseRumours: [{ from: 1950, perSeason: 0 }],
+    falloff: 0.5,
+  },
+  favourites: { names: 0, teamsPerDriver: 0, reach: 0 },
   folds: {
     announceShare: 0.75,
     lateOdds: 0,

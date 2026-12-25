@@ -13,8 +13,8 @@ The advanced era's market on each `World`; how a season's seats are signed is
 - **The market is the mode, never a run setting**: `EraInputs.advanced`, recorded as
   `world.market !== null`; every rebuild passes it on; *Who drives where* is off under it.
 - **Stored** (`world.market`): contracts, events, `lastTeams`, `since`, `stints`, `formerTeams` (the
-  first year's real: `openingStints`, `openingFormerTeams`), `rumours` and `folds` (`rumours.md`),
-  `retired`, `retirementAges`, `racedOn`, `comebacks`, rolled `careers`. **Derived**: `reputations`, `marketSeats`.
+  first year's real: `openingStints`, `openingFormerTeams`), `rumours`, `folds`, `entries`, `carCuts` and
+  `favourites` (`rumours.md`, `next-grid.md`), `retired`, `retirementAges`, `racedOn`, `comebacks`, rolled `careers`. **Derived**: `reputations`, `marketSeats`.
 - **Market dice are `marketRng(seed)`, retirement's `retirementRng(seed)`**, never the
   race stream. Every draw is made in id order: nudges (kept all season), renewal draws, patience,
   new challenges, buy-outs, pay-offs, held-back retirements and openings up front, then lengths
@@ -28,7 +28,9 @@ The advanced era's market on each `World`; how a season's seats are signed is
 - **Next season's teams and car counts** are its season file's, or under *Teams: The first
   season's teams* the first year's (`nextSeasonTeams`), whose fill rule never applies here.
   **A team missing from them folds** (`seasonFolds`, `foldRng`, before the market): it signs as
-  usual until it announces, then its next-season contracts are released.
+  usual until it announces, then its next-season contracts are released. **One with fewer cars**
+  (`seasonCarCuts`, `carCutRng`) signs for this season's cars until it announces, then
+  releases whoever no longer fits, so a real car cut can change signings.
 - **Who can race is `canRace`**: the pool's ages, in F1 that real year or not, less *Retirement*
   (`whyOut`): a rolled age decides alone, past the pool's oldest too. A contracted driver outside
   it retires. One due to stop may race on instead (`raceOn`), likelier the nearer the

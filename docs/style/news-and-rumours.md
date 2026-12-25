@@ -11,8 +11,9 @@ the app's own components, tokens and voices (`docs/style/timing-tower.md`) draw 
 ## What is real in it
 
 - **From the simulator** (1989, seed 1): news, seats, contracts, reputations, standings.
-- **Stand-ins** for what is not built: the *favourite* names, the talk of a sacking, and
-  the race a new team announces itself on. Its *Continue* does nothing.
+- **Stand-ins**, drawn before they were built (`nextGridAt` has the real ones): the
+  *favourite* names, the talk of a sacking, and the race a new team announces itself on.
+  Its *Continue* does nothing.
 
 ## The layout
 
@@ -28,6 +29,8 @@ the app's own components, tokens and voices (`docs/style/timing-tower.md`) draw 
 - **A seat's state** is a colour, a mark and a word. *New to the team*: filled green, with
   the badge of the team he leaves. *Renewed*: outlined green. *Under contract*: plain.
   *Undecided*: yellow. *Open*: grey, saying why.
+- **Not in the mockup**: *favourite to stay* on an undecided seat, *still racing* on a driver
+  without a drive for next year, and a team cutting a car, said or announced.
 - **A rookie** wears a solid chip wherever he is named.
 - **Drivers show flag, age and reputation; teams their engine**, and last season's if it
   changes.

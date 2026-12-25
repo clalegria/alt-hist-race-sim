@@ -246,15 +246,15 @@ What follows is only what stays advanced.
   holds a contract for next year, staying or arriving), *undecided* (yellow: its driver's
   contract is ending) or *open* (grey: he has signed elsewhere, retired or been let go),
   each with a mark and a word, never colour alone. A season's news stays readable afterwards.
-- **DECIDED** — **Two or three names for every unsettled seat**, a team's seats sharing one
-  list: real rumours first, then *favourites*, those the team would most want now and could
-  plausibly get. Favourites are for the reader and change no signing.
-- **DECIDED** — **Talk of a sacking** is a new rumour about a driver under contract, drawn
-  likelier the worse his season by the measure that decides sackings (`disappointments`,
-  so far). Many survive it. For the reader only.
-- **DECIDED** — **A new team announces it is joining** on a race of its own, before it first
-  signs anyone, as a folding team announces (`seasonFolds`). Until then it is only
-  rumoured, shown beside the grid; a team said to be in trouble keeps its place, marked.
+- **DECIDED** — Built, as data (`.claude/rules/next-grid.md`, `.claude/rules/rumours.md`):
+  next season's grid after each race, up to three names for a team's unsettled seats
+  (rumours, then *favourites*), talk of a sacking, a new team announcing itself before it
+  signs anyone, and a team cutting a car, rumoured and announced as a fold is.
+- **DECIDED** — **The silly season must not be boring**: favourites need not be strictly
+  plausible, and a few rumours a season are outlandish, most of them false. How many is
+  to be balanced once the pages can be read.
+- **DECIDED** — A team's own driver who is its first choice is marked *favourite to stay*. A
+  driver whose seat for next year has gone is listed without a drive, marked as still racing.
 - **DECIDED** — **Reputation is a 1-100 number with a bar**, as driver ratings are drawn, for
   drivers and teams. Later step: a run shows only reputations, and ratings only under a
   *show spoilers* setting.
@@ -271,8 +271,8 @@ What follows is only what stays advanced.
   lists, until the engine market (§14) exists.
 - **DECIDED** — **The page's look**: `docs/style/news-and-rumours.md` and its mockup, a
   starting point to adjust once built.
-- **DECIDED** — The new numbers (sacking talk, favourites, announcements) are starting
-  values for the author to judge in the report.
+- **DECIDED** — The new numbers (sacking talk, long shots, favourites, announcements) are
+  starting values for the author to judge in the report.
 - **PROPOSED** — In game mode a **decision** beat blocks Continue until answered, the button
   turning into "Respond to …"; its top nav entries (Inbox, Market, My team) are rows in
   `lib/areas.ts`, each with an optional unread count.
@@ -307,11 +307,9 @@ What follows is only what stays advanced.
     memory of a sacking, two number ones, champions racing on. Built.
 14. The UI (§12), each part a step of its own:
     - 14a. The news page's mockup (`docs/style/news-and-rumours.md`). Built.
-    - 14b. New market events, printed in the report: a new team's announcement, before its
-      first signing, and talk of a sacking.
-    - 14c. Next season's grid after each race, as data, printed in the report: each seat's
-      state, the names in the running (rumours, then favourites), rookies, teams that might
-      join or are leaving, the drivers without a drive.
+    - 14b. New market events, printed in the report: new teams' announcements, car cuts,
+      talk of a sacking, long shots. Built.
+    - 14c. Next season's grid after each race, as data, printed in the report. Built.
     - 14d. The gate: `revealed()` cuts the market, reputations and test at the cursor, so
       no page can show what has not happened yet.
     - 14e. The beats: testing, news after each race and the final moves join the timeline,

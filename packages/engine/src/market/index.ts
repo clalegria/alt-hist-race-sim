@@ -42,11 +42,16 @@ export {
   expectedShare,
   sackOdds,
 } from "./disappointment.js";
+export { type EntryInputs, entryRng, type SeasonEntries, seasonEntries } from "./entries.js";
 export {
+  type CarCutInputs,
+  carCutRng,
   type FoldInputs,
   falseFoldRumours,
   foldRng,
+  type SeasonCarCuts,
   type SeasonFolds,
+  seasonCarCuts,
   seasonFolds,
 } from "./folds.js";
 export {
@@ -65,6 +70,16 @@ export {
   nationalityLeans,
   nationalityStrength,
 } from "./nationality.js";
+export {
+  contractsAtOpening,
+  type DriverTalk,
+  type NextGrid,
+  type NextGridInputs,
+  type NextSeat,
+  type NextTeam,
+  nextGridAfter,
+  type SeatName,
+} from "./nextGrid.js";
 export {
   type HeadToHead,
   NO_REPUTATIONS,
@@ -105,10 +120,18 @@ export {
   settleComebacks,
 } from "./retirement.js";
 export {
+  type Announced,
+  type LongShotInputs,
+  longShotRng,
+  longShots,
   type RumourInputs,
   type RumourOutcome,
   rumourOutcome,
   rumourRng,
+  type SackTalkInputs,
+  sackTalk,
+  sackTalkOdds,
+  sackTalkRng,
   seasonRumours,
 } from "./rumours.js";
 export {
@@ -145,8 +168,11 @@ export {
   takeoverOdds,
 } from "./seasonMarket.js";
 export type {
+  CarCut,
   Careers,
   Contract,
+  Entry,
+  Favourites,
   Fold,
   FormerTeam,
   MarketEvent,

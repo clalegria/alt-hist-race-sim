@@ -4,10 +4,17 @@ import type { Rng } from "../rng/types.js";
 import { MARKET_CONSTANTS, type MarketConstants, type RumourConstants } from "./constants.js";
 import { emptyMarket } from "./market.js";
 import {
+  type LongShotInputs,
+  longShotRng,
+  longShots,
   type RumourInputs,
   retirementTalkOdds,
   rumourOutcome,
   rumourRng,
+  type SackTalkInputs,
+  sackTalk,
+  sackTalkOdds,
+  sackTalkRng,
   seasonRumours,
 } from "./rumours.js";
 import type { TickLog } from "./seasonMarket.js";
@@ -26,6 +33,8 @@ const OFF: RumourConstants = {
   comebackOdds: { looking: 0, idle: 0 },
   entryOdds: 0,
   earlyShare: 0.4,
+  sackTalk: { from: 10, full: 30, odds: 0 },
+  longShots: { perSeason: 0, gapFrom: 10, gapTo: 40, until: 0.5 },
 };
 
 function config(rumours: Partial<RumourConstants> = {}): MarketConstants {
@@ -62,8 +71,6 @@ function inputs(over: Partial<RumourInputs> = {}): RumourInputs {
   return {
     year: YEAR,
     afterRace: ROUNDS,
-    teams: [],
-    nextTeams: [],
     drivers: [],
     ...over,
   };
@@ -80,6 +87,7 @@ function tick(
     driverPremium: 0,
     unsigned: 0,
     soundings: [],
+    favourites: [],
     refusals: refusals.map((r) => ({ ...r, prestige: 0, bar: 0 })),
     approaches: approaches.map((a) => ({ odds: 1, ...a })),
   };
@@ -155,8 +163,6 @@ describe("seasonRumours: talk", () => {
 
   it("makes no rumour at all with every chance at 0, whatever the draw", () => {
     const everything = inputs({
-      teams: [{ teamId: "a" }, { teamId: "b" }],
-      nextTeams: ["a", "new"],
       drivers: [{ driverId: "old", birthYear: 1950, age: 90 }],
     });
     for (const value of [0, 0.5, 0.999]) {
@@ -262,48 +268,16 @@ describe("seasonRumours: comebacks", () => {
   });
 });
 
-describe("seasonRumours: entries", () => {
-  const teams = [{ teamId: "mid" }, { teamId: "top" }, { teamId: "low" }, { teamId: "lower" }];
-
-  it("rumours an entry only for a team in next season's teams and not this season's", () => {
-    const rumours = run(
-      [],
-      { teams, nextTeams: ["top", "newB", "mid", "newA"] },
-      fixed(0.5),
-      config({ entryOdds: 1 }),
-    );
-    expect(rumours.map((r) => [r.kind, "teamId" in r ? r.teamId : ""])).toEqual(
-      expect.arrayContaining([
-        ["enter", "newA"],
-        ["enter", "newB"],
-      ]),
-    );
-    expect(rumours).toHaveLength(2);
-  });
-
-  it("rumours nothing when no team is new", () => {
-    const rumours = run(
-      [],
-      { teams, nextTeams: teams.map((t) => t.teamId) },
-      fixed(0.5),
-      config({ entryOdds: 1 }),
-    );
-    expect(rumours).toEqual([]);
-  });
-});
-
 describe("seasonRumours: when they surface", () => {
   const busy = {
-    teams: [{ teamId: "a" }, { teamId: "b" }],
-    nextTeams: ["a", "b", "new"],
     drivers: [
       { driverId: "x", birthYear: 1950, age: 50 },
       { driverId: "y", birthYear: 1950, age: 50 },
     ],
   };
-  const all = { retirementOdds: { atYoungest: 1, atOldest: 1 }, entryOdds: 1, talkOdds: 1 };
+  const all = { retirementOdds: { atYoungest: 1, atOldest: 1 }, talkOdds: 1 };
 
-  it("stamps retirement and entry rumours within 1 and the early share, never the last race", () => {
+  it("stamps retirement rumours within 1 and the early share, never the last race", () => {
     for (const earlyShare of [0.2, 0.4, 1]) {
       for (const rounds of [2, 5, 10, 24]) {
         const last = Math.min(Math.floor(earlyShare * rounds), rounds - 1);
@@ -712,5 +686,252 @@ describe("seasonRumours: talk follows how close the deal came", () => {
         talked([approached(0.1)], draw),
       );
     }
+  });
+});
+
+describe("seasonRumours: a new team nobody has heard of", () => {
+  const always = config({ talkOdds: 1 });
+  const offer = { driverId: "ace", teamId: "new" };
+  const ticks = [tick(2, [offer]), tick(5, [offer])];
+
+  it("links nobody with it before it was heard of, drawing nothing, and does from then on", () => {
+    for (const [heard, expected] of [
+      [1, [2]],
+      [2, [2]],
+      [3, [5]],
+      [6, []],
+    ] as const) {
+      let draws = 0;
+      const rng = createRngFromSource({
+        next: () => {
+          draws += 1;
+          return 0;
+        },
+        getState: () => [0, 0, 0, 0],
+      });
+      const rumours = run(ticks, { heardOf: { new: heard } }, rng, always);
+      expect(rumours.map((rumour) => rumour.afterRace)).toEqual(expected);
+      expect(draws).toBe(expected.length);
+    }
+  });
+});
+
+describe("sackTalk", () => {
+  const ODDS = { from: 10, full: 30, odds: 0.8 };
+  const constants = config({ sackTalk: ODDS });
+  const held = (driverId: string, lastSeason = YEAR + 1) => ({
+    driverId,
+    teamId: "big",
+    firstSeason: YEAR,
+    lastSeason,
+    signedAt: 50,
+  });
+  /** One driver held into next season, his disappointment after each race in turn. */
+  const his = (worsening: readonly number[], over: Partial<SackTalkInputs> = {}) => ({
+    year: YEAR,
+    ticks: worsening.map((points, index) => ({
+      afterRace: index + 1,
+      disappointment: { ace: points },
+    })),
+    seats: [{ driverId: "ace", teamId: "big" }],
+    contracts: [held("ace")],
+    events: [],
+    owners: [],
+    ...over,
+  });
+
+  it("is likelier the more disappointing he is, from nothing to the full odds", () => {
+    expect(sackTalkOdds(ODDS.from, ODDS)).toBe(0);
+    expect(sackTalkOdds((ODDS.from + ODDS.full) / 2, ODDS)).toBeCloseTo(ODDS.odds / 2);
+    expect(sackTalkOdds(ODDS.full, ODDS)).toBeCloseTo(ODDS.odds);
+    expect(sackTalkOdds(ODDS.full * 3, ODDS)).toBeCloseTo(ODDS.odds);
+  });
+
+  it("surfaces once, at the first race bad enough for his one draw", () => {
+    expect(sackTalk(his([0, 20, 30, 40]), fixed(0.5), constants)).toEqual([
+      { kind: "sack", year: YEAR, afterRace: 3, driverId: "ace", teamId: "big" },
+    ]);
+  });
+
+  it("says nothing of a good season, however the draw falls, or past the odds", () => {
+    expect(sackTalk(his([0, 5, 10]), fixed(0), constants)).toEqual([]);
+    expect(sackTalk(his([40, 40]), fixed(0.9), constants)).toEqual([]);
+  });
+
+  it("names only a driver held into next season, and never an owner", () => {
+    const bad = [40, 40];
+    const none = [
+      { contracts: [held("ace", YEAR)] },
+      { contracts: [] },
+      { contracts: [{ ...held("ace"), teamId: "other" }] },
+      { owners: [{ driverId: "ace", teamId: "big" }] },
+    ];
+    for (const over of none) {
+      expect(sackTalk(his(bad, over), fixed(0), constants)).toEqual([]);
+    }
+  });
+
+  it("is not talk once his contract is cut, that race included", () => {
+    const sacked = (afterRace: number) =>
+      sackTalk(
+        his([0, 40, 40], {
+          events: [
+            {
+              year: YEAR,
+              afterRace,
+              kind: "sacked",
+              driverId: "ace",
+              teamId: "big",
+              lastSeason: YEAR,
+            },
+          ],
+        }),
+        fixed(0),
+        constants,
+      );
+    expect(sacked(2)).toEqual([]);
+    expect(sacked(3)).toHaveLength(1);
+  });
+
+  it("draws nothing with the odds at 0, and has a stream of its own", () => {
+    const never = createRngFromSource({
+      next: () => {
+        throw new Error("drew");
+      },
+      getState: () => [0, 0, 0, 0],
+    });
+    expect(sackTalk(his([90]), never, config())).toEqual([]);
+    expect(sackTalkRng(3).next()).not.toBe(rumourRng(3).next());
+    expect(sackTalkRng(3).next()).not.toBe(longShotRng(3).next());
+  });
+});
+
+describe("longShots", () => {
+  const LONG = { perSeason: 2, gapFrom: 20, gapTo: 50, until: 0.5 };
+  const constants = config({ longShots: LONG });
+  const prestige = { top: 90, mid: 60, low: 45, tail: 10 };
+  const seats = Object.keys(prestige).map((teamId) => ({ driverId: `d-${teamId}`, teamId }));
+  const base: LongShotInputs = {
+    year: YEAR,
+    afterRace: ROUNDS,
+    seats,
+    owners: [],
+    prestige,
+    open: Array.from({ length: ROUNDS }, (_, index) =>
+      ["top", "low"].map((teamId) => ({ afterRace: index + 1, teamId })),
+    ).flat(),
+    events: [],
+    rumours: [],
+  };
+  const SEEDS = Array.from({ length: 80 }, (_, index) => index + 1);
+  /** Every story of every seed, as the moves they are. */
+  const told = (over: Partial<LongShotInputs> = {}) =>
+    SEEDS.flatMap((seed) => longShots({ ...base, ...over }, createRng(seed), constants)).flatMap(
+      (rumour) => (rumour.kind === "move" ? [rumour] : []),
+    );
+
+  it("links a driver with an open team a long way from his own, marked, early enough", () => {
+    const stories = told();
+    expect(stories.length).toBeGreaterThan(0);
+    const standing: Record<string, number> = prestige;
+    for (const { driverId, teamId, afterRace, longShot } of stories) {
+      expect(longShot).toBe(true);
+      expect(["top", "low"]).toContain(teamId);
+      const own = seats.find((seat) => seat.driverId === driverId)?.teamId ?? "";
+      const gap = Math.abs((standing[own] ?? 0) - (standing[teamId] ?? 0));
+      expect(gap).toBeGreaterThanOrEqual(LONG.gapFrom);
+      expect(gap).toBeLessThanOrEqual(LONG.gapTo);
+      expect(afterRace).toBeGreaterThanOrEqual(1);
+      expect(afterRace).toBeLessThanOrEqual(LONG.until * ROUNDS);
+    }
+  });
+
+  it("tells at most its number a season, no driver twice", () => {
+    for (const seed of SEEDS) {
+      const ids = longShots(base, createRng(seed), constants).map((r) =>
+        "driverId" in r ? r.driverId : "",
+      );
+      expect(ids.length).toBeLessThanOrEqual(LONG.perSeason);
+      expect(new Set(ids).size).toBe(ids.length);
+    }
+  });
+
+  it("leaves out an owner, a driver with news of his own, a pair already linked and an unheard team", () => {
+    expect(told().some((r) => r.driverId === "d-mid" && r.teamId === "top")).toBe(true);
+    const owner = told({ owners: [{ driverId: "d-mid", teamId: "mid" }] });
+    expect(owner.some((r) => r.driverId === "d-mid")).toBe(false);
+    const news = told({
+      events: [
+        {
+          year: YEAR,
+          afterRace: 1,
+          kind: "renewed",
+          driverId: "d-mid",
+          teamId: "mid",
+          lastSeason: YEAR + 1,
+        },
+      ],
+    });
+    expect(news.some((r) => r.driverId === "d-mid")).toBe(false);
+    const linked = told({
+      rumours: [{ kind: "move", year: YEAR, afterRace: 1, driverId: "d-mid", teamId: "top" }],
+    });
+    expect(linked.some((r) => r.driverId === "d-mid" && r.teamId === "top")).toBe(false);
+    const heard = 4;
+    const unheard = told({ heardOf: { top: heard } }).filter((r) => r.teamId === "top");
+    expect(unheard.length).toBeGreaterThan(0);
+    expect(unheard.every((r) => r.afterRace >= heard)).toBe(true);
+  });
+
+  it("tells none at 0 a season, or with no seat open", () => {
+    expect(longShots(base, fixed(0), config())).toEqual([]);
+    expect(told({ open: [] })).toEqual([]);
+  });
+});
+
+describe("rumourOutcome: sackings and announcements", () => {
+  const sack: Rumour = { kind: "sack", year: YEAR, afterRace: 3, driverId: "ace", teamId: "big" };
+  const event = (kind: MarketEvent["kind"], afterRace: number, teamId = "big"): MarketEvent => ({
+    year: YEAR,
+    afterRace,
+    kind,
+    driverId: "ace",
+    teamId,
+    lastSeason: YEAR,
+  });
+
+  it("settles talk of a sacking when he leaves the team: true only sacked or paid off", () => {
+    for (const [kind, cameTrue] of [
+      ["sacked", true],
+      ["paidOff", true],
+      ["poached", false],
+      ["retired", false],
+      ["released", false],
+    ] as const) {
+      expect(rumourOutcome(sack, [event(kind, 6)], ROUNDS, ["big"])).toEqual({
+        cameTrue,
+        afterRace: 6,
+      });
+    }
+    expect(rumourOutcome(sack, [], ROUNDS, ["big"])).toEqual({
+      cameTrue: false,
+      afterRace: ROUNDS,
+    });
+  });
+
+  it("settles a new team and a car cut when the team says so, matched on kind, team and year", () => {
+    const enter: Rumour = { kind: "enter", year: YEAR, afterRace: 2, teamId: "new" };
+    const carCut: Rumour = { kind: "carCut", year: YEAR, afterRace: 2, teamId: "low" };
+    const announced = {
+      entries: [{ year: YEAR, afterRace: 5, teamId: "new" }],
+      carCuts: [{ year: YEAR, afterRace: 7, teamId: "low", seats: 1 }],
+    };
+    const outcome = (rumour: Rumour) =>
+      rumourOutcome(rumour, [], ROUNDS, ["new", "low", "big"], [], announced);
+    expect(outcome(enter)).toEqual({ cameTrue: true, afterRace: 5 });
+    expect(outcome(carCut)).toEqual({ cameTrue: true, afterRace: 7 });
+    const fizzled = { cameTrue: false, afterRace: ROUNDS };
+    expect(outcome({ ...carCut, teamId: "big" })).toEqual(fizzled);
+    expect(outcome({ ...carCut, year: YEAR - 1 })).toEqual(fizzled);
   });
 });

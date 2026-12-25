@@ -75,6 +75,8 @@ import { openingCareers, openingMarket } from "../lib/careers.js";
 import {
   contractedLineup,
   marketSkill,
+  type NextGridView,
+  nextGridOf,
   openingFormerTeams,
   openingReputations,
   openingStints,
@@ -859,6 +861,17 @@ export function marketInputsOf(
     after: world.reputations,
     nextTeams: nextSeasonTeams(world),
   };
+}
+
+/**
+ * Next season's grid as it stands after `racesRun` of the world's races, for
+ * the news page and the report; null outside an advanced era and in a run's last season.
+ */
+export function nextGridAt(world: World, racesRun: number): NextGridView | null {
+  const { reputations } = world;
+  return reputations === null
+    ? null
+    : nextGridOf(marketInputsOf({ ...world, reputations }), world, racesRun);
 }
 
 /**

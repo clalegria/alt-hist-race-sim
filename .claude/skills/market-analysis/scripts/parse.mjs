@@ -1,9 +1,9 @@
 // Parse a `pnpm market` report (tools/market/out/<year>.txt) into per-season JSON.
 // Usage: node parse.mjs <report.txt> <out.json>
 // Each season: drivers' and constructors' final standings, contracts, events,
-// rumours, folds, buy-outs, new challenges, reputations, sackings, pecking order, the
-// end's forced fills, and the next
-// year's grid (ages and NEW/ROOKIE flags). Seasons without standings are dropped.
+// rumours, folds, teams joining, car cuts, buy-outs, new challenges, reputations, sackings,
+// pecking order, the end's forced fills, how the next grid stood during the season
+// (`standing`, a row a seat), and the next year's grid (ages and NEW/ROOKIE flags). Seasons without standings are dropped.
 // If the report's layout changes, fix the matching section here.
 import { readFileSync, writeFileSync } from "node:fs";
 
@@ -27,6 +27,7 @@ for (let i = 0; i < lines.length; i++) {
   const l = lines[i];
   const header = l.match(/^==== (\d{4}) \(seed (\d+)\)/);
   const grid = l.match(/^(\d{4}) grid$/);
+  const standing = l.match(/^The \d{4} grid after race (\d+)$/);
   if (header) {
     cur = { year: +header[1], seed: +header[2] };
     seasons.push(cur);
@@ -48,7 +49,7 @@ for (let i = 0; i < lines.length; i++) {
       const c = cols(r);
       return { driver: c[0], team: c[1], until: +c[2], from: c[3] ? +c[3].slice(5) : null };
     });
-  } else if (/^Without a drive \(\d+\)/.test(l)) {
+  } else if (/^Without a drive \(\d+\)$/.test(l)) {
     cur.withoutDrive = block(i + 1)
       .join(" ")
       .split(/,\s*/)
@@ -71,6 +72,30 @@ for (let i = 0; i < lines.length; i++) {
         const c = cols(r);
         return { when: c[0], team: c[1], talk: c[2], freed: c[3] };
       });
+  } else if (/^Teams joining \(\d+\)/.test(l)) {
+    cur.joins = block(i + 2)
+      .filter((r) => r !== "None")
+      .map((r) => {
+        const c = cols(r);
+        return { when: c[0], team: c[1], talk: c[2], first: c[3] };
+      });
+  } else if (/^Teams cutting a car \(\d+\)/.test(l)) {
+    cur.carCuts = block(i + 2)
+      .filter((r) => r !== "None")
+      .map((r) => {
+        const c = cols(r);
+        return { when: c[0], team: c[1], talk: c[2], cars: c[3], released: c[4] };
+      });
+  } else if (standing) {
+    // A row a seat; "names" and "team" rows carry the names in the running and the team's marks.
+    cur.standing ??= [];
+    cur.standing.push({
+      afterRace: +standing[1],
+      rows: block(i + 1)
+        .map(cols)
+        .filter((c) => c.length > 2)
+        .map((c) => ({ team: c[0], state: c[1], driver: c[2], detail: c[3] ?? "" })),
+    });
   } else if (/^Bought out of a contract \(\d+\)/.test(l)) {
     cur.buyouts = block(i + 2).filter((r) => r !== "None");
   } else if (/^Paid off for a better driver \(\d+\)/.test(l)) {

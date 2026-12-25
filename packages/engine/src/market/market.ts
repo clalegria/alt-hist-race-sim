@@ -40,6 +40,9 @@ export function emptyMarket(since: number): MarketState {
     formerTeams: {},
     rumours: [],
     folds: [],
+    entries: [],
+    carCuts: [],
+    favourites: [],
   };
 }
 
@@ -159,5 +162,8 @@ export function signGrid(
     stints,
     rumours: [],
     folds: [],
+    entries: [],
+    carCuts: [],
+    favourites: [],
   };
 }
