@@ -17,11 +17,10 @@
  */
 
 import { championshipStandings, constructorStandings } from "@alt-hist/engine";
-import type { World } from "../store/season.js";
 import { eraChampions, eraSpan } from "./era.js";
 import { count } from "./format.js";
 import { driverName, nameParts } from "./names.js";
-import type { TalliedYear } from "./reveal.js";
+import type { RacedYear, TalliedYear } from "./reveal.js";
 import { seasonSeed } from "./seasons.js";
 
 /** Where every card's footer sends a reader, until *publish it* picks the host. */
@@ -257,7 +256,7 @@ export function lineageName(
 }
 
 /** An era's crowned seasons, with the champion each one named. */
-function crownedSeasons(seasons: readonly World[]) {
+function crownedSeasons(seasons: readonly RacedYear[]) {
   const crowned = eraChampions(seasons);
   return {
     heading: { span: eraSpan(crowned), seasons: crowned.length },
@@ -268,7 +267,9 @@ function crownedSeasons(seasons: readonly World[]) {
 }
 
 /** The champion of champions card; null for an era with nobody crowned. */
-export function championOfChampionsCard(seasons: readonly World[]): ChampionOfChampionsCard | null {
+export function championOfChampionsCard(
+  seasons: readonly RacedYear[],
+): ChampionOfChampionsCard | null {
   const { heading, rows } = crownedSeasons(seasons);
   const drivers = tallyTitles(
     rows.map(({ year, driver }) => ({
@@ -297,7 +298,7 @@ export function championOfChampionsCard(seasons: readonly World[]): ChampionOfCh
 }
 
 /** The last champions card; null for an era with nobody crowned. */
-export function lastChampionsCard(seasons: readonly World[]): LastChampionsCard | null {
+export function lastChampionsCard(seasons: readonly RacedYear[]): LastChampionsCard | null {
   const { heading, rows } = crownedSeasons(seasons);
   const newest = rows
     .slice(-LAST_CHAMPIONS_SHOWN)
@@ -440,7 +441,7 @@ export function finalStandingsCard(world: TalliedYear): FinalStandingsCard | nul
  */
 export type ShareOffer =
   | { readonly mode: "season"; readonly world: TalliedYear }
-  | { readonly mode: "era"; readonly seasons: readonly World[] };
+  | { readonly mode: "era"; readonly seasons: readonly RacedYear[] };
 
 /** One card of an offer, with the data it draws. */
 export type ShareCardData =

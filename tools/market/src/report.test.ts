@@ -1108,6 +1108,8 @@ describe("nextGridReport", () => {
     trouble: false,
     carCutTalk: false,
     carCut: false,
+    extraCarTalk: false,
+    extraCar: false,
     seats,
     names: [],
   });
@@ -1234,10 +1236,12 @@ describe("the year's announcements and talk", () => {
       { kind: "enter", year: 1990, afterRace: 0, teamId: "new" },
       { kind: "sack", year: 1990, afterRace: 1, driverId: "a", teamId: "t1" },
       { kind: "carCut", year: 1990, afterRace: 1, teamId: "t2" },
+      { kind: "extraCar", year: 1990, afterRace: 1, teamId: "t3" },
       { kind: "move", year: 1990, afterRace: 1, driverId: "b", teamId: "t2", longShot: true },
     ],
     entries: [{ year: 1990, afterRace: 1, teamId: "new" }],
     carCuts: [{ year: 1990, afterRace: 1, teamId: "t1", seats: 1 }],
+    extraCars: [{ year: 1990, afterRace: 2, teamId: "new", seats: 2 }],
   };
   const text = marketYearReport(
     {
@@ -1283,6 +1287,13 @@ describe("the year's announcements and talk", () => {
     expect(text).toMatch(
       /Teams cutting a car \(1\)\n.*\nAfter race 1\s+Team t1 1990\s+no talk first\s+1 next season\s+released Driver b/,
     );
+  });
+
+  it("lists a team adding a car with whom it signed from then on", () => {
+    expect(text).toMatch(
+      /Teams adding a car \(1\)\n.*\nAt the season's end\s+Team new 1990\s+no talk first\s+2 next season\s+then signed Driver a after race 2/,
+    );
+    expect(text).toMatch(/Team t3 1990\s+said to be adding a car/);
   });
 
   it("prints talk of a sacking and a car cut, and marks a long shot", () => {

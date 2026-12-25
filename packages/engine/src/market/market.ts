@@ -42,6 +42,7 @@ export function emptyMarket(since: number): MarketState {
     folds: [],
     entries: [],
     carCuts: [],
+    extraCars: [],
     favourites: [],
   };
 }
@@ -164,6 +165,7 @@ export function signGrid(
     folds: [],
     entries: [],
     carCuts: [],
+    extraCars: [],
     favourites: [],
   };
 }

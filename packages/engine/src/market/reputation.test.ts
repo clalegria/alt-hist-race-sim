@@ -116,6 +116,13 @@ const C: MarketConstants = {
     falseRumours: [{ from: 1950, perSeason: 0 }],
     falloff: 0.5,
   },
+  extraCars: {
+    announceShare: 0.75,
+    lateOdds: 0,
+    rumourOdds: 0,
+    falseRumours: [{ from: 1950, perSeason: 0 }],
+    falloff: 0.5,
+  },
   favourites: { names: 0, teamsPerDriver: 0, reach: 0 },
   folds: {
     announceShare: 0.75,

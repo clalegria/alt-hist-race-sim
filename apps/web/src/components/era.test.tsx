@@ -104,7 +104,10 @@ function rows(markup: string): string[] {
 }
 
 /** Who a season crowned, derived the way every other table here derives it. */
-function champions(world: World): { driver: string; team: string } {
+function champions(world: Pick<World, "field" | "points" | "season" | "year">): {
+  driver: string;
+  team: string;
+} {
   const driver = championshipStandings(world.season, world.points)[0];
   const team = constructorStandings(world.season, world.points)[0];
   if (driver === undefined || team === undefined) {

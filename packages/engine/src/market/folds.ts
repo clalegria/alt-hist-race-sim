@@ -11,7 +11,8 @@
  * talk, so drivers shy away from a team said to be in trouble. Pure.
  *
  * A team racing on with fewer cars comes out the same way (`seasonCarCuts`),
- * on a stream of its own again; its talk is for the reader only.
+ * and so does one with more (`seasonExtraCars`), each on a stream of its own;
+ * their talk is for the reader only.
  */
 
 import { createRng, deriveSeed } from "../rng/index.js";
@@ -23,7 +24,7 @@ import {
   MARKET_CONSTANTS,
   type MarketConstants,
 } from "./constants.js";
-import type { CarCut, Fold, Rumour } from "./types.js";
+import type { CarCut, ExtraCar, Fold, Rumour } from "./types.js";
 
 /** The stream key folds' dice are derived on (`deriveSeed`). */
 const FOLD_STREAM = "folds";
@@ -77,7 +78,7 @@ interface Word {
 }
 
 /**
- * When each of `going` announces its bad news, and the talk, true and false.
+ * When each of `going` announces its news, and the talk, true and false.
  * Each team going, in id order: whether it keeps quiet until after the last
  * race (`lateOdds`), else the race it announces after, an even draw from 1 up
  * to `announceShare` of the season; then whether it is talked about first
@@ -162,7 +163,7 @@ export function carCutRng(seed: number): Rng {
 }
 
 /** What the paddock can see of the cars each team runs. */
-export interface CarCutInputs {
+export interface CarChangeInputs {
   readonly year: number;
   /** How many races the season runs. */
   readonly afterRace: number;
@@ -187,12 +188,12 @@ export interface SeasonCarCuts {
  * with a car to spare.
  */
 export function seasonCarCuts(
-  { year, afterRace, teams }: CarCutInputs,
+  { year, afterRace, teams }: CarChangeInputs,
   rng: Rng,
   constants: MarketConstants = MARKET_CONSTANTS,
 ): SeasonCarCuts {
   const nextSeats = new Map(teams.map((team) => [team.teamId, team.nextSeats]));
-  const cutting = (team: CarCutInputs["teams"][number]) => team.nextSeats < team.seats;
+  const cutting = (team: CarChangeInputs["teams"][number]) => team.nextSeats < team.seats;
   const { announced, talk } = announcements(
     year,
     afterRace,
@@ -204,5 +205,49 @@ export function seasonCarCuts(
   return {
     carCuts: announced.map((word) => ({ year, ...word, seats: nextSeats.get(word.teamId) ?? 0 })),
     rumours: talk.map((word) => ({ kind: "carCut", year, ...word })),
+  };
+}
+
+/** The stream key extra cars' dice are derived on (`deriveSeed`). */
+const EXTRA_CAR_STREAM = "extra-cars";
+
+/** Extra cars' generator for a year, from the year's seed on a stream of its own. */
+export function extraCarRng(seed: number): Rng {
+  return createRng(deriveSeed(seed, EXTRA_CAR_STREAM));
+}
+
+/** The season's teams adding cars and the talk of it, true and false. */
+export interface SeasonExtraCars {
+  readonly extraCars: readonly ExtraCar[];
+  readonly rumours: readonly Rumour[];
+}
+
+/**
+ * The season's extra cars: each team with more cars next season, announced
+ * and talked about as a fold is (`announcements`). False talk names only
+ * teams keeping their cars that run fewer than the biggest do.
+ */
+export function seasonExtraCars(
+  { year, afterRace, teams }: CarChangeInputs,
+  rng: Rng,
+  constants: MarketConstants = MARKET_CONSTANTS,
+): SeasonExtraCars {
+  const nextSeats = new Map(teams.map((team) => [team.teamId, team.nextSeats]));
+  const most = Math.max(0, ...teams.map((team) => team.seats));
+  const { announced, talk } = announcements(
+    year,
+    afterRace,
+    teams.filter((team) => team.nextSeats > team.seats).map(({ teamId }) => teamId),
+    teams.filter((team) => team.nextSeats === team.seats && team.seats < most),
+    constants.extraCars,
+    rng,
+  );
+  return {
+    extraCars: announced.map((word) => ({
+      year,
+      ...word,
+      seats: nextSeats.get(word.teamId) ?? 0,
+    })),
+    rumours: talk.map((word) => ({ kind: "extraCar", year, ...word })),
   };
 }

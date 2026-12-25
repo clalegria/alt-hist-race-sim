@@ -168,10 +168,10 @@ What follows is only what stays advanced.
 - **PROPOSED** — **Rookie supply is its own subsystem**; the market only consumes a list of
   available drivers. Heavy divergence, or a run past 2026, drains the real pool, so
   generated rookies with hidden potential will be needed.
+- **DECIDED** — Extra drivers will be added so there is always somebody to hire; until then
+  the pool is enough up to 2026, and a team left a driver short races on without him.
 - **OPEN** — Where rookies come from (real debutants at their real debut season,
-  generated drivers, or both) and how generated ones get ratings and career shapes. Under
-  historical retirement the pool near 2026 is little more than the real grid, so a team
-  can race a car short. Whether form or reputation shift a random retirement.
+  generated drivers, or both) and how generated ones get ratings and career shapes. Whether form or reputation shift a random retirement.
 
 ## 8. Teams and engines
 
@@ -237,19 +237,25 @@ What follows is only what stays advanced.
   news for each round. After the last race: the champions, one page with all the final
   moves, the era's review, the next grid. News stops after every race, even a quiet one; a
   setting to skip empty ones may come later. A run's last season has no news, as no season
-  follows. Like every page, these go through the gate (`revealed()`), which must cut the
-  market, reputations and test at the cursor too: today it passes them whole.
+  follows. Like every page, these go through the gate, which cuts the market, reputations
+  and test at the cursor too (built, `.claude/rules/next-grid.md`).
 - **DECIDED** — **Testing** shows the three days' times and the media reports, nothing of
   the market.
 - **DECIDED** — **News and rumours** shows what is new since the last race, confirmed moves
   and rumours apart, and next season's grid as it stands. A seat is *signed* (green: someone
   holds a contract for next year, staying or arriving), *undecided* (yellow: its driver's
   contract is ending) or *open* (grey: he has signed elsewhere, retired or been let go),
-  each with a mark and a word, never colour alone. A season's news stays readable afterwards.
+  each with a mark and a word, never colour alone. A season's news stays readable afterwards,
+  each page as it stood after its race; only a rumour settled since carries a subtle, muted
+  note of how it ended.
+- **DECIDED** — **Reputations move with the news page**, after every race. The qualifying, race
+  and championship pages show none and do not change.
+- **DECIDED** — **Contracts are known from the opening**, but the grid page before the first
+  race stays as it is until ratings are hidden (14l).
 - **DECIDED** — Built, as data (`.claude/rules/next-grid.md`, `.claude/rules/rumours.md`):
   next season's grid after each race, up to three names for a team's unsettled seats
   (rumours, then *favourites*), talk of a sacking, a new team announcing itself before it
-  signs anyone, and a team cutting a car, rumoured and announced as a fold is.
+  signs anyone, and a team cutting or adding a car, rumoured and announced as a fold is.
 - **DECIDED** — **The silly season must not be boring**: favourites need not be strictly
   plausible, and a few rumours a season are outlandish, most of them false. How many is
   to be balanced once the pages can be read.
@@ -311,7 +317,7 @@ What follows is only what stays advanced.
       talk of a sacking, long shots. Built.
     - 14c. Next season's grid after each race, as data, printed in the report. Built.
     - 14d. The gate: `revealed()` cuts the market, reputations and test at the cursor, so
-      no page can show what has not happened yet.
+      no page can show what has not happened yet; extra cars announced. Built.
     - 14e. The beats: testing, news after each race and the final moves join the timeline,
       with their addresses, *Continue* and the run bar; the pages plain for now.
     - 14f. Starting a run: `era-advanced` turned on in `lib/modes.ts`, its settings in the
@@ -324,8 +330,8 @@ What follows is only what stays advanced.
       season, which has none.
     - 14k. The career records on the existing screens (the era's champions, `era-basic`
       included).
-    - 14l. Reputations in place of ratings on every page of a run, ratings behind *show
-      spoilers*.
+    - 14l. Reputations in place of ratings on every page of a run but the result pages,
+      ratings behind *show spoilers*.
 15. The engine market and works-team locks.
 16. The intermediate grid mode.
 17. Rookie supply.

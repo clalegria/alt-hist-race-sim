@@ -16,8 +16,8 @@
 
 import { seasonSeed } from "@alt-hist/data";
 import { linkOptions } from "@tanstack/react-router";
-import { cursorPlace, type EraRun, type Run } from "../store/season.js";
-import { type RevealedWorld, revealed } from "./reveal.js";
+import { cursorPlace, type Run } from "../store/season.js";
+import { type DecidedEra, type RevealedWorld, revealed } from "./reveal.js";
 import { type SeasonTab, seasonTabLink } from "./season-tabs.js";
 import { nextEraYear } from "./seasons.js";
 import { comparePlaces, isReached, type Place, type View } from "./timeline.js";
@@ -116,7 +116,7 @@ export type RunResolution =
       readonly kind: "review";
       readonly place: Place;
       /** The decided years: the crowned ones, and the cursor's own from its summary. */
-      readonly run: EraRun;
+      readonly run: DecidedEra;
       /** The cursor's year as far as it has got; null from its summary on. */
       readonly inProgress: RevealedWorld | null;
     }
@@ -191,9 +191,7 @@ export function resolveRunPage(run: Run, page: RunPage, params: RunParams): RunR
     // only from its review: the roll of honour must not call it in progress.
     const over = run.cursor.kind === "summary" || run.cursor.kind === "review";
     const decided =
-      run.cursor.kind === "summary"
-        ? { ...shown.crowned, seasons: [...shown.crowned.seasons, run.world] }
-        : shown.crowned;
+      run.cursor.kind === "summary" ? { ...shown.crowned, seasons: shown.years } : shown.crowned;
     return {
       kind: "review",
       place: {

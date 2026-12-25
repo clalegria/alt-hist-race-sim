@@ -12,7 +12,7 @@ import { SiteFooter } from "./components/SiteFooter.js";
 import { TopNav } from "./components/TopNav.js";
 import type { GridEdit } from "./components/useGridDraft.js";
 import type { PageSteps } from "./lib/page-steps.js";
-import { type RevealedWorld, revealed } from "./lib/reveal.js";
+import { type DecidedEra, type RevealedWorld, revealed } from "./lib/reveal.js";
 import { PAGE_OF } from "./lib/roster-places.js";
 import { type Crumb, type ReturnLink, runBarFor } from "./lib/run-bar.js";
 import type { SeasonTab, SeasonTabLink } from "./lib/season-tabs.js";
@@ -20,7 +20,7 @@ import { adjacentSeason } from "./lib/seasons.js";
 import { type RoundPages, racePage, type SessionNav } from "./lib/session-nav.js";
 import type { Place, View } from "./lib/timeline.js";
 import { cn } from "./lib/utils.js";
-import { type EraRun, isUntouched, type Run, racedLineup, useSeasonStore } from "./store/season.js";
+import { isUntouched, type Run, racedLineup, useSeasonStore } from "./store/season.js";
 
 /**
  * A page inside the frame: its sticky bar, a centred column, and the site
@@ -329,7 +329,7 @@ export function SeasonPage({
 }: {
   world: RevealedWorld;
   view: View;
-  run?: EraRun;
+  run?: DecidedEra;
   /** Why the run settings can no longer be changed here (`settingsLock`), or null. */
   settingsLock?: string | null;
   /** On an era's first grid, why it cannot go back to setup (`backToSetupLock`), or null. */

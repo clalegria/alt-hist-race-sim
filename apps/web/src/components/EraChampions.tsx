@@ -1,11 +1,10 @@
 import { useMemo } from "react";
 import { eraChampions, eraSpan, type SeasonChampions } from "../lib/era.js";
 import { STANDOUT_ROW } from "../lib/highlight.js";
-import type { RevealedWorld } from "../lib/reveal.js";
+import type { DecidedEra, RevealedWorld } from "../lib/reveal.js";
 import type { RunLink } from "../lib/run-places.js";
 import { nextEraYear, seasonSeed } from "../lib/seasons.js";
 import { cn } from "../lib/utils.js";
-import type { EraRun } from "../store/season.js";
 import { CareerStatistics } from "./CareerStatistics.js";
 import { DisclosureButton } from "./DisclosureButton.js";
 import { DriverName } from "./DriverName.js";
@@ -424,7 +423,7 @@ export function EraChampions({
   inProgress = null,
   seasonLink,
 }: {
-  run: EraRun;
+  run: DecidedEra;
   inProgress?: RevealedWorld | null;
   /** A year's season page, for the roll of honour's panels. Absent in a test without a router. */
   seasonLink?: ((year: number) => RunLink) | undefined;

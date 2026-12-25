@@ -931,6 +931,8 @@ describe("rumourOutcome: sackings and announcements", () => {
     expect(outcome(enter)).toEqual({ cameTrue: true, afterRace: 5 });
     expect(outcome(carCut)).toEqual({ cameTrue: true, afterRace: 7 });
     const fizzled = { cameTrue: false, afterRace: ROUNDS };
+    // An extra car is another kind of news: a cut settles no talk of one.
+    expect(outcome({ ...carCut, kind: "extraCar" })).toEqual(fizzled);
     expect(outcome({ ...carCut, teamId: "big" })).toEqual(fizzled);
     expect(outcome({ ...carCut, year: YEAR - 1 })).toEqual(fizzled);
   });

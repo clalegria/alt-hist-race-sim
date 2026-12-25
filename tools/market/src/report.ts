@@ -495,6 +495,8 @@ function rumoursReport(entry: MarketYear, names: Names): string[] {
         return [team(rumour.teamId), "said to be in trouble"];
       case "carCut":
         return [team(rumour.teamId), "said to be cutting a car"];
+      case "extraCar":
+        return [team(rumour.teamId), "said to be adding a car"];
       case "enter":
         return [team(rumour.teamId, year + 1), `said to be entering in ${year + 1}`];
     }
@@ -647,6 +649,23 @@ function shocksReport(entry: MarketYear, names: Names): string[] {
       freed.length === 0 ? "nobody released" : `released ${freed.join(", ")}`,
     ];
   });
+  const extraCars = inOrder(market.extraCars).map((extraCar) => {
+    const signed = market.events
+      .filter(
+        (event) =>
+          (event.kind === "signed" || event.kind === "renewed") &&
+          event.teamId === extraCar.teamId &&
+          event.year === year &&
+          event.afterRace > 0 &&
+          event.afterRace >= extraCar.afterRace,
+      )
+      .map((event) => `${driver(event.driverId)} ${whenInSeason(event.afterRace).toLowerCase()}`);
+    return [
+      ...announced(extraCar, "extraCar", year),
+      `${extraCar.seats} next season`,
+      signed.length === 0 ? "signed nobody after" : `then signed ${signed.join(", ")}`,
+    ];
+  });
   const folds = [...market.folds]
     .sort((x, y) => x.afterRace - y.afterRace)
     .map((fold) => {
@@ -683,6 +702,10 @@ function shocksReport(entry: MarketYear, names: Names): string[] {
     `Teams cutting a car (${carCuts.length})`,
     "A team racing on with fewer cars says so; whoever no longer fits is released.",
     ...(carCuts.length === 0 ? ["None"] : columns(carCuts)),
+    "",
+    `Teams adding a car (${extraCars.length})`,
+    "A team racing on with more cars says so; it signs for the new seat only from then.",
+    ...(extraCars.length === 0 ? ["None"] : columns(extraCars)),
     "",
     `Bought out of a contract (${poached.length})`,
     "A top team buying a driver out of his contract with a clearly smaller one; he races this season out for it.",
@@ -762,6 +785,8 @@ export function nextGridReport(view: NextGridView, names: Names): string[] {
       ...(each.trouble ? ["said to be in trouble"] : []),
       ...(each.carCutTalk ? ["said to be cutting a car"] : []),
       ...(each.carCut ? ["cutting a car"] : []),
+      ...(each.extraCarTalk ? ["said to be adding a car"] : []),
+      ...(each.extraCar ? ["adding a car"] : []),
     ];
     const named = each.names.map(({ driverId, kind }) => `${driver(driverId)} ${kind}`);
     const head = `${team(each.teamId)} ${figure(view.prestiges[each.teamId]?.now ?? 0)}`;

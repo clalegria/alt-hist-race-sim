@@ -205,7 +205,9 @@ describe("what a page inside an era shows", () => {
   it("shows the overview with the crowned years and the year in progress, cut at the cursor", () => {
     for (const cursor of [{ kind: "grid" }, { kind: "race", round: 0 }] as const) {
       const resolved = resolveRunPage(era(cursor), "review", {});
-      expect(resolved.kind === "review" && resolved.run.seasons).toEqual([first]);
+      expect(resolved.kind === "review" && resolved.run.seasons).toEqual([
+        revealYear(first, { kind: "review" }),
+      ]);
       expect(resolved.kind === "review" && resolved.inProgress).toEqual(revealYear(second, cursor));
     }
   });
@@ -213,7 +215,10 @@ describe("what a page inside an era shows", () => {
   it("counts the year on the cursor as decided from its summary, where its champions are named", () => {
     for (const cursor of [{ kind: "summary" }, { kind: "review" }] as const) {
       const resolved = resolveRunPage(era(cursor), "review", {});
-      expect(resolved.kind === "review" && resolved.run.seasons).toEqual([first, second]);
+      expect(resolved.kind === "review" && resolved.run.seasons).toEqual([
+        revealYear(first, { kind: "review" }),
+        revealYear(second, cursor),
+      ]);
       expect(resolved.kind === "review" && resolved.inProgress).toBeNull();
     }
   });

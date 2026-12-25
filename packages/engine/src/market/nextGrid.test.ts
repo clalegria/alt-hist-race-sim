@@ -42,6 +42,7 @@ function inputs(
       { driverId: "b1", teamId: "b" },
       { driverId: "b2", teamId: "b" },
     ],
+    cars: { a: 2, b: 2 },
     contracts: [
       deal("a1", "a", YEAR + 1),
       deal("a2", "a", YEAR),
@@ -245,6 +246,30 @@ describe("nextGridAfter: teams coming and going", () => {
     expect(teamIn(at(5), "a").seats).toHaveLength(2);
     expect(teamIn(at(6), "a")).toMatchObject({ carCut: true });
     expect(teamIn(at(6), "a").seats).toHaveLength(1);
+  });
+
+  it("opens an extra car's seat only once the team says so", () => {
+    const more = {
+      rumours: [{ kind: "extraCar" as const, year: YEAR, afterRace: 3, teamId: "b" }],
+      extraCars: [{ year: YEAR, afterRace: 6, teamId: "b", seats: 3 }],
+    };
+    const b = (racesRun: number) =>
+      teamIn(gridOf(racesRun, more, { nextTeams: [{ teamId: "b", seats: 3 }] }), "b");
+    expect(b(2)).toMatchObject({ extraCar: false, extraCarTalk: false });
+    expect(b(5)).toMatchObject({ extraCar: false, extraCarTalk: true });
+    expect(b(5).seats).toHaveLength(2);
+    expect(b(6)).toMatchObject({ extraCar: true, extraCarTalk: false });
+    expect(b(6).seats).toHaveLength(3);
+  });
+
+  it("shows a car the team found no driver for as an open seat, nothing to announce", () => {
+    const short = teamIn(
+      gridOf(1, {}, { cars: { a: 2, b: 3 }, nextTeams: [{ teamId: "b", seats: 3 }] }),
+      "b",
+    );
+    expect(short.extraCar).toBe(false);
+    expect(short.seats.at(-1)).toEqual({ state: "open", was: null });
+    expect(short.seats).toHaveLength(3);
   });
 
   it("marks a team talked about, until the talk is settled", () => {

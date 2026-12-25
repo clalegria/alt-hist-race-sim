@@ -44,14 +44,17 @@ export {
 } from "./disappointment.js";
 export { type EntryInputs, entryRng, type SeasonEntries, seasonEntries } from "./entries.js";
 export {
-  type CarCutInputs,
+  type CarChangeInputs,
   carCutRng,
+  extraCarRng,
   type FoldInputs,
   falseFoldRumours,
   foldRng,
   type SeasonCarCuts,
+  type SeasonExtraCars,
   type SeasonFolds,
   seasonCarCuts,
+  seasonExtraCars,
   seasonFolds,
 } from "./folds.js";
 export {
@@ -172,6 +175,7 @@ export type {
   Careers,
   Contract,
   Entry,
+  ExtraCar,
   Favourites,
   Fold,
   FormerTeam,

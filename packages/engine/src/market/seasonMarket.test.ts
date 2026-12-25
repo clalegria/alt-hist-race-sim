@@ -3203,7 +3203,7 @@ describe("seasonMarket: a team cutting a car", () => {
   ) =>
     seasonMarket(
       state(contracts),
-      ticking({ ...inputs(teams, pool, owners), carCuts: cutting(afterRace) }),
+      ticking({ ...inputs(teams, pool, owners), carChanges: cutting(afterRace) }),
       fixed(0.5),
       withBars(),
     );
@@ -3247,6 +3247,38 @@ describe("seasonMarket: a team cutting a car", () => {
       driverId: "fair",
       afterRace: 7,
     });
+  });
+});
+
+describe("seasonMarket: a team adding a car", () => {
+  const teams = [team("big", 1, 80), team("lotus", 2, 60)];
+  const pool = { ace: 90, good: 70, fair: 50, slow: 30 };
+  const run = (afterRace: number) =>
+    seasonMarket(
+      state([]),
+      ticking({
+        ...inputs(teams, pool),
+        carChanges: [{ teamId: "lotus", seats: 1, afterRace }],
+      }),
+      fixed(0.5),
+      withBars(),
+    );
+  const signedAt = (afterRace: number) =>
+    run(afterRace)
+      .picks.filter((pick) => pick.teamId === "lotus")
+      .map((pick) => pick.afterRace);
+
+  it("signs for the new seat only once it has said so", () => {
+    const announced = 4;
+    const [first, second, ...rest] = signedAt(announced);
+    expect(rest).toEqual([]);
+    expect(first).toBeLessThan(announced);
+    expect(second).toBeGreaterThanOrEqual(announced);
+  });
+
+  it("said after the last race, still fills it", () => {
+    const [, second] = signedAt(7);
+    expect(second).toBe(7);
   });
 });
 

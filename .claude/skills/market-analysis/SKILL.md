@@ -99,8 +99,8 @@ Check these first; remove one when a change retires it, add one when a trace fin
   tick, by a fold or otherwise, is off the market until the next one.
 - **Rumour sources**: links come from refusals, likelier the nearer his bar, approaches, by
   their buy-out odds, or a waiting team sounding a driver out; *(long shot)* ones are made up.
-- **A real car cut** (*Teams cutting a car*) can change signings: the team signs for the cars
-  it has until it says so. *The <year> grid after race N* and its favourites change none.
+- **A real car cut or extra car** (*Teams cutting a car*, *Teams adding a car*) can change
+  signings: the team signs for the cars it has until it says so. *The <year> grid after race N* and its favourites change none.
 - **Both premiums are capped** at the best partner there is, so the best open seat and the
   best free driver agree at once: when a seat is signed is its team's opening (*When teams
   start signing*), hardly the premiums. Many bottom teams sign only in the end's fill.

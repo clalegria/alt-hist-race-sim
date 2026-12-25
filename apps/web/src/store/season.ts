@@ -486,7 +486,7 @@ function reseat(
 }
 
 /** The grid a world raced, by team, in seat order. */
-export function racedLineup(world: World): SeasonLineup {
+export function racedLineup(world: Pick<World, "field">): SeasonLineup {
   const lineup: Record<string, string[]> = {};
   for (const entrant of world.field) {
     lineup[entrant.teamId] = [...(lineup[entrant.teamId] ?? []), entrant.driverId];
@@ -772,6 +772,7 @@ export function createWorld(
             marketFrom,
             reputationsFrom,
             reputations,
+            marketSeats,
             gridKeptFrom,
             enginesKeptFrom,
           }),
@@ -815,6 +816,26 @@ export function createWorld(
 }
 
 /**
+ * How many cars each team entered, by id: a seat the market found nobody for
+ * counts, so filling it next year is not an extra car.
+ */
+function carsEntered({
+  field,
+  marketSeats,
+}: Pick<World, "field" | "marketSeats">): Record<string, number> {
+  const cars: Record<string, number> = {};
+  for (const { teamId } of field) {
+    cars[teamId] = (cars[teamId] ?? 0) + 1;
+  }
+  return Object.fromEntries(
+    Object.entries(cars).map(([teamId, raced]) => [
+      teamId,
+      Math.max(raced, marketSeats?.[teamId]?.length ?? 0),
+    ]),
+  );
+}
+
+/**
  * What the year's market reads (`yearMarket`), from an advanced world's
  * own fields: the one place both `createWorld` and the report gather them,
  * so the report's log of the turns is the turns the world took.
@@ -830,6 +851,7 @@ export function marketInputsOf(
     | "points"
     | "marketFrom"
     | "reputationsFrom"
+    | "marketSeats"
     | "gridKeptFrom"
     | "enginesKeptFrom"
   > & { readonly reputations: Reputations },
@@ -843,6 +865,7 @@ export function marketInputsOf(
     careers: world.settings,
     drivers: driverPoolOf(world.settings),
     seats: world.field.map(({ driverId, teamId }) => ({ driverId, teamId })),
+    cars: carsEntered(world),
     season: world.season,
     points: world.points,
     // A run's first year opens with its careers and each driver's real stint.

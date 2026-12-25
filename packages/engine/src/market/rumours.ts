@@ -30,6 +30,7 @@ import type {
   CarCut,
   Contract,
   Entry,
+  ExtraCar,
   Favourites,
   Fold,
   MarketEvent,
@@ -358,6 +359,7 @@ export interface RumourOutcome {
 export interface Announced {
   readonly entries?: readonly Entry[];
   readonly carCuts?: readonly CarCut[];
+  readonly extraCars?: readonly ExtraCar[];
 }
 
 /**
@@ -367,7 +369,7 @@ export interface Announced {
  * his first signing or retirement from then on, or at the season's end. A
  * retirement comes true when it is announced, a comeback when he signs, else
  * each fizzles at the end; a
- * fold, a new team and a car cut come true when the team announces them, else
+ * fold, a new team, a car cut and an extra car come true when the team announces them, else
  * are settled at the end. Talk of a sacking comes true when his team sacks him
  * or pays him off, and fizzles when he leaves it any other way, or at the end.
  */
@@ -377,12 +379,12 @@ export function rumourOutcome(
   rounds: number,
   nextTeams: readonly string[],
   folds: readonly Fold[] = [],
-  { entries = [], carCuts = [] }: Announced = {},
+  { entries = [], carCuts = [], extraCars = [] }: Announced = {},
 ): RumourOutcome {
   if (!("driverId" in rumour)) {
     const races = nextTeams.includes(rumour.teamId);
-    if (rumour.kind === "enter" || rumour.kind === "carCut") {
-      const said = (rumour.kind === "enter" ? entries : carCuts).find(
+    if (rumour.kind !== "fold") {
+      const said = { enter: entries, carCut: carCuts, extraCar: extraCars }[rumour.kind].find(
         (word) => word.year === rumour.year && word.teamId === rumour.teamId,
       );
       return {

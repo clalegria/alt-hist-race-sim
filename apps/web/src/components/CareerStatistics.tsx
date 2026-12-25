@@ -11,8 +11,8 @@ import {
   spellSpan,
   spellsBy,
 } from "../lib/records.js";
+import type { RacedYear } from "../lib/reveal.js";
 import { cn, DISPLAY_CAPS } from "../lib/utils.js";
-import type { World } from "../store/season.js";
 import { DisclosureButton } from "./DisclosureButton.js";
 import { DriverName } from "./DriverName.js";
 import { useTeamNameIn } from "./EntryNames.js";
@@ -350,7 +350,7 @@ function RecordSection({
  * Props-driven like every other screen here, so it renders without a DOM and
  * without a store.
  */
-export function CareerStatistics({ seasons }: { seasons: readonly World[] }) {
+export function CareerStatistics({ seasons }: { seasons: readonly RacedYear[] }) {
   const teamNameIn = useTeamNameIn();
   const records = useMemo(() => careerRecords(seasons, teamNameIn), [seasons, teamNameIn]);
   return (

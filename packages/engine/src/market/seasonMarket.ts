@@ -129,11 +129,12 @@ export interface SeasonMarketInputs extends MarketReading {
    */
   readonly folds?: readonly FoldingTeam[];
   /**
-   * The season's teams that race on with fewer cars (`seasonCarCuts`). Each
-   * signs for the `seats` it has now until it announces after `afterRace`
-   * races; then it runs what `teams` gives it, and releases whoever no longer fits.
+   * The season's teams that race on with fewer cars or more (`seasonCarCuts`,
+   * `seasonExtraCars`). Each signs for the `seats` it has now until it announces
+   * after `afterRace` races; then it runs what `teams` gives it, signing for a
+   * seat gained from that tick on, and releasing whoever no longer fits.
    */
-  readonly carCuts?: readonly FoldingTeam[];
+  readonly carChanges?: readonly FoldingTeam[];
   /**
    * Each team talked of as folding, by id: the race the talk surfaced after.
    * From then a driver asks `folds.reluctance` more of it.
@@ -149,7 +150,7 @@ export interface Partnership {
   readonly kind: "full" | "loose";
 }
 
-/** A team folding at the end of this season, or cutting a car: its cars this season, and when it says so. */
+/** A team folding at the end of this season, or changing how many cars it runs: its cars this season, and when it says so. */
 export interface FoldingTeam {
   readonly teamId: string;
   readonly seats: number;
@@ -499,8 +500,9 @@ function barOrNull(bar: number): number | null {
  *    signing, and its contracts for next season are void, each released. A
  *    driver released at a tick, for any reason, can sign from the next one;
  *    after the last race, from the end's fill.
- *    A team cutting a car signs for the cars it has until it announces, then
- *    keeps its owner and its best-reputed, the rest released.
+ *    A team changing its cars signs for those it has until it announces, then
+ *    for next season's: cutting one, it keeps its owner and its best-reputed,
+ *    the rest released.
  * 1. At the first tick, each owner-driver holds a seat at his own team, his
  *    contract elsewhere cut, for one season at a time.
  * 2. At the first tick at or past `retirementShare` of the season, a
@@ -616,9 +618,9 @@ export function seasonMarket(
   const racing = new Map<string, { readonly seats: number }>(
     [...inputs.teams, ...folding].map((team) => [team.teamId, team]),
   );
-  // A team cutting a car runs what it has now until it says so.
-  const cutting = [...(inputs.carCuts ?? [])].sort((a, b) => byId(a.teamId, b.teamId));
-  for (const { teamId, seats } of cutting) {
+  // A team cutting or adding a car runs what it has now until it says so.
+  const changing = [...(inputs.carChanges ?? [])].sort((a, b) => byId(a.teamId, b.teamId));
+  for (const { teamId, seats } of changing) {
     racing.set(teamId, { seats });
   }
   const openSeats = (teamId: string) =>
@@ -1080,15 +1082,15 @@ export function seasonMarket(
     }
   };
 
-  // Car cuts: from its announcement a team runs next season's cars.
-  const cutsAnnounced = new Set<string>();
-  const announceCarCuts = (afterRace: number, reputation: (id: string) => number) => {
-    for (const carCut of cutting) {
-      const { teamId } = carCut;
-      if (carCut.afterRace > afterRace || cutsAnnounced.has(teamId)) {
+  // Cars cut or added: from its announcement a team runs next season's.
+  const changesAnnounced = new Set<string>();
+  const announceCarChanges = (afterRace: number, reputation: (id: string) => number) => {
+    for (const change of changing) {
+      const { teamId } = change;
+      if (change.afterRace > afterRace || changesAnnounced.has(teamId)) {
         continue;
       }
-      cutsAnnounced.add(teamId);
+      changesAnnounced.add(teamId);
       racing.set(teamId, {
         seats: inputs.teams.find((team) => team.teamId === teamId)?.seats ?? 0,
       });
@@ -1163,7 +1165,7 @@ export function seasonMarket(
       announceRetirements(afterRace, false);
       announcedAtTick = true;
     }
-    announceCarCuts(afterRace, (driverId) => tick.drivers[driverId] ?? 0);
+    announceCarChanges(afterRace, (driverId) => tick.drivers[driverId] ?? 0);
     // Released at this tick, for any reason: on the market from the next one.
     const releasedNow = new Set(
       events
@@ -1553,7 +1555,7 @@ export function seasonMarket(
     }
   }
   const disappointment = (driverId: string) => inputs.disappointment?.[driverId] ?? 0;
-  announceCarCuts(rounds, reputation);
+  announceCarChanges(rounds, reputation);
 
   // Teams that fold or shrink.
   const teamIds = [

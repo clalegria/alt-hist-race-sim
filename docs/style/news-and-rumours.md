@@ -30,7 +30,8 @@ the app's own components, tokens and voices (`docs/style/timing-tower.md`) draw 
   the badge of the team he leaves. *Renewed*: outlined green. *Under contract*: plain.
   *Undecided*: yellow. *Open*: grey, saying why.
 - **Not in the mockup**: *favourite to stay* on an undecided seat, *still racing* on a driver
-  without a drive for next year, and a team cutting a car, said or announced.
+  without a drive for next year, a team cutting or adding a car, said or announced, and a
+  subtle, muted note on an old rumour saying how it ended.
 - **A rookie** wears a solid chip wherever he is named.
 - **Drivers show flag, age and reputation; teams their engine**, and last season's if it
   changes.

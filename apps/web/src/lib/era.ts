@@ -15,7 +15,7 @@
 
 import type { ConstructorStanding, DriverStanding } from "@alt-hist/engine";
 import { championshipStandings, constructorStandings } from "@alt-hist/engine";
-import type { World } from "../store/season.js";
+import type { RacedYear } from "./reveal.js";
 
 /** One finished year of an era, as the roll-up reads it. */
 export interface SeasonChampions {
@@ -32,7 +32,7 @@ export interface SeasonChampions {
   readonly driverTitle: number;
   readonly teamTitle: number;
   /** The season as it was raced — the grid, the results and the scale. */
-  readonly world: World;
+  readonly world: RacedYear;
 }
 
 /** Adds one title to `id`'s tally and returns the new total. */
@@ -49,7 +49,7 @@ function crown(tally: Map<string, number>, id: string | undefined): number {
  * Every crowned season of a run, in the order they were raced, each numbering
  * its champions' titles so far — so a career reads as it builds, row by row.
  */
-export function eraChampions(seasons: readonly World[]): readonly SeasonChampions[] {
+export function eraChampions(seasons: readonly RacedYear[]): readonly SeasonChampions[] {
   const drivers = new Map<string, number>();
   const teams = new Map<string, number>();
   return seasons.map((world) => {

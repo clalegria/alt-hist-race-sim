@@ -443,3 +443,61 @@ describe("the year's new teams", () => {
     }
   });
 });
+
+describe("the year's extra cars", () => {
+  const years = authoredSeasons.filter((year) => hasSeason(year + 1));
+  const carsIn = (year: number) =>
+    new Map(seasonSeed(year).entries.map((entry) => [entry.teamId, entry.drivers.length]));
+  const addingAfter = (year: number) => {
+    const next = carsIn(year + 1);
+    return [...carsIn(year)].flatMap(([teamId, now]) =>
+      (next.get(teamId) ?? 0) > now ? [teamId] : [],
+    );
+  };
+  const year = years.find((each) => addingAfter(each).length > 0) ?? 0;
+  const world = createWorld(
+    SEED,
+    year,
+    ERA_RATING_MODE,
+    null,
+    null,
+    undefined,
+    null,
+    HISTORICAL_SETTINGS,
+    { advanced: true },
+  );
+
+  it("are each said once, and hidden from next season's grid until then", () => {
+    const extraCars = world.market?.extraCars ?? [];
+    expect(extraCars.map((each) => each.teamId).sort()).toEqual(addingAfter(year).sort());
+    for (const { teamId, afterRace, seats } of extraCars) {
+      const cars = (racesRun: number) =>
+        nextGridAt(world, racesRun)?.teams.find((team) => team.teamId === teamId)?.seats.length;
+      expect(cars(afterRace)).toBe(seats);
+      expect(cars(afterRace - 1)).toBe(carsIn(year).get(teamId));
+    }
+  });
+
+  it("are not made of a car the team found no driver for", () => {
+    const next = nextEraWorld(world, year + 1);
+    const inputs = (seats: World["marketSeats"], field: World["field"]) =>
+      marketInputsOf({
+        ...next,
+        reputations: next.reputations as NonNullable<World["reputations"]>,
+        marketSeats: seats,
+        field,
+      });
+    const [teamId, drivers] =
+      Object.entries(next.marketSeats ?? {}).find(([, seats]) => seats.length > 1) ?? [];
+    if (teamId === undefined || drivers === undefined) {
+      throw new Error("No team of two");
+    }
+    const short = { ...next.marketSeats, [teamId]: [...drivers.slice(0, -1), null] };
+    const field = next.field.filter((entrant) => entrant.driverId !== drivers.at(-1));
+    expect(inputs(short, field).cars[teamId]).toBe(drivers.length);
+    const { market } = yearMarket(inputs(short, field));
+    expect(market.extraCars.map((each) => each.teamId)).toEqual(
+      next.market?.extraCars.map((each) => each.teamId),
+    );
+  });
+});

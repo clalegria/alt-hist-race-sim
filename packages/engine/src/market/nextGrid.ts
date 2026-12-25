@@ -18,14 +18,15 @@ export interface NextGridInputs {
   /** How many races it runs, and how many have been run. */
   readonly rounds: number;
   readonly racesRun: number;
-  /** The season's grid. */
+  /** The season's grid, and the cars each team entered: one it found no driver for counts. */
   readonly seats: readonly Seat[];
+  readonly cars: Readonly<Record<string, number>>;
   /** The contracts as the season opened, before anything cut one (`contractsAtOpening`). */
   readonly contracts: readonly Pick<Contract, "driverId" | "teamId" | "lastSeason">[];
   /** The year's market. */
   readonly market: Pick<
     MarketState,
-    "events" | "rumours" | "folds" | "entries" | "carCuts" | "favourites"
+    "events" | "rumours" | "folds" | "entries" | "carCuts" | "extraCars" | "favourites"
   >;
   /** Next season's teams and their cars. */
   readonly nextTeams: readonly { readonly teamId: string; readonly seats: number }[];
@@ -85,11 +86,13 @@ export interface SeatName {
 export interface NextTeam {
   readonly teamId: string;
   readonly isNew: boolean;
-  /** Said to be in trouble, and said to be cutting a car. */
+  /** Said to be in trouble, to be cutting a car, and to be adding one. */
   readonly trouble: boolean;
   readonly carCutTalk: boolean;
-  /** Whether it has said it will run fewer cars. */
+  readonly extraCarTalk: boolean;
+  /** Whether it has said it will run fewer cars, or more. */
   readonly carCut: boolean;
+  readonly extraCar: boolean;
   readonly seats: readonly NextSeat[];
   /** One list for all its unsettled seats; empty when every seat is signed. */
   readonly names: readonly SeatName[];
@@ -185,17 +188,21 @@ export function nextGridAfter(
 
   const leaving = market.folds.filter(known).map(({ teamId }) => teamId);
   const announced = new Set(market.entries.filter(known).map(({ teamId }) => teamId));
-  const carsNow = new Map<string, number>();
-  for (const { teamId } of seats) {
-    carsNow.set(teamId, (carsNow.get(teamId) ?? 0) + 1);
-  }
+  const carsNow = new Map(
+    [...new Set(seats.map(({ teamId }) => teamId))].map((id) => [id, inputs.cars[id] ?? 0]),
+  );
   const carsNext = new Map(nextTeams.map((team) => [team.teamId, team.seats]));
-  const carCuts = new Map(market.carCuts.map((carCut) => [carCut.teamId, carCut]));
-  /** Its cars next season as far as anyone knows: this season's until it says it is folding or cutting one. */
+  const carCuts = new Set(market.carCuts.filter(known).map(({ teamId }) => teamId));
+  const extraCars = new Set(market.extraCars.filter(known).map(({ teamId }) => teamId));
+  const unannounced = new Set(
+    [...market.carCuts, ...market.extraCars]
+      .filter((change) => !known(change))
+      .map(({ teamId }) => teamId),
+  );
+  /** Its cars next season as far as anyone knows: this season's until it says it is folding, cutting or adding one. */
   const carsOf = (teamId: string) => {
-    const carCut = carCuts.get(teamId);
     const now = carsNow.get(teamId) ?? 0;
-    return carCut !== undefined && !known(carCut) ? now : (carsNext.get(teamId) ?? now);
+    return unannounced.has(teamId) ? now : (carsNext.get(teamId) ?? now);
   };
 
   const teamOf = (teamId: string): NextTeam => {
@@ -266,13 +273,14 @@ export function nextGridAfter(
         add(driverId, "favourite");
       }
     }
-    const carCut = carCuts.get(teamId);
     return {
       teamId,
       isNew: !carsNow.has(teamId),
       trouble: about(teamId, "fold"),
       carCutTalk: about(teamId, "carCut"),
-      carCut: carCut !== undefined && known(carCut),
+      extraCarTalk: about(teamId, "extraCar"),
+      carCut: carCuts.has(teamId),
+      extraCar: extraCars.has(teamId),
       seats: [...signed, ...undecided, ...open],
       names: [...names].map(([driverId, kind]) => ({ driverId, kind })),
     };

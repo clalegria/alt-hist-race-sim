@@ -1,7 +1,7 @@
 // Parse a `pnpm market` report (tools/market/out/<year>.txt) into per-season JSON.
 // Usage: node parse.mjs <report.txt> <out.json>
 // Each season: drivers' and constructors' final standings, contracts, events,
-// rumours, folds, teams joining, car cuts, buy-outs, new challenges, reputations, sackings,
+// rumours, folds, teams joining, car cuts, extra cars, buy-outs, new challenges, reputations, sackings,
 // pecking order, the end's forced fills, how the next grid stood during the season
 // (`standing`, a row a seat), and the next year's grid (ages and NEW/ROOKIE flags). Seasons without standings are dropped.
 // If the report's layout changes, fix the matching section here.
@@ -85,6 +85,13 @@ for (let i = 0; i < lines.length; i++) {
       .map((r) => {
         const c = cols(r);
         return { when: c[0], team: c[1], talk: c[2], cars: c[3], released: c[4] };
+      });
+  } else if (/^Teams adding a car \(\d+\)/.test(l)) {
+    cur.extraCars = block(i + 2)
+      .filter((r) => r !== "None")
+      .map((r) => {
+        const c = cols(r);
+        return { when: c[0], team: c[1], talk: c[2], cars: c[3], signed: c[4] };
       });
   } else if (standing) {
     // A row a seat; "names" and "team" rows carry the names in the running and the team's marks.

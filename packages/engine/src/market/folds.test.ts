@@ -9,10 +9,12 @@ import {
 } from "./constants.js";
 import {
   carCutRng,
+  extraCarRng,
   type FoldInputs,
   falseFoldRumours,
   foldRng,
   seasonCarCuts,
+  seasonExtraCars,
   seasonFolds,
 } from "./folds.js";
 import type { Rumour } from "./types.js";
@@ -441,5 +443,56 @@ describe("seasonCarCuts", () => {
     expect(seasonCarCuts(steady, rng, cutConfig())).toEqual({ carCuts: [], rumours: [] });
     expect(draws()).toBe(0);
     expect(carCutRng(3).next()).not.toBe(foldRng(3).next());
+  });
+});
+
+describe("seasonExtraCars", () => {
+  const extraConfig = (over: Partial<AnnouncementConstants> = {}): MarketConstants => {
+    const { reluctance: _, ...off } = OFF;
+    return { ...MARKET_CONSTANTS, extraCars: { ...off, ...over } };
+  };
+  const runs = (teamId: string, seats: number, nextSeats: number) => ({
+    teamId,
+    seats,
+    nextSeats,
+    prestige: 50,
+  });
+  const cars = [runs("cuts", 2, 1), runs("full", 2, 2), runs("grows", 1, 2), runs("lone", 1, 1)];
+  const given = { year: YEAR, afterRace: ROUNDS, teams: cars };
+
+  it("announces exactly the teams with more cars next season, talked of before", () => {
+    for (const seed of SEEDS) {
+      const { extraCars, rumours } = seasonExtraCars(
+        given,
+        createRng(seed),
+        extraConfig({ lateOdds: 0.5, rumourOdds: 1 }),
+      );
+      expect(extraCars).toHaveLength(1);
+      expect(extraCars[0]).toMatchObject({ year: YEAR, teamId: "grows", seats: 2 });
+      const said = extraCars[0]?.afterRace ?? 0;
+      expect(said).toBeGreaterThanOrEqual(1);
+      expect(said).toBeLessThanOrEqual(ROUNDS);
+      expect(rumours.map((rumour) => [rumour.kind, teamOf(rumour)])).toEqual([
+        ["extraCar", "grows"],
+      ]);
+      expect(rumours[0]?.afterRace).toBeLessThan(said);
+    }
+  });
+
+  it("talks falsely only of teams keeping fewer cars than the biggest run", () => {
+    const { rumours } = seasonExtraCars(
+      given,
+      counting(0).rng,
+      extraConfig({ falseRumours: [{ from: 1900, perSeason: 9 }], falloff: 1 }),
+    );
+    expect(rumours.map(teamOf)).toEqual(["lone"]);
+  });
+
+  it("draws nothing in an era without any, and has a stream of its own", () => {
+    const { rng, draws } = counting(0);
+    const steady = { ...given, teams: cars.filter((team) => team.teamId !== "grows") };
+    expect(seasonExtraCars(steady, rng, extraConfig())).toEqual({ extraCars: [], rumours: [] });
+    expect(draws()).toBe(0);
+    expect(extraCarRng(3).next()).not.toBe(carCutRng(3).next());
   });
 });

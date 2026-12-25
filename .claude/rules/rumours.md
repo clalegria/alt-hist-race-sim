@@ -9,7 +9,7 @@ paths:
 # Rumours
 
 The paddock's talk about next season in an advanced era (`seasonRumours`, `seasonFolds`,
-`seasonCarCuts`, `seasonEntries`, `sackTalk`, `longShots`).
+`seasonCarCuts`, `seasonExtraCars`, `seasonEntries`, `sackTalk`, `longShots`).
 
 - **The market reads only fold talk** (the author's call): a driver counts a team it
   names `folds.reluctance` less, from its race on, so it loses him only to a comparable seat.
@@ -32,8 +32,9 @@ The paddock's talk about next season in an advanced era (`seasonRumours`, `seaso
 - **Fold talk knows the season files**: a team missing next season is talked of at
   `rumourOdds`, before it announces; false talk runs at the era's real folds a season
   (`falseRumours`), shared out from the least prestigious team up (`falloff`). **Car cuts**
-  share the rule (`announcements`), with no false talk once two cars are mandatory.
-- **Stored, that year's only** (`MarketState.rumours`, `folds`, `entries`, `carCuts`, cleared by
+  and **extra cars** share the rule (`announcements`), with no false talk once two cars are
+  mandatory; that of an extra car names only teams running fewer than the biggest.
+- **Stored, that year's only** (`MarketState.rumours`, `folds`, `entries`, `carCuts`, `extraCars`, cleared by
   `signGrid`); whether
   one came true and when is derived on read (`rumourOutcome`), never stored.
 - **Never talk about a driver who signs at that tick** (the author's call): it's news, so the

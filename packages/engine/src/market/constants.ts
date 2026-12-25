@@ -706,6 +706,14 @@ export interface AnnouncementConstants {
 export type CarCutConstants = AnnouncementConstants;
 
 /**
+ * A team racing on with more cars (`folds.ts`), announced as a car cut is.
+ * False talk runs at the cars really added a season in each decade's season
+ * files, worked out once and written here, and ends with them. Starting
+ * values for the author to judge in the report; none is fitted.
+ */
+export type ExtraCarConstants = AnnouncementConstants;
+
+/**
  * A team folding (`folds.ts`): a team racing this season but not the next
  * announces it during the season, and from then its contracts for next season
  * are void. Talk of a fold, true or false, comes first, and drivers shy away
@@ -853,6 +861,7 @@ export interface MarketConstants {
   readonly rumours: RumourConstants;
   readonly folds: FoldConstants;
   readonly carCuts: CarCutConstants;
+  readonly extraCars: ExtraCarConstants;
   readonly favourites: FavouriteConstants;
   /** A driver's reputation, from results, titles and team-mates. */
   readonly reputation: StandingConstants;
@@ -985,6 +994,20 @@ export const MARKET_CONSTANTS: MarketConstants = {
       { from: 1960, perSeason: 0.1 },
       { from: 1970, perSeason: 0.5 },
       { from: 1980, perSeason: 0.6 },
+      { from: 1990, perSeason: 0.3 },
+      { from: 1993, perSeason: 0 },
+    ],
+    falloff: 0.5,
+  },
+  extraCars: {
+    announceShare: 0.75,
+    lateOdds: 0.2,
+    rumourOdds: 0.75,
+    falseRumours: [
+      { from: 1950, perSeason: 0.5 },
+      { from: 1960, perSeason: 0.4 },
+      { from: 1970, perSeason: 0.6 },
+      { from: 1980, perSeason: 1.5 },
       { from: 1990, perSeason: 0.3 },
       { from: 1993, perSeason: 0 },
     ],
